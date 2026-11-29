@@ -120,5 +120,71 @@ class LaunchToTypeTests(unittest.TestCase):
         self.assertEqual(list(desktop.text.values()), ["Hello from Aqua"])
 
 
+
+def garbling_desktop(*, typed=None):
+    """Notepad where typing changes the document but the text does not arrive as sent
+    (``typed`` characters only, when given: focus moved away part-way)."""
+    desktop, notepad = notepad_desktop()
+    real = desktop.type_text
+
+    def type_text(handle, text):
+        count = real(handle, text if typed is None else text[:typed])
+        desktop.text[handle] = desktop.text[handle].lower() + "zz" if typed is None else desktop.text[handle]
+        return count
+    desktop.type_text = type_text
+    return desktop, notepad
+
+
+class TypingVerificationTests(unittest.TestCase):
+    """A write that cannot be verified is never claimed as done, and never repeated."""
+
+    def test_garbled_text_fails_and_a_success_claim_is_not_spoken(self):
+        desktop, notepad = garbling_desktop()
+        engine, _, model = make_engine([call("type_text", text="Hello There", app="Notepad")],
+                                       "I typed Hello There into Notepad.", "I typed it into Notepad.",
+                                       desktop=desktop)
+        result = engine.respond("type Hello There into notepad")
+        self.assertEqual([(op.tool, op.status) for op in result.task.operations], [("type_text", "failed")])
+        self.assertIn("did not arrive correctly", result.task.operations[0].message)
+        self.assertNotIn("I typed", result.text)
+        self.assertEqual(len(desktop.typed), 1)
+
+    def test_garbled_text_is_not_typed_again_and_never_reported_as_done(self):
+        desktop, notepad = garbling_desktop()
+        engine, _, model = make_engine([call("type_text", text="Hello There", app="Notepad")],
+                                       [call("type_text", text="Hello There", app="Notepad")], "Done.",
+                                       desktop=desktop)
+        result = engine.respond("type Hello There into notepad")
+        self.assertEqual(len(desktop.typed), 1)  # The retry was skipped: the text went in once.
+        self.assertEqual([op.status for op in result.task.operations], ["failed", "duplicate"])
+        self.assertEqual(result.text, "The text did not arrive correctly in Notepad; please check it.")
+
+    def test_partly_typed_text_is_not_typed_again(self):
+        desktop, notepad = garbling_desktop(typed=3)
+        engine, _, _ = make_engine([call("type_text", text="Hello There", app="Notepad")],
+                                   [call("type_text", text="Hello There", app="Notepad")], "",
+                                   desktop=desktop)
+        result = engine.respond("type Hello There into notepad")
+        self.assertEqual(desktop.text[notepad.handle], "Hel")
+        self.assertEqual([op.status for op in result.task.operations], ["failed", "duplicate"])
+        self.assertIn("Only 3 of 11 characters were typed", result.text)
+        self.assertNotIn("Done", result.text)
+
+    def test_a_write_that_typed_nothing_may_be_retried(self):
+        desktop, notepad = notepad_desktop()
+        real, attempts = desktop.type_text, []
+
+        def type_text(handle, text):
+            attempts.append(text)
+            return 0 if len(attempts) == 1 else real(handle, text)
+        desktop.type_text = type_text
+        engine, _, _ = make_engine([call("type_text", text="Hello There", app="Notepad")],
+                                   [call("type_text", text="Hello There", app="Notepad")], "Typed it.",
+                                   desktop=desktop)
+        result = engine.respond("type Hello There into notepad")
+        self.assertEqual([op.status for op in result.task.operations], ["failed", "ok"])
+        self.assertEqual(desktop.text[notepad.handle], "Hello There")
+
+
 if __name__ == "__main__":
     unittest.main()

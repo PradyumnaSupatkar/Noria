@@ -95,6 +95,8 @@ _PROMISE = re.compile(
     r"bring|switch|pause|play|resume|skip|search|undo|adjust|raise|lower|reduce|increase|dim|brighten|do\s+that|"
     r"remember|forget|save|note|"
     r"do\s+it)\b", re.I)
+# A bare "Done." says nothing went wrong; after a turn where no action worked it is never the reply.
+_BARE_DONE = re.compile(r"^\W*(?:all\s+)?(?:done|set|finished|complete|completed|there\s+you\s+go)\W*$", re.I)
 _PROMISE_NUDGE = ("[Aqua host: you said you would do it, but no tool was called, so nothing happened. If the user "
                   "asked for it, call the tool now with request \"asked\". Otherwise answer without promising an "
                   "action.]")
@@ -458,6 +460,7 @@ class Operation:
     message: str = ""
     done: str = ""
     steps: int = 1              # Request steps this call covered ("open youtube and search X" = 2)
+    effect: bool = False        # A failed call that still changed something (e.g. garbled typing)
 
 
 @dataclass(frozen=True, slots=True)
@@ -949,6 +952,11 @@ class AgentEngine:
                         reply = statement_part(without_host_ask(reply)) or (
                             join_phrases([op.done for op in turn.operations]) if acted else
                             "Sorry, I didn't manage to do that." if self._commanded_request(turn) else "Okay.")
+                    if acted and (not reply or _BARE_DONE.match(reply)) and not any(
+                            op.status in {"ok", "unverified", "empty"} for op in turn.operations):
+                        # Every step failed or was refused: say what went wrong, never "Done.".
+                        reply = next((op.message for op in turn.operations if op.status == "failed" and op.message),
+                                     "Sorry, I didn't manage to do that.")
                     if not reply:
                         reply = join_phrases([op.done for op in turn.operations]) or (
                             "Done." if acted else "Sorry, I didn't get a reply. Please try again.")
@@ -1389,6 +1397,14 @@ class AgentEngine:
             turn.messages.append(self._tool_message(tool.name, ToolOutcome("ok", "Already done; not repeated.")))
             turn.operations.append(Operation(tool.name, args, "duplicate", "repeated call skipped"))
             return None
+        if any(op.tool == tool.name and op.args == args and op.status == "failed" and op.effect
+               for op in turn.operations):
+            # A failed step that still changed something (text that arrived garbled or only in part)
+            # is never retried in the same request: repeating it would type the text twice.
+            turn.messages.append(self._tool_message(tool.name, ToolOutcome(
+                "failed", "Not repeated: the earlier attempt already changed something. Tell the user to check it.")))
+            turn.operations.append(Operation(tool.name, args, "duplicate", "repeated failed call skipped"))
+            return None
         if "request" in args and args["request"] != "unsure" and tool.tier_for(args, self.context) >= SAFE:
             if turn.explain:
                 args = {**args, "request": "unsure"}  # An explanation question never acts directly.
@@ -1419,7 +1435,9 @@ class AgentEngine:
         if fallback is not None:
             tool, args, outcome = fallback  # The result answers the original call (same tool name).
         turn.messages.append(self._tool_message(message_name, outcome))
-        turn.operations.append(Operation(tool.name, args, outcome.status, outcome.message, outcome.done, _steps(outcome)))
+        turn.operations.append(Operation(tool.name, args, outcome.status, outcome.message, outcome.done, _steps(outcome),
+                                         effect=outcome.status == "failed" and isinstance(outcome.data, dict)
+                                         and outcome.data.get("partial_effect") is True))
         if isinstance(outcome.data, dict) and "untrusted_page_data" in outcome.data:
             turn.tainted = True
         if tool.review is not None:

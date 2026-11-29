@@ -219,7 +219,9 @@ class FakeDesktop(Desktop):
     def inspect(self, handle: int) -> dict:
         if self.window(handle) is None:
             return {"status": "stale_window"}
-        return {"status": "ok", "controls": list(self.controls.get(handle, ())), "truncated": False}
+        # Every row carries password and visibility status, as the real worker reports them.
+        rows = [{"password": False, "visible": True, **row} for row in self.controls.get(handle, ())]
+        return {"status": "ok", "controls": rows, "truncated": False}
 
     def monotonic(self) -> float:
         return self.clock

@@ -2,6 +2,7 @@
 
 from aqua.agent.context import ToolContext
 from aqua.agent.registry import READ, SAFE, Tool, ToolOutcome, UndoRecord
+from aqua.desktop.backend import LABEL_TYPES, clean_label
 
 from .adapter import Window
 from .apps import window_matches_app
@@ -75,6 +76,17 @@ def _action(args: dict, context: ToolContext) -> ToolOutcome:
 MAX_INSPECTED = 30
 
 
+def _readable_label(row) -> str:
+    """The worker's redaction, checked again on every row it returns (defence in depth): a name
+    crosses only for a visible label-type control whose password status is known to be false."""
+    if (not isinstance(row, dict) or row.get("redacted") or not isinstance(row.get("control_type"), str)
+            or row["control_type"] not in LABEL_TYPES
+            or row.get("password") is not False or row.get("visible") is not True):
+        return ""
+    name = row.get("name")
+    return clean_label(name).strip() if isinstance(name, str) else ""
+
+
 def _inspect(args: dict, context: ToolContext) -> ToolOutcome:
     matches = find_windows(context.desktop, args["window"])
     if not matches:
@@ -89,9 +101,9 @@ def _inspect(args: dict, context: ToolContext) -> ToolOutcome:
         return ToolOutcome("failed", f"Could not read {name}: {reason}.", data={"window": window.title})
     named, hidden = [], 0
     for row in snapshot.get("controls", ()):
-        text = row.get("name") if isinstance(row.get("name"), str) else ""
-        if text.strip() and not row.get("redacted"):
-            named.append({"type": str(row.get("control_type", ""))[:32], "name": text.strip()[:80]})
+        text = _readable_label(row)
+        if text:
+            named.append({"type": row["control_type"], "name": text[:80]})
         else:
             hidden += 1
     rows = named[:MAX_INSPECTED]

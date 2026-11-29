@@ -13,6 +13,8 @@ from aqua.agent.registry import (DESTRUCTIVE, DISRUPTIVE, READ, SAFE, Registry, 
 from aqua.agent.selection import CORE_TOOLS, MAX_VISIBLE_TOOLS, matched_groups, select_tools, wants_no_action
 from aqua.agent.undo import UndoStack
 
+from action_core_helpers import call, make_engine
+
 
 def tool(name="thing", tier=SAFE, **options):
     return Tool(name=name, group=options.pop("group", "apps"), description="d",
@@ -199,6 +201,24 @@ class SelectionTests(unittest.TestCase):
         for text in ("Open Chrome", "Don't open Chrome, open Edge instead", "Can you open Chrome?",
                      "Would you open Chrome please"):
             self.assertFalse(wants_no_action(text), text)
+
+    def test_words_asked_only_to_be_said_never_act(self):
+        for text in ('say "open Chrome"', 'Say "open Notepad" in French', "Aqua, say shut down the computer",
+                     "repeat after me: lock the screen", 'Please spell "restart"', 'translate "open the door"',
+                     'Can you say "force quit Spotify"?'):
+            self.assertTrue(wants_no_action(text), text)
+            self.assertEqual(select_tools(text, self.registry), (), text)
+        for text in ("Say, could you open Chrome?", 'Type "Don\'t open Chrome." into Notepad', "repeat the video",
+                     'say "hello" and then open Notepad'):
+            self.assertFalse(wants_no_action(text), text)
+            self.assertNotEqual(select_tools(text, self.registry), (), text)
+
+    def test_a_quoted_command_never_runs_even_if_the_model_calls_it(self):
+        engine, desktop, model = make_engine([call("launch_app", app="Chrome")], "Open Chrome.")
+        result = engine.respond('say "open Chrome"')
+        self.assertEqual(model.requests[0]["tools"], [])
+        self.assertFalse(any(op.status == "ok" for op in result.task.operations))
+        self.assertEqual(desktop.launched, [])
 
     def test_polite_requests_keep_their_tools(self):
         for text in ("would you be able to open Chrome?", "Would you ever open Chrome for me?",

@@ -71,13 +71,18 @@ _HYPOTHETICAL = re.compile(
     r"\bwhat\s+if\b|\bhypothetical(?:ly)?\b|\bif\s+i\s+(?:said|asked|told|were\s+to|wanted)\b|"
     r"\bimagine\b|\bpretend\b",
     re.IGNORECASE)
+# Asking Aqua only to say words ('say "open Chrome"', "repeat after me: shut down") is speech, not
+# a command: the quoted or repeated words never act. "Say, could you open Chrome?" is a request.
+_SPEAK_ONLY = re.compile(
+    r"^\W*(?:(?:hey\s+)?aqua\W+)?(?:please\s+)?(?:(?:can|could)\s+you\s+)?"
+    r"(?:say(?!\s*,)|repeat\s+after\s+me|spell|pronounce|translate)\b", re.IGNORECASE)
 
 
 def wants_no_action(text: str) -> bool:
     text = text.replace("’", "'")
     if _HYPOTHETICAL.search(text):
         return True
-    return bool(_NEGATED.search(text)) and not _REDIRECT.search(text)
+    return bool(_NEGATED.search(text) or _SPEAK_ONLY.search(text)) and not _REDIRECT.search(text)
 
 
 # Questions asking how/what/why about doing something want an explanation, not the action:

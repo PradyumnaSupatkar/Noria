@@ -248,12 +248,13 @@ def _run(args: dict, context: ToolContext) -> ToolOutcome:
     typed = desktop.type_text(window.handle, text)
     if typed < len(text):
         detail = "Nothing was typed" if typed == 0 else f"Only {typed} of {len(text)} characters were typed"
-        return ToolOutcome("failed", f"{detail} because focus moved away from {name}.")
+        return ToolOutcome("failed", f"{detail} because focus moved away from {name}.",
+                           data={"partial_effect": True} if typed else {})
     readback = desktop.read_focused_text()
     if readback is not None and not inserted(before, readback, text):
         # The editor can be read and the text did not go in exactly: say so, never claim success.
         return ToolOutcome("failed", f"The text did not arrive correctly in {name}; please check it.",
-                           data={"window": name})
+                           data={"window": name, "partial_effect": True})
     lead = f"Opened {name}, then typed" if opened else "Typed"
     done = f"{opened} and typed your text" if opened else f"typed your text into {name}"
     if readback is not None:
