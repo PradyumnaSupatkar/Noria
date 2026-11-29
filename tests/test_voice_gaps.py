@@ -6,9 +6,10 @@ import unittest
 from unittest.mock import Mock
 
 from aqua import chat
-from aqua.brain.conversation import Conversation
 from aqua.brain.ollama import ChatEvent, GenerationSettings
 from aqua.voice.output import SpeechOutput, SpeechTimings, _Turn
+
+from offline_engine import respond
 
 
 class TurnTimelineTests(unittest.TestCase):
@@ -63,8 +64,7 @@ class RespondRateTests(unittest.TestCase):
             ChatEvent("Hello there."), ChatEvent(done=True, eval_count=143, eval_duration=10_000_000_000)])
         speaker = Mock()
         with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
-            chat._respond(client, Conversation(), "Hi", model="m", settings=GenerationSettings(),
-                          diagnostics=False, speaker=speaker)
+            respond(client, "Hi", diagnostics=False, speaker=speaker)
         names = [entry[0] for entry in speaker.method_calls]
         self.assertEqual(names[-2:], ["note_generation_rate", "finish_turn"])
         self.assertAlmostEqual(speaker.note_generation_rate.call_args.args[0], 14.3)

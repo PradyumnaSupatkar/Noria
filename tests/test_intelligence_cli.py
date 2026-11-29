@@ -75,24 +75,13 @@ class IntelligenceCliTests(unittest.TestCase):
         recognizer.assert_not_called()
         microphone.assert_not_called()
 
-    def test_benchmark_cli_routes_without_starting_conversation_or_microphone(self):
-        with patch("aqua.benchmark.runner.run", return_value=0) as run, \
-                patch.object(cli, "run_text_chat") as conversation, \
-                patch.object(cli, "record_test") as microphone:
-            self.assertEqual(self.invoke(["benchmark", "--live", "--pilot", "--configs", "A", "C"]), 0)
-        self.assertTrue(run.call_args.args[0].live)
-        self.assertTrue(run.call_args.args[0].pilot)
-        self.assertEqual(run.call_args.args[0].configs, ["A", "C"])
+    def test_the_legacy_benchmark_command_is_gone(self):
+        errors = StringIO()
+        with patch.object(cli, "run_text_chat") as conversation, redirect_stdout(StringIO()), redirect_stderr(errors),                 self.assertRaises(SystemExit) as exit_:
+            cli.main(["benchmark", "--live"])
+        self.assertEqual(exit_.exception.code, 2)
+        self.assertIn("invalid choice", errors.getvalue())
         conversation.assert_not_called()
-        microphone.assert_not_called()
-
-    def test_benchmark_setup_failure_is_a_helpful_nonzero_exit(self):
-        output = StringIO()
-        with patch("aqua.benchmark.runner.run", side_effect=ValueError("Resume refused: dataset hash differs")), \
-                redirect_stdout(StringIO()), redirect_stderr(output):
-            self.assertEqual(cli.main(["benchmark", "--live"]), 2)
-        self.assertIn("Benchmark setup/report error", output.getvalue())
-        self.assertIn("dataset hash differs", output.getvalue())
 
 
 if __name__ == "__main__":

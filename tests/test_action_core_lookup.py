@@ -261,11 +261,12 @@ class NoLookupFlagTests(unittest.TestCase):
             cli.main(argv)
         return run.call_args.kwargs
 
-    def test_no_lookup_reaches_the_new_engine_only(self):
+    def test_no_lookup_reaches_the_engine(self):
         for command, target in (("chat", "run_text_chat"), ("voice-chat", "run_voice_chat"), ("handsfree", "run_handsfree")):
+            self.assertIs(self.invoke([command, "--no-lookup"], target)["lookup"], False)
             self.assertIs(self.invoke([command, "--engine", "new", "--no-lookup"], target)["lookup"], False)
+            self.assertNotIn("lookup", self.invoke([command], target))
             self.assertNotIn("lookup", self.invoke([command, "--engine", "new"], target))
-            self.assertNotIn("lookup", self.invoke([command, "--no-lookup"], target))
 
     def test_chat_passes_it_to_the_engine_builder(self):
         from aqua import chat

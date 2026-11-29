@@ -25,6 +25,8 @@ from aqua.cli import main
 from aqua.speech.models import DEFAULT_MODEL_DIR, MODEL_DIRS
 from aqua.speech.recognizer import Transcript
 
+from offline_engine import isolate
+
 
 class FinalizedConversationDefaultsTests(unittest.TestCase):
     def setUp(self):
@@ -32,6 +34,7 @@ class FinalizedConversationDefaultsTests(unittest.TestCase):
             network_patch = patch(target, side_effect=AssertionError("Default-configuration tests must not access the network"))
             network_patch.start()
             self.addCleanup(network_patch.stop)
+        isolate(self)
 
     def test_finalized_configuration_keeps_requested_inference_settings(self):
         self.assertEqual(DEFAULT_CHAT_MODEL, "qwen3:4b-instruct-2507-q4_K_M")

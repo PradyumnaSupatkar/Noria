@@ -1,7 +1,7 @@
 """Interactive coordination for local text and push-to-record voice chat.
 
-All input modes share one conversational tool controller. Speech capture stays
-separate; model tool proposals pass the fixed launcher boundary, never a shell.
+Every input mode uses the action engine (aqua.agent): a tool registry with risk tiers, host
+confirmations and verified tool results. Speech capture stays separate from the engine.
 """
 
 from collections.abc import Callable
@@ -11,11 +11,8 @@ from math import isfinite
 import sys
 from time import perf_counter
 
-from aqua.actions.tools import ActionState
 from aqua.audio.backend import AudioError
 from aqua.audio.recording import RECORD_SECONDS, Recording, record_test
-from aqua.brain.conversation import Conversation
-from aqua.brain.controller import ConversationController
 from aqua.brain.ollama import (
     DEFAULT_CHAT_MODEL, DEFAULT_KEEP_ALIVE, ChatEvent, GenerationSettings,
     OllamaClient, OllamaError,
@@ -25,12 +22,14 @@ from aqua.speech.parakeet import ParakeetRecognizer
 from aqua.speech.recognizer import OfflineRecognizer, Transcript
 from aqua.speech.reliability import transcript_rejection_reason
 
+ENGINES = ("new",)  # The legacy engine was removed; "new" remains accepted as a no-op alias.
+
 
 def _help(*, voice: bool) -> None:
     print("/quit exits; /clear forgets this session; /help shows these commands.")
     if not voice:
         print("/memory lists what Aqua remembers; /memory forget <id> forgets one item; /memory clear forgets "
-              "everything (new engine).")
+              "everything.")
     if voice:
         print(f"Press Enter to record {RECORD_SECONDS} seconds. Responses appear as text.")
     else:
@@ -39,7 +38,7 @@ def _help(*, voice: bool) -> None:
 
 def memory_slash(text: str) -> str | None:
     """/memory, /memory list, /memory forget <id>, /memory clear -> the matching "aqua memory ..."
-    line, which the new engine answers itself; None for anything else."""
+    line, which the engine answers itself; None for anything else."""
     parts = text.strip().split()
     if not parts or parts[0].casefold() != "/memory":
         return None
@@ -53,25 +52,28 @@ def memory_slash(text: str) -> str | None:
     return "aqua memory list"
 
 
-def _control_command(
-    text: str, conversation: Conversation, *, voice: bool,
-    action_state: ActionState | None = None,
-) -> str | None:
+def _control_command(text: str, agent, *, voice: bool) -> str | None:
+    """/quit, /clear and /help. Any slash command cancels a pending confirmation first."""
     if not text.startswith("/"):
         return None
-    from aqua.brain.entry_objective import clear_pending
-    clear_pending(conversation)
-    (action_state if action_state is not None else conversation.action_state).clear()
+    if agent is not None:
+        agent.cancel_pending()
     if text == "/quit":
         return "quit"
     if text == "/clear":
-        conversation.clear()
+        if agent is not None:
+            agent.clear()
         print("Conversation cleared from this session.")
     elif text == "/help":
         _help(voice=voice)
     else:
         print("Unknown command. Use /help for available commands.")
     return "continue"
+
+
+def _check_engine(engine: str) -> None:
+    if engine not in ENGINES:
+        raise ValueError("The legacy engine was removed; Aqua always uses the action engine (--engine new).")
 
 
 def _nonnegative(value: object) -> float | None:
@@ -143,23 +145,23 @@ def _report_server_metrics(event: ChatEvent) -> None:
     )
 
 
-def _respond(
-    client: OllamaClient,
-    conversation: Conversation,
-    user_text: str,
-    *,
-    model: str,
-    settings: GenerationSettings,
-    diagnostics: bool,
-    action_state: ActionState | None = None,
-    speaker=None,
-    wait_for_speech: bool = True,
-) -> bool:
-    """Render the shared controller without a separate intent-classifier call."""
-    return _respond_result(
-        client, conversation, user_text, model=model, settings=settings, diagnostics=diagnostics,
-        action_state=action_state, speaker=speaker, wait_for_speech=wait_for_speech,
-    ).ok
+def _report_session_settings(client, settings) -> None:
+    """Sampling, keep-alive and Ollama CPU threads (--diagnostics)."""
+    if isinstance(settings, GenerationSettings):
+        print(f"Sampling: temperature {settings.temperature:g}; thinking {settings.thinking}; "
+              f"seed {settings.seed if settings.seed is not None else 'unset'}; context {settings.num_ctx}; "
+              f"output limit {settings.num_predict}")
+        overrides = [f"{name}={getattr(settings, name):g}" for name in ("top_p", "top_k", "presence_penalty",
+                                                                         "repeat_penalty")
+                     if getattr(settings, name) is not None]
+        if overrides:
+            print("Sampling overrides: " + "; ".join(overrides))
+    keep_alive = getattr(client, "keep_alive", None)
+    if isinstance(keep_alive, str):
+        print(f"Ollama keep-alive: {keep_alive} (model stays loaded this long after each request)")
+    num_thread = getattr(client, "num_thread", None)
+    if num_thread is None or type(num_thread) is int:
+        print(f"Ollama CPU threads: {num_thread if num_thread is not None else 'Ollama default'}")
 
 
 def _speech_diagnostics(speaker, *, wait: bool) -> None:
@@ -172,83 +174,9 @@ def _speech_diagnostics(speaker, *, wait: bool) -> None:
     print(timings.describe() if timings is not None else "Speech output: nothing spoken this turn.")
 
 
-def _respond_result(
-    client: OllamaClient,
-    conversation: Conversation,
-    user_text: str,
-    *,
-    model: str,
-    settings: GenerationSettings,
-    diagnostics: bool,
-    action_state: ActionState | None = None,
-    speaker=None,
-    wait_for_speech: bool = True,
-):
-    """Same as _respond, returning the full TurnResult.
-
-    ``speaker`` (a SpeechOutput or None) hears exactly the text that is
-    printed. It is stopped first, so a new turn always silences the old one;
-    playback may continue after this returns.
-    """
-    if action_state is not None:
-        conversation.bind_action_state(action_state)
-    if speaker is not None:
-        speaker.stop()
-
-    def on_text(content):
-        print(content, end="", flush=True)
-        if speaker is not None:
-            speaker.feed(content)
-
-    print("Aqua: ", end="", flush=True)
-    controller = ConversationController(client, conversation, model=model, settings=settings, clock=perf_counter)
-    result = None
-    try:
-        result = controller.respond(user_text, on_text=on_text)
-    finally:
-        if speaker is not None:
-            if result is not None and result.completion is not None:
-                speaker.note_generation_rate(_generation_rate(result.completion))
-            speaker.finish_turn()
-    print()
-    if result.error:
-        print(f"Chat error ({result.stage}): {result.error}", file=sys.stderr)
-    if diagnostics:
-        first = f"{result.first_token_seconds:.3f}s" if result.first_token_seconds is not None else "n/a"
-        print(f"Ollama: first visible token {first}; complete response {result.total_seconds:.3f}s")
-        print(f"Conversation: chat requests {result.requests}; outcome {result.outcome}; stage {result.stage}")
-        if result.task is not None:
-            task = result.task
-            print(f"Task: model decisions {task.decisions}; tool operations {len(task.operations)}; "
-                  f"completed {len(task.completed_operations)}; failed {len(task.failed_operations)}; "
-                  f"unknown {len(task.unknown_operations)}; status {task.status}")
-        if result.stage == "authorization":
-            latest = conversation.verified_results[-1:]
-            if latest and latest[0].get("authorization_reason"):
-                print(f"Entry authorization: {latest[0]['authorization_reason']}")
-        print(f"Sampling: temperature {settings.temperature:g}; thinking {settings.thinking}; seed {settings.seed if settings.seed is not None else 'unset'}; context {settings.num_ctx}; output limit {settings.num_predict}")
-        keep_alive = getattr(client, "keep_alive", None)
-        if isinstance(keep_alive, str):
-            print(f"Ollama keep-alive: {keep_alive} (model stays loaded this long after each request)")
-        num_thread = getattr(client, "num_thread", None)
-        if num_thread is None or type(num_thread) is int:
-            print(f"Ollama CPU threads: {num_thread if num_thread is not None else 'Ollama default'}")
-        overrides = [f"{name}={getattr(settings, name):g}" for name in ("top_p", "top_k", "presence_penalty", "repeat_penalty") if getattr(settings, name) is not None]
-        if overrides:
-            print("Sampling overrides: " + "; ".join(overrides))
-        if result.completion is not None:
-            _report_server_metrics(result.completion)
-        if speaker is not None and wait_for_speech:
-            _speech_diagnostics(speaker, wait=True)
-    return result
-
-
-ENGINES = ("legacy", "new")
-
-
 def _start_agent(client, *, model: str, settings: GenerationSettings, max_turns: int, max_chars: int,
                  lookup: bool = True, memory: bool = True):
-    """The new action core (--engine new). Returns None if the desktop adapter cannot start."""
+    """The action engine. Returns None if the desktop adapter cannot start."""
     from aqua.agent.loop import build_engine
     try:
         agent = build_engine(client, model=model, settings=settings, max_turns=max_turns, max_chars=max_chars,
@@ -261,7 +189,7 @@ def _start_agent(client, *, model: str, settings: GenerationSettings, max_turns:
 
 
 def _respond_agent(agent, user_text: str, *, diagnostics: bool, speaker=None, wait_for_speech: bool = True):
-    """Render one new-engine turn; the speaker hears exactly what is printed."""
+    """Render one engine turn; the speaker hears exactly what is printed."""
     if speaker is not None:
         speaker.stop()
 
@@ -297,11 +225,22 @@ def _respond_agent(agent, user_text: str, *, diagnostics: bool, speaker=None, wa
             steps = ", ".join(f"{op.tool}={op.status}" for op in task.operations) or "none"
             print(f"Task: model decisions {task.decisions}; tool operations {len(task.operations)} ({steps}); "
                   f"status {task.status}")
+        _report_session_settings(getattr(agent, "client", None), getattr(agent, "settings", None))
         if result.completion is not None:
             _report_server_metrics(result.completion)
         if speaker is not None and wait_for_speech:
             _speech_diagnostics(speaker, wait=True)
     return result
+
+
+def _respond_turn(agent, user_text: str, **options):
+    """One chat turn; Ctrl+C during the reply cancels only that turn and the chat goes on."""
+    try:
+        return _respond_agent(agent, user_text, **options)
+    except KeyboardInterrupt:
+        agent.cancel_pending()
+        print("\nResponse cancelled; this turn was not added to history.")
+        return None
 
 
 def memory_diagnostics(agent, result) -> list[str]:
@@ -333,13 +272,12 @@ def _close_speaker(speaker) -> None:
 
 
 def _start(
-    *, model: str, timeout: float, max_turns: int, max_chars: int,
-    settings: GenerationSettings | None, keep_alive: str = DEFAULT_KEEP_ALIVE,
+    *, model: str, timeout: float, settings: GenerationSettings | None, keep_alive: str = DEFAULT_KEEP_ALIVE,
     llm_threads: int | None = None,
-) -> tuple[OllamaClient, Conversation, GenerationSettings] | None:
+) -> tuple[OllamaClient, GenerationSettings] | None:
+    """Connect to local Ollama and check the model; None (after a message) on failure."""
     try:
         generation = settings if settings is not None else GenerationSettings()
-        conversation = Conversation(max_turns=max_turns, max_chars=max_chars)
         # num_thread is sent only when chosen, so Ollama keeps its own default otherwise.
         extra = {} if llm_threads is None else {"num_thread": llm_threads}
         client = OllamaClient(timeout=timeout, keep_alive=keep_alive, **extra)
@@ -353,7 +291,20 @@ def _start(
         # "hidden" means Aqua could not verify these exact weights as non-thinking.
         print("This local model may think before answering (not verified as non-thinking); "
               "the first visible reply may take longer.")
-    return client, conversation, generation
+    return client, generation
+
+
+def _start_session(*, model: str, timeout: float, max_turns: int, max_chars: int,
+                   settings: GenerationSettings | None, keep_alive: str, llm_threads: int | None,
+                   lookup: bool, memory: bool):
+    """Ollama plus the action engine, or None (after a message) on failure."""
+    session = _start(model=model, timeout=timeout, settings=settings, keep_alive=keep_alive,
+                     llm_threads=llm_threads)
+    if session is None:
+        return None
+    client, generation = session
+    return _start_agent(client, model=model, settings=generation, max_turns=max_turns, max_chars=max_chars,
+                        lookup=lookup, **({} if memory else {"memory": False}))
 
 
 def run_text_chat(
@@ -364,7 +315,6 @@ def run_text_chat(
     max_turns: int = 8,
     max_chars: int = 12000,
     diagnostics: bool = False,
-    text_entry_apps: tuple[str, ...] = (),
     speak: bool = False,
     tts_engine: str = "kokoro",
     voice: str | None = None,
@@ -373,29 +323,20 @@ def run_text_chat(
     keep_alive: str = DEFAULT_KEEP_ALIVE,
     tts_threads: int | None = None,
     llm_threads: int | None = None,
-    engine: str = "legacy",
+    engine: str = "new",
     lookup: bool = True,
     memory: bool = True,
 ) -> int:
     """Run multiple local text turns until a command, EOF, or prompt Ctrl+C."""
+    _check_engine(engine)
     speaker = None
+    agent = None
     try:
-        session = _start(
-            model=model, timeout=timeout, max_turns=max_turns,
-            max_chars=max_chars, settings=settings, keep_alive=keep_alive, llm_threads=llm_threads,
-        )
-        if session is None:
+        agent = _start_session(model=model, timeout=timeout, max_turns=max_turns, max_chars=max_chars,
+                               settings=settings, keep_alive=keep_alive, llm_threads=llm_threads,
+                               lookup=lookup, memory=memory)
+        if agent is None:
             return 1
-        client, conversation, generation = session
-        conversation.text_entry_apps = text_entry_apps
-        agent = None
-        if engine == "new":
-            agent = _start_agent(client, model=model, settings=generation, max_turns=max_turns,
-                                 max_chars=max_chars, lookup=lookup,
-                                 **({} if memory else {"memory": False}))
-            if agent is None:
-                return 1
-            conversation = agent.conversation
         speaker = _open_speaker(speak=speak, tts_engine=tts_engine, voice=voice,
                                 voice_model_dir=voice_model_dir, speech_rate=speech_rate,
                                 tts_threads=tts_threads)
@@ -404,68 +345,25 @@ def run_text_chat(
             try:
                 text = input("You: ").strip()
             except (EOFError, KeyboardInterrupt):
-                conversation.action_state.clear()
+                agent.cancel_pending()
                 print("\nChat ended.")
                 return 0
             memory_line = memory_slash(text)
             if memory_line is not None:
-                if agent is None:
-                    print("Memory needs the new engine: python -m aqua chat --engine new")
-                    continue
-                _respond_agent(agent, memory_line, diagnostics=diagnostics, speaker=speaker)
+                _respond_turn(agent, memory_line, diagnostics=diagnostics, speaker=speaker)
                 continue
-            command = _control_command(text, conversation, voice=False)
-            if command is not None and agent is not None:
-                agent.cancel_pending()
+            command = _control_command(text, agent, voice=False)
             if command == "quit":
                 return 0
             if command == "continue" or not text:
                 continue
-            if agent is not None:
-                _respond_agent(agent, prepare_typed(text, diagnostics=diagnostics), diagnostics=diagnostics,
-                               speaker=speaker)
-                continue
-            _respond(
-                client, conversation, text, model=model,
-                settings=generation, diagnostics=diagnostics, speaker=speaker,
-            )
+            _respond_turn(agent, prepare_typed(text, diagnostics=diagnostics), diagnostics=diagnostics,
+                          speaker=speaker)
     except KeyboardInterrupt:
         print("\nChat ended.")
         return 0
     finally:
         _close_speaker(speaker)
-
-
-def _respond_or_launch(
-    client: OllamaClient,
-    conversation: Conversation,
-    text: str,
-    *,
-    model: str,
-    settings: GenerationSettings | None,
-    diagnostics: bool,
-    action_state: ActionState | None = None,
-    intent_timeout: float = 15.0,
-    speaker=None,
-    wait_for_speech: bool = True,
-):
-    """Compatibility entry for existing voice front ends; one controller only.
-
-    intent_timeout is retained for older callers, but there is no classifier
-    request. The configured Ollama client's timeout governs model interactions.
-    Returns the TurnResult (older callers ignore it).
-    """
-    return _respond_result(
-        client,
-        conversation,
-        text,
-        model=model,
-        settings=settings if settings is not None else GenerationSettings(),
-        diagnostics=diagnostics,
-        action_state=action_state,
-        speaker=speaker,
-        wait_for_speech=wait_for_speech,
-    )
 
 
 ASR_CHOICES = ("parakeet", "whisper")
@@ -568,7 +466,6 @@ def run_voice_chat(
     language: str | None = "en",
     hotwords: str | None = None,
     diagnostics: bool = False,
-    text_entry_apps: tuple[str, ...] = (),
     asr: str = "whisper",  # The CLI passes --asr (default parakeet); direct callers keep Whisper.
     speak: bool = False,
     tts_engine: str = "kokoro",
@@ -578,29 +475,19 @@ def run_voice_chat(
     keep_alive: str = DEFAULT_KEEP_ALIVE,
     tts_threads: int | None = None,
     llm_threads: int | None = None,
-    engine: str = "legacy",
+    engine: str = "new",
     lookup: bool = True,
     memory: bool = True,
 ) -> int:
     """Load speech once, then capture and recognize each deliberate Enter turn."""
+    _check_engine(engine)
     speaker = None
     try:
-        session = _start(
-            model=model, timeout=timeout, max_turns=max_turns,
-            max_chars=max_chars, settings=settings, keep_alive=keep_alive, llm_threads=llm_threads,
-        )
-        if session is None:
+        agent = _start_session(model=model, timeout=timeout, max_turns=max_turns, max_chars=max_chars,
+                               settings=settings, keep_alive=keep_alive, llm_threads=llm_threads,
+                               lookup=lookup, memory=memory)
+        if agent is None:
             return 1
-        client, conversation, generation = session
-        conversation.text_entry_apps = text_entry_apps
-        agent = None
-        if engine == "new":
-            agent = _start_agent(client, model=model, settings=generation, max_turns=max_turns,
-                                 max_chars=max_chars, lookup=lookup,
-                                 **({} if memory else {"memory": False}))
-            if agent is None:
-                return 1
-            conversation = agent.conversation
         started = perf_counter()
         try:
             recognizer = load_recognizer(asr, speech_model_dir, whisper=OfflineRecognizer, parakeet=ParakeetRecognizer)
@@ -615,24 +502,21 @@ def run_voice_chat(
                                 voice_model_dir=voice_model_dir, speech_rate=speech_rate,
                                 tts_threads=tts_threads)
         _help(voice=True)
-        action_state = conversation.action_state
         while True:
             try:
                 text = input("Press Enter to record (/help, /clear, /quit): ").strip()
             except (EOFError, KeyboardInterrupt):
-                action_state.clear()
+                agent.cancel_pending()
                 print("\nVoice chat ended.")
                 return 0
-            command = _control_command(text, conversation, voice=True, action_state=action_state)
-            if command is not None and agent is not None:
-                agent.cancel_pending()
+            command = _control_command(text, agent, voice=True)
             if command == "quit":
                 return 0
             if command == "continue":
                 continue
 
             if text:
-                action_state.clear()
+                agent.cancel_pending()
                 print("Press Enter to record, or type /help, /clear, or /quit.")
                 continue
             if speaker is not None:
@@ -649,33 +533,20 @@ def run_voice_chat(
                 )
                 reason = transcript_rejection_reason(recording, transcript)
                 if reason is not None:
-                    action_state.clear()
+                    agent.cancel_pending()
                     print(f"Skipped: {reason}")
                     continue
             except (AudioError, SpeechError) as exc:
-                action_state.clear()
+                agent.cancel_pending()
                 print(f"Voice turn error: {exc}", file=sys.stderr)
                 continue
             except KeyboardInterrupt:
-                action_state.clear()
+                agent.cancel_pending()
                 print("\nVoice turn cancelled; no message was sent.")
                 continue
 
             spoken = prepare_spoken(transcript.text, agent, diagnostics=diagnostics)
-            if agent is not None:
-                _respond_agent(agent, spoken, diagnostics=diagnostics, speaker=speaker)
-                continue
-            _respond_or_launch(
-                client,
-                conversation,
-                spoken,
-                model=model,
-                settings=generation,
-                diagnostics=diagnostics,
-                action_state=action_state,
-                intent_timeout=min(timeout, 15.0),
-                speaker=speaker,
-            )
+            _respond_turn(agent, spoken, diagnostics=diagnostics, speaker=speaker)
 
     except KeyboardInterrupt:
         print("\nVoice chat ended.")

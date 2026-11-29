@@ -10,14 +10,12 @@ import time
 from time import perf_counter
 
 from aqua import chat
-from aqua.actions.tools import ActionState
 from aqua.audio.backend import AudioError
 from aqua.audio.console import ConsoleCommands
 from aqua.audio.levels import measure_levels
 from aqua.audio.recording import Recording
 from aqua.audio.streaming import FRAME_SAMPLES, SAMPLE_RATE, MicrophoneFailure, MicrophoneStream
 from aqua.audio.vad import StreamingVad, UtteranceCollector, UtteranceConfig
-from aqua.brain.conversation import Conversation
 from aqua.brain.ollama import DEFAULT_CHAT_MODEL, GenerationSettings
 from aqua.speech.models import SpeechError
 from aqua.speech.parakeet import ParakeetRecognizer
@@ -152,11 +150,11 @@ def _help() -> None:
     print("Type /clear, /help, or /quit then Enter; Ctrl+C stops speech, cancels a capture, or exits while idle.")
 
 
-def _asked_question(result, state: ActionState, agent=None) -> bool:
+def _asked_question(result, agent=None) -> bool:
     """A follow-up answer is expected only after a question or pending confirmation."""
     from aqua.voice.text import is_question
 
-    if state.pending_app is not None or (agent is not None and agent.awaiting_answer):
+    if agent is not None and agent.awaiting_answer:
         return True
     text = getattr(result, "text", None)
     return isinstance(text, str) and is_question(text)
@@ -172,14 +170,13 @@ def run_handsfree(
     wake_score: float = 1.0, wake_cooldown: float = 2.0,
     end_silence: float = .8, initial_timeout: float = 5.0,
     max_utterance: float = 15.0, pre_roll: float = 0.0, vad_threshold: float = .5,
-    text_entry_apps: tuple[str, ...] = (),
     speak: bool = False, tts_engine: str = "kokoro", voice: str | None = None,
     voice_model_dir: Path | None = None, speech_rate: float = 1.0,
     follow_up: float = FOLLOW_UP_SECONDS,
     keep_alive: str = HANDSFREE_KEEP_ALIVE,
     tts_threads: int | None = None,
     llm_threads: int | None = None,
-    engine: str = "legacy",
+    engine: str = "new",
     lookup: bool = True,
     memory: bool = True,
 ) -> int:
@@ -189,12 +186,11 @@ def run_handsfree(
     detector. A wake stops playback and starts a capture without pre-roll, so
     audio heard during playback never reaches Whisper.
     """
-    state = ActionState()
+    chat._check_engine(engine)
     speaker = None
-    agent = None  # The new action core, created with the Ollama client (--engine new).
+    agent = None  # The action engine, created with the Ollama client on the first awakened command.
 
     def clear_consent() -> None:
-        state.clear()
         if agent is not None:
             agent.cancel_pending()
     try:
@@ -206,9 +202,6 @@ def run_handsfree(
             max_utterance=max_utterance, pre_roll=pre_roll, speech_threshold=vad_threshold,
         )
         generation = settings if settings is not None else GenerationSettings()
-        conversation = Conversation(max_turns=max_turns, max_chars=max_chars)
-        conversation.bind_action_state(state)
-        conversation.text_entry_apps = text_entry_apps
         detector = SherpaWakeDetector(wake_model_dir, threshold=wake_threshold, score=wake_score)
         frontend = HandsfreeFrontend(detector, StreamingVad(), config, cooldown=wake_cooldown)
         started = perf_counter()
@@ -223,7 +216,6 @@ def run_handsfree(
         commands = ConsoleCommands()
         # No Ollama request, including metadata, is made until a valid awakened
         # command survives recognition. A silent idle session stays acoustic-only.
-        client = None
         wake_started = 0.0
         vad_started = False
         follow_up_due = False       # Aqua asked a question; open the window after playback.
@@ -260,7 +252,7 @@ def run_handsfree(
                                     _help()
                                     command = "continue"
                                 else:
-                                    command = chat._control_command(control, conversation, voice=False, action_state=state)
+                                    command = chat._control_command(control, agent, voice=False)
                                 if command == "quit":
                                     return 0
                                 if command is None:
@@ -363,38 +355,23 @@ def run_handsfree(
                                 clear_consent()
                                 print(f"Skipped: {reason}.")
                                 continue
-                            if client is None:
-                                session = chat._start(
-                                    model=model, timeout=timeout, max_turns=max_turns,
-                                    max_chars=max_chars, settings=generation, keep_alive=keep_alive,
-                                    llm_threads=llm_threads,
-                                )
+                            if agent is None:
+                                session = chat._start(model=model, timeout=timeout, settings=generation,
+                                                      keep_alive=keep_alive, llm_threads=llm_threads)
                                 if session is None:
-                                    clear_consent()
                                     continue
-                                client, conversation, generation = session
-                                conversation.bind_action_state(state)
-                                conversation.text_entry_apps = text_entry_apps
-                                if engine == "new":
-                                    agent = chat._start_agent(client, model=model, settings=generation,
-                                                              max_turns=max_turns, max_chars=max_chars, lookup=lookup,
-                                                              **({} if memory else {"memory": False}))
-                                    if agent is None:
-                                        return 1
-                                    conversation = agent.conversation
+                                client, generation = session
+                                agent = chat._start_agent(client, model=model, settings=generation,
+                                                          max_turns=max_turns, max_chars=max_chars, lookup=lookup,
+                                                          **({} if memory else {"memory": False}))
+                                if agent is None:
+                                    return 1
                             spoken = chat.prepare_spoken(transcript.text, agent, diagnostics=diagnostics)
-                            if agent is not None:
-                                result = chat._respond_agent(agent, spoken, diagnostics=diagnostics,
-                                                             speaker=speaker, wait_for_speech=False)
-                            else:
-                                result = chat._respond_or_launch(
-                                    client, conversation, spoken, model=model, settings=generation,
-                                    diagnostics=diagnostics, action_state=state, intent_timeout=min(timeout, 15.0),
-                                    speaker=speaker, wait_for_speech=False,
-                                )
+                            result = chat._respond_agent(agent, spoken, diagnostics=diagnostics,
+                                                         speaker=speaker, wait_for_speech=False)
                             # Playback may continue; the loop resumes wake-only listening meanwhile.
                             report_speech = diagnostics and speaker is not None
-                            if follow_up and _asked_question(result, state, agent):
+                            if follow_up and _asked_question(result, agent):
                                 follow_up_due, tail_frames = True, FOLLOW_UP_TAIL_FRAMES
                         except (SpeechError, KeyboardInterrupt) as exc:
                             clear_consent()

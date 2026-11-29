@@ -10,6 +10,10 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
+# Loaded before any patch.dict("sys.modules"): restoring sys.modules would drop a NumPy first
+# imported inside the patch, and NumPy cannot be loaded twice in one process.
+import numpy  # noqa: F401
+
 from aqua.audio.levels import AudioLevels
 from aqua.audio.recording import Recording
 from aqua.cli import main

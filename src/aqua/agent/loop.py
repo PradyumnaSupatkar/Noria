@@ -483,7 +483,7 @@ class AgentTask:
 
 @dataclass(frozen=True, slots=True)
 class AgentTurnResult:
-    """Field-compatible with the legacy TurnResult that the front ends render."""
+    """One engine turn, as the chat and hands-free front ends render it."""
     ok: bool
     text: str
     outcome: str                # answer | action | confirm | clarify | declined | limit | error
@@ -547,8 +547,10 @@ class AgentEngine:
         self.gate.clear()
 
     def clear(self) -> None:
+        """/clear: forget the session, including what Aqua last asked and any dictation it kept."""
         self.gate.clear()
         self.conversation.clear()
+        self._asked_after, self._awaiting_text, self._last_groups = (), None, ()
 
     @property
     def countdown_active(self) -> bool:

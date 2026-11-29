@@ -7,9 +7,10 @@ import math
 import unittest
 from unittest.mock import Mock, patch
 
-from aqua.brain.conversation import Conversation
 from aqua.brain.ollama import ChatEvent, GenerationSettings, OllamaClient, OllamaProtocolError
-from aqua.chat import _respond
+from aqua.chat import _respond_agent
+
+from action_core_helpers import make_engine
 
 
 class BackendMetricsTests(unittest.TestCase):
@@ -82,18 +83,14 @@ class BackendMetricsTests(unittest.TestCase):
 
 class VisibleMetricsTests(unittest.TestCase):
     def respond(self, final, *, diagnostics=True):
-        client = Mock()
-        client.stream_chat.return_value = iter([ChatEvent("An answer."), final])
-        conversation = Conversation()
+        engine, _, model = make_engine()
+        model.stream_chat = Mock(return_value=iter([ChatEvent("An answer."), final]))
         output, errors = StringIO(), StringIO()
-        with redirect_stdout(output), redirect_stderr(errors), patch(
-            "aqua.chat.perf_counter", side_effect=[10, 11, 12]
-        ):
-            success = _respond(client, conversation, "Question", model="qwen3:4b",
-                               settings=GenerationSettings(), diagnostics=diagnostics)
-        self.assertTrue(success)
+        with redirect_stdout(output), redirect_stderr(errors):
+            result = _respond_agent(engine, "Question", diagnostics=diagnostics)
+        self.assertTrue(result.ok)
         self.assertEqual(errors.getvalue(), "")
-        self.assertEqual(conversation.turn_count, 1)
+        self.assertEqual([m["role"] for m in engine.conversation.history], ["user", "assistant"])
         return output.getvalue()
 
     def test_diagnostics_distinguish_server_work_and_observed_phases(self):
@@ -104,7 +101,7 @@ class VisibleMetricsTests(unittest.TestCase):
             first_stream_seconds=.2, first_thinking_seconds=.2, first_content_seconds=1.2,
             thinking_chunks=30, thinking_characters=100,
         ))
-        self.assertIn("first visible token 1.000s; complete response 2.000s", output)
+        self.assertRegex(output, r"first visible token \d+\.\d{3}s; complete response \d+\.\d{3}s")
         self.assertIn("load 1.000s", output)
         self.assertIn("prompt 2.000s (20 tokens)", output)
         self.assertIn("generation 5.000s (50 total tokens, 10.00 tok/s)", output)

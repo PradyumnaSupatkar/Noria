@@ -1,4 +1,4 @@
-"""Fixed UIA worker: observation plus one narrowly guarded empty-value write."""
+"""Fixed UIA worker: one read-only window inspection per process."""
 
 from contextlib import redirect_stdout
 import json
@@ -16,15 +16,11 @@ def main():
         request = json.loads(raw.decode("utf-8"))
         # Library diagnostic output must not become protocol/UI observation data.
         with redirect_stdout(sys.stderr):
-            if type(request) is dict and request.get("operation") == "set_control_text":
-                from .interaction import dispatch_interaction
-                result = dispatch_interaction(request)
-            elif type(request) is dict and request.get("operation") == "inspect_handle":
+            if type(request) is dict and request.get("operation") == "inspect_handle":
                 from .backend import inspect_handle
                 result = inspect_handle(request)
             else:
-                from .backend import dispatch
-                result = dispatch(request)
+                result = {"status": "error"}
         encoded = json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
         if len(encoded) > MAX_OUTPUT_BYTES:
             raise ValueError("Oversized result")

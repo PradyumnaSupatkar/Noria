@@ -60,9 +60,8 @@ class Conversation:
     """Keep whole user turns, never orphaning a tool request or its result.
 
     Plain commit remains transactional and omits an oversized answer as before.
-    Tool turns must fit before execution using can_store_tool_turn; their commit
-    raises instead of silently losing an external action record. A later final
-    answer failure cannot erase an already committed tool result.
+    A tool turn's commit raises instead of silently losing an external action
+    record. A later final answer failure cannot erase an already committed tool result.
     """
 
     def __init__(self, max_turns: int = 8, max_chars: int = 12000,
@@ -78,73 +77,11 @@ class Conversation:
         self._max_turns, self._max_chars = max_turns, max_chars
         self._system_prompt = prompt
         self._turns: list[list[dict]] = []
-        self._action_state = None
-        # The shared controller owns this in-memory task-progress value. It is
-        # deliberately independent of model messages and never persisted.
-        self.last_task = None
-        self._desktop_observer = None
-        self._desktop_interaction = None
-        self.text_entry_apps = ()  # Explicit session opt-in; no default write capability.
-        self.text_append_apps = ()  # Separate permission; does not broaden empty entry.
-
-    @property
-    def desktop_interaction(self):
-        if self._desktop_interaction is None:
-            from aqua.desktop.interaction_session import InteractionSession
-            self._desktop_interaction = InteractionSession(self.desktop_observer)
-        return self._desktop_interaction
-
-    @property
-    def desktop_observer(self):
-        """Lazy, in-memory session references; importing chat never loads UIA."""
-        if self._desktop_observer is None:
-            from aqua.desktop.session import ObservationSession
-            self._desktop_observer = ObservationSession()
-        return self._desktop_observer
-
-    @desktop_observer.setter
-    def desktop_observer(self, observer):
-        self._desktop_observer = observer
-
-    @property
-    def action_state(self):
-        """One shared authorization state, without importing tools for plain chat."""
-        if self._action_state is None:
-            from aqua.actions.tools import ActionState
-            self._action_state = ActionState()
-        return self._action_state
-
-    def bind_action_state(self, state) -> None:
-        """Use the caller's existing state without copying or rearming it."""
-        from aqua.actions.tools import ActionState
-        if not isinstance(state, ActionState):
-            raise ValueError("The conversation requires the shared action state type.")
-        if self._action_state is not None and self._action_state is not state:
-            self._action_state.clear()
-        self._action_state = state
-
-    @property
-    def turn_count(self) -> int:
-        return len(self._turns)
 
     @property
     def history(self) -> list[dict]:
         """Return independent nested dictionaries, excluding the system prompt."""
         return deepcopy([message for turn in self._turns for message in turn])
-
-    @property
-    def verified_results(self) -> list[dict]:
-        """Host-authored results, including denials and pending proposals."""
-        return [_result_object(message["content"]) for turn in self._turns
-                for message in turn if message["role"] == "tool"]
-
-    def _prompt(self, system_context: str | None) -> str:
-        if system_context is None:
-            return self._system_prompt
-        if not isinstance(system_context, str):
-            raise ValueError("Trusted system context must be text.")
-        context = system_context.strip()
-        return self._system_prompt + "\n\n" + context if context else self._system_prompt
 
     def _user_text(self, user_text: str) -> str:
         if not isinstance(user_text, str) or not user_text.strip():
@@ -163,39 +100,8 @@ class Conversation:
         while len(self._turns) > self._max_turns or size > self._max_chars:
             size -= self._turn_size(self._turns.pop(0))
 
-    def messages_for(self, user_text: str, *, system_context: str | None = None,
-                     current_task_only: bool = False) -> list[dict]:
-        """Build a bounded request; task-local review never erases session history."""
-        text, prompt = self._user_text(user_text), self._prompt(system_context)
-        if len(prompt) + len(text) > self._max_chars:
-            raise ValueError("The message and system context exceed the conversation character limit.")
-        turns = [] if current_task_only else list(self._turns)
-        size = len(prompt) + len(text) + sum(self._turn_size(turn) for turn in turns)
-        while turns and size > self._max_chars:
-            size -= self._turn_size(turns.pop(0))
-        return deepcopy([{"role": "system", "content": prompt},
-                         *[message for turn in turns for message in turn],
-                         {"role": "user", "content": text}])
-
-    def messages_for_tool_result(self, *, system_context: str | None = None,
-                                 current_task_only: bool = False) -> list[dict]:
-        """Continue the latest tool turn without inventing another user message."""
-        if not self._turns or self._turns[-1][-1]["role"] != "tool":
-            raise ValueError("There is no completed tool result awaiting an answer.")
-        prompt = self._prompt(system_context)
-        # A recovered self-contained task retains its ENTIRE current tool turn.
-        # Earlier completed turns remain in memory and normal chat still sees them.
-        turns = list(self._turns[-1:] if current_task_only else self._turns)
-        size = len(prompt) + sum(self._turn_size(turn) for turn in turns)
-        while len(turns) > 1 and size > self._max_chars:
-            size -= self._turn_size(turns.pop(0))
-        if size > self._max_chars:
-            raise ValueError("The tool result and system context exceed the conversation character limit.")
-        return deepcopy([{"role": "system", "content": prompt},
-                         *[message for turn in turns for message in turn]])
-
     def commit(self, user_text: str, assistant_text: str) -> None:
-        """Store a complete plain response, preserving legacy oversize behavior."""
+        """Store a complete plain response; an oversized pair is omitted, never truncated."""
         user = self._user_text(user_text)
         if not isinstance(assistant_text, str) or not assistant_text.strip():
             raise ValueError("Only a nonblank completed answer can be retained.")
@@ -247,11 +153,6 @@ class Conversation:
             turn.append({"role": "assistant", "content": final_text.strip()})
         return turn
 
-    def can_store_tool_turn(self, user_text, assistant_message: dict, tool_results: list[dict], final_text=None, *, system_context=None) -> bool:
-        """Preflight bounded host results before authorizing an external effect."""
-        turn = self._tool_bundle(user_text, assistant_message, tool_results, final_text)
-        return len(self._prompt(system_context)) + self._turn_size(turn) <= self._max_chars
-
     def commit_tool_turn(self, user_text, assistant_message: dict, tool_results: list[dict], final_text=None) -> None:
         """Commit call/result atomically; never silently omit an actual action."""
         turn = self._tool_bundle(user_text, assistant_message, tool_results, final_text)
@@ -268,15 +169,6 @@ class Conversation:
         # message exactly once, followed by all paired exchanges in order.
         exchange = self._tool_bundle(self._turns[-1][0]["content"], assistant_message, tool_results)[1:]
         return [*self._turns[-1], *exchange]
-
-    def can_append_tool_step(self, assistant_message: dict, tool_results: list[dict], *, system_context=None) -> bool:
-        """Reserve the entire active task before another external operation.
-
-        Older turns may later be pruned, but no part of the current task can be
-        dropped merely to fit its next operation or fresh trusted context.
-        """
-        turn = self._extended_tool_turn(assistant_message, tool_results)
-        return len(self._prompt(system_context)) + self._turn_size(turn) <= self._max_chars
 
     def append_tool_step(self, assistant_message: dict, tool_results: list[dict]) -> None:
         """Commit another paired tool exchange to the same bounded user turn."""
@@ -299,27 +191,6 @@ class Conversation:
         self._prune()
         return True
 
-    def replace_last_tool_result(self, message: dict) -> None:
-        """Finalize a pre-journaled write outcome without orphaning its call."""
-        if not self._turns or self._turns[-1][-1]["role"] != "tool":
-            raise ValueError("No active tool outcome can be finalized.")
-        turn = self._turns[-1]
-        assistant = turn[-2]
-        if assistant.get("role") != "assistant":
-            raise ValueError("The latest outcome must have one paired call.")
-        validated = self._tool_bundle(turn[0]["content"], assistant, [message])[-1]
-        candidate = [*turn[:-1], validated]
-        if len(self._system_prompt) + self._turn_size(candidate) > self._max_chars:
-            raise ValueError("Final tool outcome exceeds the reserved history budget.")
-        self._turns[-1] = candidate
-
     def clear(self) -> None:
-        """Forget conversation, action records, and pending authorization together."""
+        """Forget the conversation, including its action records."""
         self._turns.clear()
-        self.last_task = None
-        if self._desktop_observer is not None:
-            self._desktop_observer.clear()
-        if self._desktop_interaction is not None:
-            self._desktop_interaction.clear()
-        if self._action_state is not None:
-            self._action_state.clear()

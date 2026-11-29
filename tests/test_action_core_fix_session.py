@@ -170,7 +170,7 @@ class HarnessHistoryTests(unittest.TestCase):
         bench.replay_tool_history(conversation, HISTORY)
         roles = [message["role"] for message in conversation.history]
         self.assertIn("tool", roles)
-        self.assertLessEqual(conversation.turn_count, 8)  # Normal session limits still apply.
+        self.assertLessEqual(sum(m["role"] == "user" for m in conversation.history), 8)  # Normal session limits still apply.
         self.assertEqual(len(HISTORY), 15)
 
 

@@ -2,11 +2,9 @@
 
 import json
 import subprocess
-from time import perf_counter
 import unittest
 from unittest.mock import Mock, patch
 
-from aqua.actions.launcher import ALLOWED_APPS
 from aqua.desktop import backend
 from aqua.desktop.session import run_worker
 
@@ -34,25 +32,13 @@ class Element:
 
 class Native:
     def __init__(self, entries=None):
-        self.entries = entries or {100: {"handle": 100, "pid": 10, "created": 123,
-                                        "image": ALLOWED_APPS["vs code"][0], "package_family": None}}
-        self.truncated, self.title_reads = False, []
-
-    def visible_handles(self, deadline):
-        return list(self.entries)
+        self.entries = entries or {100: {"handle": 100, "pid": 10, "created": 123, "image": r"C:\Fixture\Code.exe"}}
 
     def window_info(self, handle):
         return self.entries.get(handle)
 
     def process_info(self, pid):
         return next((row for row in self.entries.values() if row["pid"] == pid), None)
-
-    def title(self, handle):
-        self.title_reads.append(handle)
-        return "Fixture code window"
-
-    def active(self, handle):
-        return handle == 100
 
 
 class UI:
@@ -81,28 +67,7 @@ class DesktopBackendTests(unittest.TestCase):
             self.addCleanup(manager.stop)
 
     def inspect(self, root, native=None):
-        return backend.dispatch({"operation": "inspect_window", "scope": ["vs code"], "app_id": "vs code",
-                                 "identity": {"handle": 100, "pid": 10, "created": 123, "runtime_id": [42, 100]}},
-                                native=native or Native(), ui=UI(root))
-
-    def test_only_scoped_verified_processes_are_bound_or_have_titles_read(self):
-        native = Native({100: {"handle": 100, "pid": 10, "created": 123,
-                               "image": ALLOWED_APPS["vs code"][0]},
-                         200: {"handle": 200, "pid": 20, "created": 234,
-                               "image": r"C:\Other\Code.exe"}})
-        ui = UI(Element())
-        result = backend.dispatch({"operation": "list_windows", "scope": ["vs code"]}, native=native, ui=ui)
-        self.assertEqual(result["status"], "ok")
-        self.assertEqual(ui.binds, [100])
-        self.assertEqual(native.title_reads, [100])
-        self.assertTrue(result["windows"][0]["active"])
-
-    def test_package_identity_supports_real_windows_apps_without_basename_fallback(self):
-        info = {"image": r"C:\Program Files\WindowsApps\Fixture\CalculatorApp.exe",
-                "package_family": "Microsoft.WindowsCalculator_8wekyb3d8bbwe"}
-        self.assertEqual(backend.match_application(info, ("calculator",)), "calculator")
-        self.assertIsNone(backend.match_application({"image": info["image"]}, ("calculator",)))
-        self.assertIsNone(backend.match_application(info, ("chrome",)))
+        return backend.inspect_handle({"handle": 100}, native=native or Native(), ui=UI(root))
 
     def test_password_and_edit_text_names_are_never_read_or_descended(self):
         secret = Element("Button", AssertionError("Password name must never be read"), password=True,
@@ -131,7 +96,7 @@ class DesktopBackendTests(unittest.TestCase):
         self.assertEqual(child.name_reads, 0)
         self.assertEqual(result["controls"][1]["redacted"], "unverified_password_status")
 
-    def test_offscreen_labels_and_unapproved_provider_processes_are_not_read(self):
+    def test_offscreen_labels_and_other_process_elements_are_not_read(self):
         invisible = Element("Button", AssertionError("Invisible labels omitted"), visible=False)
         alien = Element("Button", AssertionError("Unapproved process"), pid=999)
         result = self.inspect(Element(children=[invisible, alien]))
@@ -152,17 +117,19 @@ class DesktopBackendTests(unittest.TestCase):
         result = self.inspect(root)
         self.assertLessEqual(max(row["depth"] for row in result["controls"]), 8)
         self.assertTrue(result["truncated"])
-        controls, truncated = backend.walk_controls(root, UI(root), Native(), "vs code", 10, -1)
+        controls, truncated = backend.walk_controls(root, UI(root), 10, -1)
         self.assertEqual(controls, [])
         self.assertTrue(truncated)
 
-    def test_stale_handle_pid_creation_and_runtime_id_fail_closed(self):
-        for root, native in ((Element(pid=20), Native()),
-                             (Element(handle=101), Native()),
-                             (Element(), Native({100: {"handle": 100, "pid": 10, "created": 999,
-                                                       "image": ALLOWED_APPS["vs code"][0]}}))):
-            with self.subTest(root=root, native=native):
-                self.assertEqual(self.inspect(root, native)["status"], "stale_window")
+    def test_stale_handle_or_pid_fails_closed(self):
+        for root in (Element(pid=20), Element(handle=101)):
+            with self.subTest(pid=root.CurrentProcessId, handle=root.CurrentNativeWindowHandle):
+                self.assertEqual(self.inspect(root)["status"], "stale_window")
+
+    def test_malformed_handles_are_errors(self):
+        for request in ({"handle": "100"}, {"handle": 0}, {"handle": True}, {}, None):
+            with self.subTest(request=request):
+                self.assertEqual(backend.inspect_handle(request, native=Native(), ui=UI(Element()))["status"], "error")
 
     def test_closed_window_is_stale(self):
         native = Native()
@@ -173,7 +140,7 @@ class DesktopBackendTests(unittest.TestCase):
         process = Mock(returncode=0)
         process.communicate.side_effect = [subprocess.TimeoutExpired("worker", 5), (b"", None)]
         with patch("aqua.desktop.session.subprocess.Popen", return_value=process) as spawn:
-            result = run_worker({"operation": "list_windows", "scope": ["vs code"]})
+            result = run_worker({"operation": "inspect_handle", "handle": 100})
         self.assertEqual(result, {"status": "timeout"})
         self.assertEqual(spawn.call_args.args[0][-2:], ["-m", "aqua.desktop.worker"])
         self.assertFalse(spawn.call_args.kwargs["shell"])
@@ -208,15 +175,9 @@ class DesktopBackendTests(unittest.TestCase):
                     self.assertIsNone(native.window_info(100))
                     native.process_info.assert_not_called()
 
-    def test_native_discovery_uses_verified_visibility_and_fails_closed_on_dwm_error(self):
+    def test_visibility_fails_closed_on_dwm_error(self):
         native = object.__new__(backend.NativeWindows)
-        native.truncated = False
-        native.callback_type = lambda callback: callback
         native.user = Mock()
-        native.user.EnumWindows.side_effect = lambda callback, parameter: [callback(handle, parameter) for handle in (100, 200)]
-        native.is_observable = Mock(side_effect=[True, False])
-        self.assertEqual(native.visible_handles(perf_counter() + 1), [100])
-        native.is_observable = backend.NativeWindows.is_observable.__get__(native)
         native.user.IsWindow.return_value = True
         native.user.IsWindowVisible.return_value = True
         native.user.IsIconic.return_value = False
@@ -231,19 +192,35 @@ class DesktopBackendTests(unittest.TestCase):
                 process.poll.return_value = None
                 process.communicate.side_effect = [KeyboardInterrupt(), final]
                 with patch("aqua.desktop.session.subprocess.Popen", return_value=process), self.assertRaises(KeyboardInterrupt):
-                    run_worker({"operation": "list_windows", "scope": ["vs code"]})
+                    run_worker({"operation": "inspect_handle", "handle": 100})
                 process.kill.assert_called_once_with()
                 self.assertEqual(process.communicate.call_args_list[1].kwargs, {"timeout": .5})
                 process.stdin.close.assert_called_once_with()
                 process.stdout.close.assert_called_once_with()
 
     def test_worker_valid_json_and_oversized_output_handled(self):
-        for output, expected in ((b'{"status":"empty","windows":[]}', "empty"), (b"x" * 32769, "error"), (b"not-json", "error")):
+        for output, expected in ((b'{"status":"ok","controls":[],"truncated":false}', "ok"), (b"x" * 32769, "error"), (b"not-json", "error")):
             with self.subTest(expected=expected):
                 process = Mock(returncode=0)
                 process.communicate.return_value = (output, None)
                 with patch("aqua.desktop.session.subprocess.Popen", return_value=process):
-                    self.assertEqual(run_worker({"operation": "list_windows", "scope": ["vs code"]})["status"], expected)
+                    self.assertEqual(run_worker({"operation": "inspect_handle", "handle": 100})["status"], expected)
+
+    def test_worker_runs_only_the_read_only_inspection(self):
+        from aqua.desktop import worker
+        snapshot = {"status": "ok", "controls": [], "truncated": False}
+        for request, expected in (({"operation": "inspect_handle", "handle": 100}, snapshot),
+                                  ({"operation": "set_control_text", "text": "typed"}, {"status": "error"}),
+                                  ({"operation": "list_windows", "scope": ["notepad"]}, {"status": "error"}),
+                                  ([], {"status": "error"})):
+            with self.subTest(request=request):
+                stdin, stdout = Mock(), Mock()
+                stdin.buffer.read.return_value = json.dumps(request).encode("utf-8")
+                with patch("aqua.desktop.backend.inspect_handle", return_value=snapshot) as inspect, \
+                        patch.object(worker.sys, "stdin", stdin), patch.object(worker.sys, "stdout", stdout):
+                    worker.main()
+                self.assertEqual(json.loads(stdout.buffer.write.call_args.args[0]), expected)
+                self.assertEqual(inspect.called, request == {"operation": "inspect_handle", "handle": 100})
 
 
 if __name__ == "__main__":

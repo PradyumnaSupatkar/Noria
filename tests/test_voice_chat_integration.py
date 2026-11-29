@@ -7,11 +7,12 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 from aqua import chat, cli
-from aqua.brain.conversation import Conversation
 from aqua.brain.ollama import DEFAULT_CHAT_MODEL, ChatEvent, GenerationSettings, ModelInfo
 from aqua.voice.engines import FakeEngine
 from aqua.voice.output import SpeechOutput
 from aqua.voice.player import FakePlayer
+
+from offline_engine import isolate, respond
 
 
 def reply(*chunks):
@@ -26,14 +27,14 @@ class Offline(unittest.TestCase):
             self.addCleanup(manager.stop)
         self.client = Mock()
         self.client.check_model.return_value = ModelInfo(DEFAULT_CHAT_MODEL, "local-test", "qwen3", "non_thinking")
+        isolate(self)
 
     def respond(self, speaker, chunks, *, diagnostics=False):
         self.client.stream_chat.side_effect = lambda *_a, **_k: reply(*chunks)
         output = StringIO()
         with redirect_stdout(output), redirect_stderr(StringIO()):
-            ok = chat._respond(self.client, Conversation(), "Question", model="m",
-                               settings=GenerationSettings(), diagnostics=diagnostics, speaker=speaker)
-        return ok, output.getvalue()
+            _engine, result = respond(self.client, "Question", diagnostics=diagnostics, speaker=speaker)
+        return result.ok, output.getvalue()
 
 
 class RespondSpeakerTests(Offline):

@@ -122,15 +122,15 @@ def _keep_alive(value: str) -> str:
 
 
 def _chat_options(parser: argparse.ArgumentParser, *, keep_alive: str = DEFAULT_KEEP_ALIVE) -> None:
-    parser.add_argument("--engine", choices=("legacy", "new"), default="legacy",
-                        help="action engine: legacy (default) or new (tool registry with risk tiers; "
-                             "opens any installed app, types text, controls windows and volume)")
+    parser.add_argument("--engine", choices=("new",), default="new",
+                        help="action engine; 'new' is the only engine (the legacy engine was removed) and this "
+                             "flag is kept as a no-op for existing scripts")
     parser.add_argument("--no-memory", action="store_true",
-                        help="new engine: no local memory this session (nothing remembered, recalled or applied)")
+                        help="no local memory this session (nothing remembered, recalled or applied)")
     parser.add_argument("--no-lookup", action="store_true",
-                        help="new engine: never send look-up queries to Wikipedia (answers from the model only)")
+                        help="never send look-up queries to Wikipedia (answers from the model only)")
     parser.add_argument("--allow-text-entry", action="append", choices=("notepad",), default=[],
-                        help="explicitly enable guarded blank Edit text-entry proposals for the Stage 2B.1 application")
+                        help=argparse.SUPPRESS)  # Legacy text entry was removed; accepted and ignored.
     parser.add_argument("--model", default=DEFAULT_CHAT_MODEL, help=f"installed Ollama model tag; default: {DEFAULT_CHAT_MODEL}")
     parser.add_argument("--temperature", type=float, default=DEFAULT_TEMPERATURE, help=f"sampling temperature, 0 to 2; default: {DEFAULT_TEMPERATURE}")
     parser.add_argument("--thinking", choices=("auto", "on", "off"), default="auto", help="supported Ollama thinking control; auto preserves the model-appropriate default")
@@ -323,9 +323,6 @@ def _parser() -> argparse.ArgumentParser:
     # Mirrors aqua.handsfree.FOLLOW_UP_SECONDS (tested); not imported so parsing stays lightweight.
     handsfree.add_argument("--follow-up", type=_follow_up_seconds, default=3.0, metavar="SECONDS",
                            help="after Aqua asks a question, listen this long for an answer without the wake word; 0 disables; default: 3")
-    from aqua.benchmark.runner import add_arguments
-    benchmark = commands.add_parser("benchmark", help="reproducible installed-model intelligence benchmark; execution disabled")
-    add_arguments(benchmark)
     return parser
 
 
@@ -457,13 +454,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "memory":
         return memory_command(args)
     try:
-        if args.command == "benchmark":
-            from aqua.benchmark.runner import run
-            try:
-                return run(args)
-            except (OSError, ValueError, KeyError, TypeError) as exc:
-                print(f"Benchmark setup/report error: {exc}", file=sys.stderr)
-                return 2
         if args.command == "mic-levels":
             if not args.check_wake and (args.wake_score != 1.0 or args.wake_threshold != .25):
                 parser.error("--wake-score and --wake-threshold require --check-wake for mic-levels")
@@ -499,13 +489,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "keep_alive": args.keep_alive,
             }
             if args.allow_text_entry:
-                common["text_entry_apps"] = tuple(dict.fromkeys(args.allow_text_entry))
-            if args.engine != "legacy":
-                common["engine"] = args.engine
-                if args.no_lookup:
-                    common["lookup"] = False
-                if args.no_memory:
-                    common["memory"] = False
+                print("Note: --allow-text-entry is no longer needed and is ignored; the action engine types "
+                      "text with its own confirmations.", file=sys.stderr)
+            if args.no_lookup:
+                common["lookup"] = False
+            if args.no_memory:
+                common["memory"] = False
             if args.command == "chat":
                 return run_text_chat(**common)
             speech_path = (resolve_model_dir(args.speech_model, args.speech_model_dir)

@@ -6,7 +6,6 @@ import unittest
 from unittest.mock import Mock, patch
 
 from aqua import chat, cli, handsfree
-from aqua.actions.tools import ActionState
 from aqua.brain.ollama import DEFAULT_CHAT_MODEL, ModelInfo
 from aqua.speech.recognizer import Transcript
 
@@ -22,7 +21,7 @@ class Offline(unittest.TestCase):
             self.addCleanup(manager.stop)
         self.client = Mock()
         self.client.check_model.return_value = ModelInfo(DEFAULT_CHAT_MODEL, "test", "qwen3", "non_thinking")
-        self.client.stream_chat.side_effect = AssertionError("The legacy controller must not run with --engine new.")
+        self.client.stream_chat.side_effect = AssertionError("The engine is injected; the client must not stream directly.")
         manager = patch("aqua.chat.OllamaClient", return_value=self.client)
         manager.start()
         self.addCleanup(manager.stop)
@@ -43,19 +42,22 @@ class CliEngineFlagTests(unittest.TestCase):
                 status = exc.code
         return status, run, errors.getvalue()
 
-    def test_engine_new_is_passed_to_every_conversation_command(self):
+    def test_engine_new_is_a_no_op_alias_for_the_default(self):
         for command, target in (("chat", "run_text_chat"), ("voice-chat", "run_voice_chat"), ("handsfree", "run_handsfree")):
             status, run, _ = self.invoke([command, "--engine", "new"], target)
             self.assertEqual(status, 0, command)
-            self.assertEqual(run.call_args.kwargs["engine"], "new", command)
-
-    def test_default_is_legacy_and_adds_no_option(self):
-        for command, target in (("chat", "run_text_chat"), ("voice-chat", "run_voice_chat"), ("handsfree", "run_handsfree")):
+            flagged = run.call_args.kwargs
             status, run, _ = self.invoke([command], target)
-            self.assertEqual(status, 0)
-            self.assertNotIn("engine", run.call_args.kwargs)
-            status, run, _ = self.invoke([command, "--engine", "legacy"], target)
-            self.assertNotIn("engine", run.call_args.kwargs)
+            self.assertEqual(status, 0, command)
+            self.assertEqual(run.call_args.kwargs, flagged, command)
+            self.assertNotIn("engine", flagged, command)
+
+    def test_legacy_engine_is_gone(self):
+        for command, target in (("chat", "run_text_chat"), ("voice-chat", "run_voice_chat"), ("handsfree", "run_handsfree")):
+            status, run, errors = self.invoke([command, "--engine", "legacy"], target)
+            self.assertEqual(status, 2, command)
+            run.assert_not_called()
+            self.assertIn("invalid choice", errors)
 
     def test_unknown_engine_is_rejected(self):
         status, run, errors = self.invoke(["chat", "--engine", "turbo"], "run_text_chat")
@@ -166,11 +168,20 @@ class HandsfreeFollowUpTests(Offline):
 
     def test_asked_question_checks_the_new_engine(self):
         engine, _, _ = make_engine([call("power", action="shutdown")])
-        state = ActionState()
-        self.assertFalse(handsfree._asked_question(Mock(text="Done."), state, engine))
+        self.assertFalse(handsfree._asked_question(Mock(text="Done."), engine))
         engine.respond("shut down")
-        self.assertTrue(handsfree._asked_question(Mock(text="Say yes or no."), state, engine))
-        self.assertTrue(handsfree._asked_question(Mock(text="Which app should I type that into?"), state, None))
+        self.assertTrue(handsfree._asked_question(Mock(text="Say yes or no."), engine))
+        self.assertTrue(handsfree._asked_question(Mock(text="Which app should I type that into?"), None))
+
+    def test_clear_forgets_the_question_and_kept_dictation(self):
+        engine, desktop, model = make_engine([call("power", action="sleep")])
+        self.assertIn("Say yes or no.", engine.respond("put the computer to sleep").text)
+        engine.clear()
+        self.assertFalse(engine.awaiting_answer)
+        self.assertEqual(engine.conversation.history, [])
+        self.assertEqual(engine.respond("yes").text, "There's nothing waiting for a yes.")
+        self.assertEqual(desktop.power, [])
+        self.assertEqual(len(model.requests), 1)
 
 
 if __name__ == "__main__":

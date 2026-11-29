@@ -14,13 +14,14 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from aqua import cli, handsfree
-from aqua.actions.tools import ActionState
 from aqua.audio.streaming import FRAME_SAMPLES
 from aqua.brain.ollama import DEFAULT_CHAT_MODEL, ChatEvent, ModelInfo
 from aqua.speech.recognizer import Transcript
 from aqua.voice.engines import FakeEngine
 from aqua.voice.output import SpeechOutput
 from aqua.voice.player import FakePlayer
+
+from offline_engine import isolate
 
 WAKE, COMMAND, DURING_PLAYBACK, TAIL = .9, .1, .33, .2
 
@@ -105,7 +106,6 @@ class HandsfreeVoiceTests(unittest.TestCase):
             manager = patch(target, side_effect=AssertionError("Hands-free voice tests must stay offline."))
             manager.start()
             self.addCleanup(manager.stop)
-        self.state = ActionState()
         self.recognizer = Mock()
         self.client = Mock()
         self.client.check_model.return_value = ModelInfo(DEFAULT_CHAT_MODEL, "test", "qwen3", "non_thinking")
@@ -117,12 +117,13 @@ class HandsfreeVoiceTests(unittest.TestCase):
         patches = {
             "aqua.handsfree.SherpaWakeDetector": Detector(), "aqua.handsfree.StreamingVad": Vad(),
             "aqua.handsfree.OfflineRecognizer": self.recognizer, "aqua.handsfree.ConsoleCommands": console,
-            "aqua.chat.OllamaClient": self.client, "aqua.handsfree.ActionState": self.state,
+            "aqua.chat.OllamaClient": self.client,
         }
         for target, value in patches.items():
             manager = patch(target, return_value=value)
             manager.start()
             self.addCleanup(manager.stop)
+        self.desktop = isolate(self)
 
     def make_speaker(self, *, gate=True):
         self.engine, self.player = FakeEngine(), FakePlayer(gate=gate)
@@ -185,7 +186,6 @@ class HandsfreeVoiceTests(unittest.TestCase):
     def test_ctrl_c_while_speaking_stops_speech_and_keeps_listening(self):
         speaker = self.make_speaker()
         self.replies.extend(["A fairly long spoken reply. It continues.", "Second answer."])
-        self.state.pending_app = None
         items = [*wake_turn(), frame(), KeyboardInterrupt(), *wake_turn()]
         status, output, errors = self.invoke(items, ["Hey Aqua, talk.", "Hey Aqua, again."], speaker=speaker)
         self.assertEqual((status, errors), (0, ""))
@@ -220,7 +220,7 @@ class HandsfreeVoiceTests(unittest.TestCase):
         answer = self.recordings()[1]
         self.assertEqual(heard(answer), {COMMAND, 0.0})
         users = [m["content"] for m in self.client.stream_chat.call_args.args[0] if m["role"] == "user"]
-        self.assertEqual(users[-1], "The engines, please.")
+        self.assertEqual(users[-1].split("\n\n[Aqua host context", 1)[0], "The engines, please.")
 
     def test_no_follow_up_after_a_normal_reply(self):
         speaker = self.make_speaker(gate=False)
@@ -232,9 +232,9 @@ class HandsfreeVoiceTests(unittest.TestCase):
         self.recognizer.transcribe.assert_called_once()
 
     def test_text_only_sessions_get_the_follow_up_after_a_question(self):
-        self.replies.extend(["Which app should I open?", "Okay."])
+        self.replies.extend(["Would you like a pun or a riddle?", "Okay."])
         items = [*wake_turn(), *[frame(TAIL) for _ in range(handsfree.FOLLOW_UP_TAIL_FRAMES)], *utterance()]
-        status, output, _errors = self.invoke(items, ["Hey Aqua, open something.", "Notepad."])
+        status, output, _errors = self.invoke(items, ["Hey Aqua, tell me a joke.", "A pun."])
         self.assertEqual(status, 0)
         self.assertIn("Listening for your answer...", output)
         self.assertEqual(self.recognizer.transcribe.call_count, 2)
@@ -243,13 +243,14 @@ class HandsfreeVoiceTests(unittest.TestCase):
     def test_pending_confirmation_opens_follow_up_and_silence_keeps_it(self):
         def respond(*_a, **_k):
             return iter([ChatEvent(done=True, tool_calls=(
-                {"function": {"name": "open_application", "arguments": {"app_id": "vs code"}}},))])
+                {"function": {"name": "power", "arguments": {"action": "sleep", "request": "asked"}}},))])
         self.client.stream_chat.side_effect = respond
         items = [*wake_turn(), *[frame() for _ in range(handsfree.FOLLOW_UP_TAIL_FRAMES)],
                  *[frame() for _ in range(40)]]
-        status, output, _errors = self.invoke(items, ["Hey Aqua, I feel like programming."])
+        status, output, _errors = self.invoke(items, ["Hey Aqua, put the computer to sleep."])
         self.assertEqual(status, 0)
-        self.assertIn("Would you like me to open vs code?", output)
+        self.assertIn("Put the computer to sleep? Say yes or no.", output)
+        self.assertEqual(self.desktop.power, [])  # Silence is not a yes.
         self.assertIn("Listening for your answer...", output)
         self.assertIn("No answer heard.", output)
         self.assertNotIn("Skipped:", output)

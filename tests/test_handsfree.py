@@ -10,8 +10,6 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from aqua import handsfree
-from aqua.actions.launcher import ALLOWED_APPS
-from aqua.actions.tools import ActionState, tool_definitions
 from aqua.audio.backend import AudioError
 from aqua.audio.streaming import FRAME_SAMPLES, SAMPLE_RATE
 from aqua.audio.vad import UtteranceConfig
@@ -19,6 +17,8 @@ from aqua.brain.ollama import DEFAULT_CHAT_MODEL, ChatEvent, ModelInfo, OllamaEr
 from aqua.speech.models import SpeechError
 from aqua.speech.recognizer import Transcript
 from aqua.wake.models import WakeError
+
+from offline_engine import isolate
 
 
 FRAME_SECONDS = FRAME_SAMPLES / SAMPLE_RATE
@@ -193,12 +193,19 @@ def transcript(text):
     return Transcript(text, "en", .99, .32, -10, -20, 0, -.1, .01, 1)
 
 
-def native_proposal(app):
-    return [ChatEvent(done=True, tool_calls=({"function": {"name": "open_application", "arguments": {"app_id": app}}},))]
+def native_proposal(action="sleep"):
+    """The model proposes a confirmation-tier power action."""
+    return [ChatEvent(done=True, tool_calls=(
+        {"function": {"name": "power", "arguments": {"action": action, "request": "asked"}}},))]
 
 
 def native_reply(text="A concise answer."):
     return [ChatEvent(text), ChatEvent(done=True)]
+
+
+def said(message):
+    """What the user said, without the host's trailing time context on the newest request."""
+    return message["content"].split("\n\n[Aqua host context", 1)[0]
 
 
 class HandsfreeSessionTests(NoExternalEffects):
@@ -207,7 +214,6 @@ class HandsfreeSessionTests(NoExternalEffects):
         self.microphone = Microphone()
         self.detector = AcousticDetector()
         self.vad = AcousticVad()
-        self.state = ActionState()
         self.console = Mock()
         self.console.poll.return_value = None
         self.recognizer = Mock()
@@ -230,11 +236,11 @@ class HandsfreeSessionTests(NoExternalEffects):
             "microphone_factory": patch("aqua.handsfree.MicrophoneStream", return_value=self.microphone),
             "console_factory": patch("aqua.handsfree.ConsoleCommands", return_value=self.console),
             "client_factory": patch("aqua.chat.OllamaClient", return_value=self.client),
-            "state_factory": patch("aqua.handsfree.ActionState", return_value=self.state),
         }
         for name, manager in patches.items():
             setattr(self, name, manager.start())
             self.addCleanup(manager.stop)
+        self.desktop = isolate(self)
 
     def invoke(self, utterances=(), *, frames=None, **options):
         self.microphone.frames = deque(frames if frames is not None else [item for _ in utterances for item in turn_frames()])
@@ -278,7 +284,7 @@ class HandsfreeSessionTests(NoExternalEffects):
         self.client.check_model.assert_called_once_with(DEFAULT_CHAT_MODEL)
         self.assertEqual(self.client.stream_chat.call_count, 3)
         messages = self.client.stream_chat.call_args.args[0]
-        self.assertEqual([message["content"] for message in messages if message["role"] == "user"],
+        self.assertEqual([said(message) for message in messages if message["role"] == "user"],
                          [handsfree.command_text(text) for text in utterances])
         self.assertIn("Wake detector:", output)
         self.assertIn("Speech transcription:", output)
@@ -289,96 +295,28 @@ class HandsfreeSessionTests(NoExternalEffects):
             self.assertEqual(call.kwargs, {"gain_db": 0, "language": "en", "hotwords": "Aqua, Python"})
         self.assertTrue(self.microphone.closed)
 
-    def test_approved_coding_request_uses_native_tools_and_fixed_launcher(self):
-        self.responses.extend((native_proposal("vs code"), native_reply("The launch attempt succeeded.")))
-        with patch("aqua.actions.launcher.subprocess.Popen") as launch:
-            status, _output, errors = self.invoke(["Hey Aqua, bring up my coding environment."])
-        self.assertEqual(status, 0)
-        self.assertEqual(errors, "")
-        launch.assert_called_once_with(list(ALLOWED_APPS["vs code"]), shell=False)
-        self.assertEqual(self.client.stream_chat.call_args_list[0].args[0][-1]["content"], "bring up my coding environment.")
-        self.assertEqual(self.client.stream_chat.call_args_list[0].kwargs["tools"], tool_definitions())
-        self.assertEqual(self.client.stream_chat.call_args.args[0][-1]["role"], "tool")
-        self.assertEqual(self.client.stream_chat.call_args.kwargs["tools"], [])
-        self.assertEqual(self.client.stream_chat.call_count, 2)
-
-    def test_unapproved_and_compound_requests_never_launch_even_on_misclassification(self):
-        self.responses.extend(native_proposal("chrome") for _ in range(5))
-        status, _output, errors = self.invoke([
-            "Hey Aqua, open PowerShell.", "Hey Aqua, open Chrome and delete my files.",
-            "Hey Aqua, don't open Chrome.", "Hey Aqua, imagine opening Chrome.",
-            'Hey Aqua, say "open Chrome".',
-        ])
-        self.assertEqual(status, 0)
-        self.assertEqual(errors, "")
-        self.assertEqual(self.client.stream_chat.call_count, 5)
-        self.assertIsNone(self.state.pending_app)
-
-    def test_one_wake_turn_performs_authorized_sequential_operations(self):
-        self.responses.extend((native_proposal("notepad"), native_proposal("calculator"),
-                               native_reply("All applications are ready!")))
-        with patch("aqua.actions.launcher.subprocess.Popen") as launch:
-            status, output, errors = self.invoke(["Hey Aqua, open Notepad and Calculator."])
-        self.assertEqual(status, 0)
-        self.assertEqual(errors, "")
-        self.assertEqual([item.args[0] for item in launch.call_args_list],
-                         [list(ALLOWED_APPS["notepad"]), list(ALLOWED_APPS["calculator"])])
-        self.assertTrue(all(item.kwargs == {"shell": False} for item in launch.call_args_list))
-        self.assertEqual(self.client.stream_chat.call_count, 3)
-        self.recognizer.transcribe.assert_called_once()
-        self.microphone_factory.assert_called_once_with(device=None, sample_rate=None)
-        messages = self.client.stream_chat.call_args.args[0]
-        self.assertEqual([row["content"] for row in messages if row["role"] == "user"],
-                         ["open Notepad and Calculator."])
-        self.assertEqual([row["role"] for row in messages[1:]],
-                         ["user", "assistant", "tool", "assistant", "tool"])
-        self.assertEqual(self.client.stream_chat.call_args.kwargs["tools"], [])
-        self.assertIn("2 successful launch attempt(s)", output)
-        self.assertNotIn("All applications are ready!", output)
-
-    def test_clarification_confirms_only_once_across_separate_wake_turns(self):
-        self.responses.extend((native_proposal("vs code"), native_reply("The launch attempt succeeded.")))
-        with patch("aqua.actions.launcher.subprocess.Popen") as launch:
-            status, output, errors = self.invoke(["Hey Aqua, I feel like programming.", "Hey Aqua, yes, go ahead.", "Hey Aqua, yes, go ahead."])
-        self.assertEqual(status, 0)
-        self.assertEqual(errors, "")
-        self.assertIn("Would you like me to open vs code?", output)
-        self.assertEqual(self.client.stream_chat.call_count, 2)
-        launch.assert_called_once_with(list(ALLOWED_APPS["vs code"]), shell=False)
-        self.assertIsNone(self.state.pending_app)
-
-    def test_one_wake_turn_reconsiders_premature_stop_with_same_context(self):
-        self.responses.extend((native_proposal("notepad"),
-                               native_reply("Would you like me to open Calculator now?"),
-                               native_proposal("calculator"), native_reply("Done.")))
-        with patch("aqua.actions.launcher.subprocess.Popen") as launch:
-            status, output, errors = self.invoke(["Hey Aqua, open Notepad and Calculator."])
+    def test_confirmation_runs_once_across_separate_wake_turns(self):
+        self.responses.append(native_proposal())
+        status, output, errors = self.invoke(["Hey Aqua, put the computer to sleep.", "Hey Aqua, yes, go ahead.",
+                                              "Hey Aqua, yes, go ahead."])
         self.assertEqual((status, errors), (0, ""))
-        self.assertEqual([item.args[0] for item in launch.call_args_list],
-                         [list(ALLOWED_APPS["notepad"]), list(ALLOWED_APPS["calculator"])])
-        self.assertEqual(self.client.stream_chat.call_count, 4)
-        review = self.client.stream_chat.call_args_list[2]
-        self.assertIn("Single bounded completeness review", review.args[0][0]["content"])
-        self.assertEqual([m["content"] for m in review.args[0] if m["role"] == "user"],
-                         ["open Notepad and Calculator."])
-        self.assertEqual(review.args[0][-1]["role"], "tool")
-        self.assertEqual(review.kwargs["settings"], self.client.stream_chat.call_args_list[0].kwargs["settings"])
-        self.recognizer.transcribe.assert_called_once()
-        self.assertIn("2 successful launch attempt(s)", output)
-        self.assertIsNone(self.state.pending_app)
+        self.assertIn("Put the computer to sleep? Say yes or no.", output)
+        self.assertIn("There's nothing waiting for a yes.", output)
+        self.assertEqual(self.desktop.power, [("sleep", 0)])
+        self.assertEqual(self.client.stream_chat.call_count, 2)  # The proposal, then the result after "yes".
 
     def test_unrelated_awakened_conversation_disarms_late_confirmation(self):
-        self.responses.extend((native_proposal("vs code"), native_reply("Formula One is a motorsport.")))
-        status, _output, errors = self.invoke([
-            "Hey Aqua, I feel like programming.", "Hey Aqua, what is Formula One?", "Hey Aqua, yes go ahead.",
+        self.responses.extend((native_proposal(), native_reply("Formula One is a motorsport.")))
+        status, output, errors = self.invoke([
+            "Hey Aqua, put the computer to sleep.", "Hey Aqua, what is Formula One?", "Hey Aqua, yes go ahead.",
         ])
-        self.assertEqual(status, 0)
-        self.assertEqual(errors, "")
+        self.assertEqual((status, errors), (0, ""))
         self.assertEqual(self.client.stream_chat.call_count, 2)
-        self.assertIsNone(self.state.pending_app)
+        self.assertEqual(self.desktop.power, [])
+        self.assertIn("There's nothing waiting for a yes.", output)
 
     def test_clear_control_disarms_pending_and_forgets_conversation(self):
-        self.responses.extend((native_reply("I remember teal."), native_proposal("vs code"), native_reply("I do not have a retained color.")))
+        self.responses.extend((native_reply("I remember teal."), native_proposal(), native_reply("I do not have a retained color.")))
         cleared = False
 
         def poll():
@@ -389,13 +327,14 @@ class HandsfreeSessionTests(NoExternalEffects):
             return None
 
         self.console.poll.side_effect = poll
-        status, output, errors = self.invoke(["Hey Aqua, remember teal.", "Hey Aqua, I feel like programming.", "Hey Aqua, yes go ahead.", "Hey Aqua, which color?"])
+        status, output, errors = self.invoke(["Hey Aqua, remember teal.", "Hey Aqua, put the computer to sleep.",
+                                              "Hey Aqua, yes go ahead.", "Hey Aqua, which color?"], memory=False)
         self.assertEqual(status, 0)
         self.assertEqual(errors, "")
         self.assertIn("Conversation cleared", output)
-        self.assertIsNone(self.state.pending_app)
+        self.assertEqual(self.desktop.power, [])
         messages = self.client.stream_chat.call_args.args[0]
-        self.assertEqual([message["content"] for message in messages if message["role"] == "user"], ["yes go ahead.", "which color?"])
+        self.assertEqual([said(message) for message in messages if message["role"] == "user"], ["yes go ahead.", "which color?"])
         self.assertFalse(any(message["role"] == "tool" for message in messages))
         self.assertFalse(any("remember teal" in message["content"].lower() for message in messages[1:]))
         self.assertEqual(self.client.stream_chat.call_count, 3)
@@ -404,7 +343,6 @@ class HandsfreeSessionTests(NoExternalEffects):
         for after_wake, label in (([frame() for _ in range(16)], "no meaningful speech"),
                                   ([frame(.1) for _ in range(32)], "maximum utterance")):
             with self.subTest(label=label):
-                self.state.pending_app = "vs code"
                 self.recognizer.transcribe.reset_mock()
                 status, output, errors = self.invoke(frames=[frame(.9), *after_wake])
                 self.assertEqual(status, 0)
@@ -412,46 +350,39 @@ class HandsfreeSessionTests(NoExternalEffects):
                 self.assertIn(label, output)
                 self.recognizer.transcribe.assert_not_called()
                 self.client_factory.assert_not_called()
-                self.assertIsNone(self.state.pending_app)
 
     def test_empty_wake_only_transcript_never_reaches_ollama(self):
-        self.state.pending_app = "vs code"
         status, output, errors = self.invoke(["Hey Aqua."])
         self.assertEqual(status, 0)
         self.assertEqual(errors, "")
         self.assertIn("Skipped:", output)
         self.client_factory.assert_not_called()
-        self.assertIsNone(self.state.pending_app)
 
     def test_transcription_and_native_model_errors_clear_pending_safely(self):
-        self.responses.extend((native_proposal("vs code"), OllamaError("timeout")))
-        status, output, errors = self.invoke(["Hey Aqua, I feel like programming.", SpeechError("recognizer failed"), "Hey Aqua, open Chrome.", "Hey Aqua, yes go ahead."])
+        self.responses.extend((native_proposal(), OllamaError("timeout")))
+        status, output, errors = self.invoke(["Hey Aqua, put the computer to sleep.", SpeechError("recognizer failed"),
+                                              "Hey Aqua, what is Formula One?", "Hey Aqua, yes go ahead."])
         self.assertEqual(status, 0)
         self.assertIn("recognizer failed", errors)
-        self.assertIn("Task result: No tool operations were performed.", output)
-        self.assertIn("Not attempted: chrome.", output)
-        self.assertIn("No matching application is awaiting confirmation.", output)
+        self.assertIn("Chat error (model): timeout", errors)
+        self.assertIn("There's nothing waiting for a yes.", output)
         self.assertEqual(self.client.stream_chat.call_count, 2)
-        self.assertIsNone(self.state.pending_app)
+        self.assertEqual(self.desktop.power, [])
 
     def test_ctrl_c_during_capture_cancels_only_turn_then_returns_to_idle(self):
-        self.state.pending_app = "vs code"
         status, output, errors = self.invoke(frames=[frame(.9), frame(.1), KeyboardInterrupt(), frame(.1)])
         self.assertEqual(status, 0)
         self.assertEqual(errors, "")
         self.assertIn("Voice turn cancelled", output)
         self.recognizer.transcribe.assert_not_called()
         self.client_factory.assert_not_called()
-        self.assertIsNone(self.state.pending_app)
         self.assertGreaterEqual(self.microphone.resumes, 1)
         self.assertTrue(self.microphone.closed)
 
     def test_microphone_disconnect_returns_error_and_releases_stream(self):
-        self.state.pending_app = "vs code"
         status, _output, errors = self.invoke(frames=[AudioError("microphone disconnected")])
         self.assertEqual(status, 1)
         self.assertIn("microphone disconnected", errors)
-        self.assertIsNone(self.state.pending_app)
         self.assertTrue(self.microphone.closed)
         self.client_factory.assert_not_called()
 

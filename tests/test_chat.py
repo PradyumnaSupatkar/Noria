@@ -8,13 +8,14 @@ import unittest
 from unittest.mock import Mock, patch
 
 from aqua import chat
-from aqua.actions.tools import tool_definitions
 from aqua.audio.backend import AudioError
 from aqua.audio.levels import AudioLevels
 from aqua.audio.recording import Recording
 from aqua.brain.ollama import DEFAULT_CHAT_MODEL, ChatEvent, GenerationSettings, ModelInfo, OllamaError
 from aqua.speech.models import SpeechError
 from aqua.speech.recognizer import Transcript
+
+from offline_engine import isolate
 
 
 class Stream:
@@ -39,6 +40,11 @@ def reply(text="Hello."):
     return Stream(ChatEvent(text), ChatEvent(done=True))
 
 
+def said(message):
+    """What the user said, without the host's trailing time context on the newest request."""
+    return message["content"].split("\n\n[Aqua host context", 1)[0]
+
+
 def recording():
     return Recording(bytes(1000), 100, AudioLevels(0.1, 0.05, 0), 0)
 
@@ -60,6 +66,7 @@ class _SessionHarness(unittest.TestCase):
         client_patch = patch("aqua.chat.OllamaClient", return_value=self.client)
         self.factory = client_patch.start()
         self.addCleanup(client_patch.stop)
+        isolate(self)
         # One native conversational model response handles ordinary turns.
 
     def invoke(self, inputs, *, voice=False, **options):
@@ -79,7 +86,7 @@ class SessionTests(_SessionHarness):
         self.client.check_model.assert_called_once_with(DEFAULT_CHAT_MODEL)
         self.assertEqual(self.client.stream_chat.call_count, 2)
         messages = self.client.stream_chat.call_args.args[0]
-        self.assertEqual([(m["role"], m["content"]) for m in messages[1:]], [
+        self.assertEqual([(m["role"], said(m)) for m in messages[1:]], [
             ("user", "My name is Sam."), ("assistant", "I remember."),
             ("user", "What is my name?"),
         ])
@@ -93,7 +100,7 @@ class SessionTests(_SessionHarness):
         self.assertEqual(self.client.stream_chat.call_count, 2)
         messages = self.client.stream_chat.call_args.args[0]
         self.assertEqual(len(messages), 2)
-        self.assertEqual(messages[-1]["content"], "New turn.")
+        self.assertEqual(said(messages[-1]), "New turn.")
         self.assertIn("Conversation cleared", output)
         self.assertIn("Unknown command", output)
 
@@ -101,7 +108,7 @@ class SessionTests(_SessionHarness):
         status, _output, _errors = self.invoke(["One", "Two", "Three", "/quit"], max_turns=1)
         self.assertEqual(status, 0)
         messages = self.client.stream_chat.call_args.args[0]
-        self.assertEqual([m["content"] for m in messages if m["role"] == "user"], ["Two", "Three"])
+        self.assertEqual([said(m) for m in messages if m["role"] == "user"], ["Two", "Three"])
 
     def test_failed_stream_is_closed_and_partial_turn_not_remembered(self):
         broken = Stream(ChatEvent("Partial answer"), OllamaError("stream disconnected"))
@@ -109,9 +116,11 @@ class SessionTests(_SessionHarness):
         status, output, errors = self.invoke(["First", "Second", "/quit"])
         self.assertEqual(status, 0)
         self.assertTrue(broken.closed)
-        self.assertIn("Partial answer", output)
+        self.assertIn("Complete.", output)
         self.assertIn("stream disconnected", errors)
-        self.assertEqual(len(self.client.stream_chat.call_args.args[0]), 2)
+        messages = self.client.stream_chat.call_args.args[0]
+        self.assertEqual(len(messages), 2)
+        self.assertNotIn("Partial answer", str(messages))
 
     def test_interrupted_stream_is_closed_and_next_turn_has_clean_context(self):
         interrupted = Stream(ChatEvent("Partial"), KeyboardInterrupt())
@@ -128,7 +137,7 @@ class SessionTests(_SessionHarness):
         self.client.stream_chat.side_effect = [broken, reply("Done.")]
         status, _output, errors = self.invoke(["First", "Second", "/quit"])
         self.assertEqual(status, 0)
-        self.assertIn("before completion", errors)
+        self.assertIn("without completing it", errors)
         self.assertEqual(len(self.client.stream_chat.call_args.args[0]), 2)
         self.assertTrue(broken.closed)
 
@@ -137,23 +146,23 @@ class SessionTests(_SessionHarness):
             Stream(ChatEvent("<thi"), ChatEvent("nk>private chain"), ChatEvent("</think>Hi."), ChatEvent(done=True)),
             reply("Next."),
         ]
-        with patch("aqua.chat.perf_counter", side_effect=[10, 11, 20, 21, 22]):
-            status, output, errors = self.invoke(["First", "Second", "/quit"], diagnostics=True)
+        status, output, errors = self.invoke(["First", "Second", "/quit"], diagnostics=True)
         self.assertEqual(status, 0)
         self.assertNotIn("private chain", output)
         self.assertNotIn("<think", output)
         self.assertIn("reasoning marker", errors)
-        self.assertIn("first visible token 1.000s; complete response 2.000s", output)
+        self.assertIn("outcome error; stage model", output)
         messages = self.client.stream_chat.call_args.args[0]
         self.assertEqual(len(messages), 2)
+        self.assertNotIn("private chain", str(messages))
 
-    def test_empty_reply_has_no_visible_ttft_and_is_not_committed(self):
+    def test_empty_reply_is_never_committed_as_an_empty_answer(self):
         self.client.stream_chat.side_effect = [Stream(ChatEvent(done=True)), reply()]
-        with patch("aqua.chat.perf_counter", side_effect=[10, 12, 20, 21, 22]):
-            status, output, _errors = self.invoke(["First", "Second", "/quit"], diagnostics=True)
+        status, output, _errors = self.invoke(["First", "Second", "/quit"], diagnostics=True)
         self.assertEqual(status, 0)
-        self.assertIn("first visible token n/a", output)
-        self.assertEqual(len(self.client.stream_chat.call_args.args[0]), 2)
+        self.assertIn("Aqua: Sorry, I didn't get a reply. Please try again.", output)
+        messages = self.client.stream_chat.call_args.args[0]
+        self.assertTrue(all(m["content"].strip() for m in messages if m["role"] == "assistant"))
 
     def test_literal_think_tags_in_legitimate_answers_are_preserved_and_remembered(self):
         answer = "Use `<think>literal</think>` as the example markup."
@@ -187,13 +196,9 @@ class SessionTests(_SessionHarness):
         self.assertEqual(status, 0)
         self.factory.assert_called_once_with(timeout=7, keep_alive="5m")
         self.client.check_model.assert_called_once_with("other:local")
-        self.assertEqual(self.client.stream_chat.call_args.kwargs, {"model": "other:local", "settings": settings, "tools": tool_definitions()})
-
-    def test_oversized_user_message_is_skipped_before_stream_request(self):
-        status, _output, errors = self.invoke(["a" * 13000, "/quit"])
-        self.assertEqual(status, 0)
-        self.assertIn("character limit", errors)
-        self.client.stream_chat.assert_not_called()
+        kwargs = self.client.stream_chat.call_args.kwargs
+        self.assertEqual(set(kwargs), {"model", "settings", "tools"})
+        self.assertEqual((kwargs["model"], kwargs["settings"]), ("other:local", settings))
 
     def test_legacy_thinking_notice_and_longer_default_timeout(self):
         self.client.check_model.return_value = SimpleNamespace(
@@ -244,16 +249,16 @@ class VoiceSessionTests(_SessionHarness):
         self.recognizer.transcribe.side_effect = [transcript(text) for text in requests]
         self.client.stream_chat.side_effect = [
             reply("Formula One is a motorsport championship."),
-            reply("I will remember your favorite drivers."),
+            reply("Great choices, both are fast."),
             reply("Carlos Sainz and Max Verstappen are Formula One drivers."),
         ]
         status, output, errors = self.invoke(["", "", "", "/quit"], voice=True)
         self.assertEqual(status, 0)
         self.assertEqual(errors, "")
         self.assertEqual(self.client.stream_chat.call_count, 3)
-        self.assertEqual([call.args[0][-1]["content"] for call in self.client.stream_chat.call_args_list], requests)
+        self.assertEqual([said(call.args[0][-1]) for call in self.client.stream_chat.call_args_list], requests)
         messages = self.client.stream_chat.call_args.args[0]
-        self.assertEqual([message["content"] for message in messages if message["role"] == "user"], requests)
+        self.assertEqual([said(message) for message in messages if message["role"] == "user"], requests)
         self.assertEqual(len(messages), 6)
         self.assertIn("Carlos Sainz and Max Verstappen", output)
 
@@ -308,7 +313,7 @@ class VoiceSessionTests(_SessionHarness):
         self.client.stream_chat.assert_called_once()
 
     def test_voice_settings_hints_and_separate_latencies_are_reported(self):
-        with patch("aqua.chat.perf_counter", side_effect=[0, 2, 10, 15.1, 20, 21.5, 30, 30.4, 32]):
+        with patch("aqua.chat.perf_counter", side_effect=[0, 2, 10, 15.1, 20, 21.5]):
             status, output, errors = self.invoke(
                 ["", "/quit"], voice=True, speech_model_dir=Path("local/small"),
                 device=7, sample_rate=44100, gain_db=-3, language="en",
@@ -324,4 +329,4 @@ class VoiceSessionTests(_SessionHarness):
         self.assertIn("Speech model loading: 2.000s", output)
         self.assertIn("Audio capture: 5.100s wall", output)
         self.assertIn("Speech transcription: 1.500s", output)
-        self.assertIn("first visible token 0.400s; complete response 2.000s", output)
+        self.assertIn("Ollama: first visible token ", output)

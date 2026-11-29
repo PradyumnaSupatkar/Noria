@@ -7,9 +7,9 @@ import unittest
 from unittest.mock import Mock, patch
 
 from aqua import chat, cli
-from aqua.brain.conversation import Conversation
 from aqua.brain.ollama import ChatEvent, GenerationSettings, OllamaClient
 
+from offline_engine import respond
 from test_ollama import Connection, Response, stream
 
 
@@ -73,8 +73,8 @@ class SessionTests(unittest.TestCase):
         client = Mock()
         client.check_model.return_value = Mock(version="t", name="m", thinking_control="non_thinking")
         with patch("aqua.chat.OllamaClient", return_value=client) as factory, redirect_stdout(StringIO()):
-            chat._start(model="m", timeout=9, max_turns=2, max_chars=4000, settings=None, llm_threads=4)
-            chat._start(model="m", timeout=9, max_turns=2, max_chars=4000, settings=None)
+            chat._start(model="m", timeout=9, settings=None, llm_threads=4)
+            chat._start(model="m", timeout=9, settings=None)
         self.assertEqual(factory.call_args_list[0].kwargs, {"timeout": 9, "keep_alive": "5m", "num_thread": 4})
         self.assertEqual(factory.call_args_list[1].kwargs, {"timeout": 9, "keep_alive": "5m"})
 
@@ -84,7 +84,7 @@ class SessionTests(unittest.TestCase):
         client.stream_chat.side_effect = lambda *_a, **_k: iter([ChatEvent("Hi."), ChatEvent(done=True)])
         output = StringIO()
         with redirect_stdout(output), redirect_stderr(StringIO()):
-            chat._respond(client, Conversation(), "Hello", model="m", settings=GenerationSettings(), diagnostics=True)
+            respond(client, "Hello", diagnostics=True)
         self.assertIn("Ollama CPU threads: 4", output.getvalue())
 
 

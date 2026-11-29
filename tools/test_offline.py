@@ -1,7 +1,7 @@
 """Run Aqua's deterministic tests with sockets and process launches blocked.
 
 This runner never contacts Ollama or opens applications. Live, execution-disabled
-model checks are a separate opt-in command in smoke_tools.py.
+model checks are the separate opt-in benchmark_agent.py.
 """
 
 import argparse

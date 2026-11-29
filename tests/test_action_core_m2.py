@@ -8,7 +8,6 @@ import unittest
 from unittest.mock import Mock, patch
 
 from aqua import handsfree
-from aqua.actions.tools import ActionState
 from aqua.agent.context import ToolContext
 from aqua.agent.countdown import Countdown, is_cancel
 from aqua.agent.policy import CLARIFY, CONFIRM, DENY, Policy
@@ -358,9 +357,9 @@ class HandsfreeCountdownTests(unittest.TestCase):
     def test_asked_question_covers_the_countdown(self):
         engine, desktop, _ = make_engine()
         engine.context.countdown = Countdown("shutdown", 30.0)
-        self.assertTrue(handsfree._asked_question(Mock(text="Shutting down."), ActionState(), engine))
+        self.assertTrue(handsfree._asked_question(Mock(text="Shutting down."), engine))
         desktop.clock = 40.0
-        self.assertFalse(handsfree._asked_question(Mock(text="Shutting down."), ActionState(), engine))
+        self.assertFalse(handsfree._asked_question(Mock(text="Shutting down."), engine))
 
 
 if __name__ == "__main__":

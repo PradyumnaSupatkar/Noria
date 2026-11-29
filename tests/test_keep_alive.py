@@ -7,9 +7,9 @@ import unittest
 from unittest.mock import Mock, patch
 
 from aqua import chat, cli, handsfree
-from aqua.brain.conversation import Conversation
 from aqua.brain.ollama import DEFAULT_KEEP_ALIVE, ChatEvent, GenerationSettings, OllamaClient, parse_keep_alive
 
+from offline_engine import isolate, respond
 from test_ollama import Connection, Response, stream
 
 
@@ -76,6 +76,7 @@ class SessionKeepAliveTests(unittest.TestCase):
             manager = patch(target, side_effect=AssertionError("Keep-alive tests must stay offline."))
             manager.start()
             self.addCleanup(manager.stop)
+        isolate(self)
 
     def test_text_chat_builds_its_client_with_the_session_value(self):
         client = Mock()
@@ -97,11 +98,11 @@ class SessionKeepAliveTests(unittest.TestCase):
         client.stream_chat.side_effect = lambda *_a, **_k: iter([ChatEvent("Hi."), ChatEvent(done=True)])
         output = StringIO()
         with redirect_stdout(output), redirect_stderr(StringIO()):
-            chat._respond(client, Conversation(), "Hello", model="m", settings=GenerationSettings(), diagnostics=True)
+            respond(client, "Hello", diagnostics=True)
         self.assertIn("Ollama keep-alive: 30m", output.getvalue())
         output = StringIO()
         with redirect_stdout(output), redirect_stderr(StringIO()):
-            chat._respond(client, Conversation(), "Hello", model="m", settings=GenerationSettings(), diagnostics=False)
+            respond(client, "Hello", diagnostics=False)
         self.assertNotIn("keep-alive", output.getvalue())
 
 
