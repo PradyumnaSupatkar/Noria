@@ -173,6 +173,23 @@ class HandsfreeFollowUpTests(Offline):
         self.assertTrue(handsfree._asked_question(Mock(text="Say yes or no."), engine))
         self.assertTrue(handsfree._asked_question(Mock(text="Which app should I type that into?"), None))
 
+    def test_a_request_too_long_for_the_context_budget_is_never_sent(self):
+        from aqua.agent.loop import TOO_LONG
+        from aqua.agent.prompt import SYSTEM_PROMPT
+        engine, desktop, model = make_engine([call("power", action="sleep")], "Okay.")
+        self.assertIn("Say yes or no.", engine.respond("put the computer to sleep").text)
+        room = 12000 - len(SYSTEM_PROMPT)  # The session's default budget, beside the system prompt.
+        result = engine.respond("x" * (room + 1))
+        self.assertEqual(result.text, TOO_LONG)
+        self.assertEqual(result.text, "That's too long for me. Try a shorter request.")
+        self.assertEqual((result.requests, len(model.requests)), (0, 1))  # Nothing more reached the model.
+        self.assertFalse(engine.awaiting_answer)  # The pending sleep was cancelled, not kept for a "yes".
+        self.assertEqual(engine.respond("yes").text, "There's nothing waiting for a yes.")
+        self.assertEqual(desktop.power, [])
+        self.assertFalse(any("x" * 100 in m["content"] for m in engine.conversation.history))
+        self.assertEqual(engine.respond("  " + "y" * room + "  ").text, "Okay.")  # Exactly at the budget: sent.
+        self.assertEqual(len(model.requests), 2)
+
     def test_clear_forgets_the_question_and_kept_dictation(self):
         engine, desktop, model = make_engine([call("power", action="sleep")])
         self.assertIn("Say yes or no.", engine.respond("put the computer to sleep").text)

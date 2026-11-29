@@ -83,6 +83,10 @@ class Conversation:
         """Return independent nested dictionaries, excluding the system prompt."""
         return deepcopy([message for turn in self._turns for message in turn])
 
+    def fits(self, user_text: str) -> bool:
+        """Whether a request this long fits the context budget beside the system prompt."""
+        return isinstance(user_text, str) and len(self._system_prompt) + len(user_text.strip()) <= self._max_chars
+
     def _user_text(self, user_text: str) -> str:
         if not isinstance(user_text, str) or not user_text.strip():
             raise ValueError("A conversation turn requires nonblank text.")

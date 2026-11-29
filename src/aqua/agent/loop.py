@@ -96,6 +96,7 @@ _PROMISE = re.compile(
     r"remember|forget|save|note|"
     r"do\s+it)\b", re.I)
 # A bare "Done." says nothing went wrong; after a turn where no action worked it is never the reply.
+TOO_LONG = "That's too long for me. Try a shorter request."
 _BARE_DONE = re.compile(r"^\W*(?:all\s+)?(?:done|set|finished|complete|completed|there\s+you\s+go)\W*$", re.I)
 _PROMISE_NUDGE = ("[Aqua host: you said you would do it, but no tool was called, so nothing happened. If the user "
                   "asked for it, call the tool now with request \"asked\". Otherwise answer without promising an "
@@ -627,6 +628,12 @@ class AgentEngine:
                                    self.clock() - started, state["first"], state["completion"], stage, error, task,
                                    detail=(turn.detail or None) if turn is not None else None)
 
+        if not self.conversation.fits(text):
+            # A request that cannot fit the context budget is never sent to the model (nor kept);
+            # like any other new request, it ends a pending confirmation.
+            self.gate.clear()
+            emit(TOO_LONG)
+            return result("answer", "too-long", None)
         cancelled = self._cancel_countdown(text)
         if cancelled is not None:
             emit(cancelled)

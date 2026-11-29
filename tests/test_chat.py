@@ -200,6 +200,13 @@ class SessionTests(_SessionHarness):
         self.assertEqual(set(kwargs), {"model", "settings", "tools"})
         self.assertEqual((kwargs["model"], kwargs["settings"]), ("other:local", settings))
 
+    def test_oversized_typed_request_is_not_sent(self):
+        status, output, errors = self.invoke(["a" * 13000, "Hello", "/quit"])
+        self.assertEqual((status, errors), (0, ""))
+        self.assertIn("Aqua: That's too long for me. Try a shorter request.", output)
+        self.assertEqual(self.client.stream_chat.call_count, 1)  # Only "Hello" reached the model.
+        self.assertNotIn("a" * 100, str(self.client.stream_chat.call_args.args[0]))
+
     def test_legacy_thinking_notice_and_longer_default_timeout(self):
         self.client.check_model.return_value = SimpleNamespace(
             name="qwen3:4b", version="local-test", thinking_control="hidden",
@@ -261,6 +268,13 @@ class VoiceSessionTests(_SessionHarness):
         self.assertEqual([said(message) for message in messages if message["role"] == "user"], requests)
         self.assertEqual(len(messages), 6)
         self.assertIn("Carlos Sainz and Max Verstappen", output)
+
+    def test_oversized_transcript_is_not_sent(self):
+        self.recognizer.transcribe.side_effect = [transcript("word " * 3000), transcript("Hello Aqua.")]
+        status, output, errors = self.invoke(["", "", "/quit"], voice=True)
+        self.assertEqual((status, errors), (0, ""))
+        self.assertIn("Aqua: That's too long for me. Try a shorter request.", output)
+        self.assertEqual(self.client.stream_chat.call_count, 1)  # Only the second recording reached the model.
 
     def test_empty_and_unreliable_transcripts_never_reach_llm(self):
         self.recognizer.transcribe.side_effect = [transcript(""), transcript("Maybe hallucinated.")]
