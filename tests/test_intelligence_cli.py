@@ -65,7 +65,7 @@ class IntelligenceCliTests(unittest.TestCase):
     def test_unsupported_explicit_mode_fails_before_whisper_or_microphone(self):
         client = Mock()
         client.validate_thinking.side_effect = OllamaError("The requested thinking mode is unsupported.")
-        with patch.object(chat, "OllamaClient", return_value=client), \
+        with patch.object(chat.session, "OllamaClient", return_value=client), \
                 patch.object(chat, "OfflineRecognizer") as recognizer, \
                 patch.object(chat, "record_test") as microphone, \
                 redirect_stdout(StringIO()), redirect_stderr(StringIO()):

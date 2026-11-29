@@ -58,7 +58,7 @@ class FinalizedConversationDefaultsTests(unittest.TestCase):
         client = Mock()
         client.check_model.return_value = ModelInfo(DEFAULT_CHAT_MODEL, "test", "qwen3", "non_thinking")
         client.stream_chat.side_effect = lambda *_args, **_kwargs: iter([ChatEvent("Noted."), ChatEvent(done=True)])
-        with patch("aqua.chat.OllamaClient", return_value=client), patch(
+        with patch("aqua.chat.session.OllamaClient", return_value=client), patch(
             "builtins.input", side_effect=["Remember teal.", "Which color?", "/quit"]
         ), redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()) as errors:
             self.assertEqual(chat.run_text_chat(), 0)
@@ -76,7 +76,7 @@ class FinalizedConversationDefaultsTests(unittest.TestCase):
         recording = Recording(bytes(1000), 100, AudioLevels(.1, .05, 0), 0)
         recognizer = Mock()
         recognizer.transcribe.return_value = Transcript("Hello Aqua.", "en", .95, 1, -20, -30, 0)
-        with patch("aqua.chat.OllamaClient", return_value=client), patch(
+        with patch("aqua.chat.session.OllamaClient", return_value=client), patch(
             "aqua.chat.OfflineRecognizer", return_value=recognizer
         ) as load, patch("aqua.chat.record_test", return_value=recording) as capture, patch(
             "aqua.chat.transcript_rejection_reason", return_value=None

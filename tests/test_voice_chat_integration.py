@@ -82,7 +82,7 @@ class RespondSpeakerTests(Offline):
 class SessionSpeakerTests(Offline):
     def run_chat(self, inputs, **options):
         output, errors = StringIO(), StringIO()
-        with patch("aqua.chat.OllamaClient", return_value=self.client), \
+        with patch("aqua.chat.session.OllamaClient", return_value=self.client), \
                 patch("builtins.input", side_effect=inputs), redirect_stdout(output), redirect_stderr(errors):
             status = chat.run_text_chat(**options)
         return status, output.getvalue(), errors.getvalue()

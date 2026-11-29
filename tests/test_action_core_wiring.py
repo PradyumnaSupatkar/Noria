@@ -22,7 +22,7 @@ class Offline(unittest.TestCase):
         self.client = Mock()
         self.client.check_model.return_value = ModelInfo(DEFAULT_CHAT_MODEL, "test", "qwen3", "non_thinking")
         self.client.stream_chat.side_effect = AssertionError("The engine is injected; the client must not stream directly.")
-        manager = patch("aqua.chat.OllamaClient", return_value=self.client)
+        manager = patch("aqua.chat.session.OllamaClient", return_value=self.client)
         manager.start()
         self.addCleanup(manager.stop)
 

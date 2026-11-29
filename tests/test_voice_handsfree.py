@@ -117,7 +117,7 @@ class HandsfreeVoiceTests(unittest.TestCase):
         patches = {
             "aqua.handsfree.SherpaWakeDetector": Detector(), "aqua.handsfree.StreamingVad": Vad(),
             "aqua.handsfree.OfflineRecognizer": self.recognizer, "aqua.handsfree.ConsoleCommands": console,
-            "aqua.chat.OllamaClient": self.client,
+            "aqua.chat.session.OllamaClient": self.client,
         }
         for target, value in patches.items():
             manager = patch(target, return_value=value)

@@ -46,7 +46,7 @@ class VoiceSemanticIntegrationTests(unittest.TestCase):
         self.script()
         self.recognizer = Mock()
         patches = {
-            "client_factory": patch("aqua.chat.OllamaClient", return_value=self.client),
+            "client_factory": patch("aqua.chat.session.OllamaClient", return_value=self.client),
             "speech_factory": patch("aqua.chat.OfflineRecognizer", return_value=self.recognizer),
             "capture": patch("aqua.chat.record_test", return_value=self.recording),
             "reliability": patch("aqua.chat.transcript_rejection_reason", return_value=None),

@@ -81,7 +81,7 @@ class SessionKeepAliveTests(unittest.TestCase):
     def test_text_chat_builds_its_client_with_the_session_value(self):
         client = Mock()
         client.check_model.return_value = Mock(version="t", name="m", thinking_control="none")
-        with patch("aqua.chat.OllamaClient", return_value=client) as factory, \
+        with patch("aqua.chat.session.OllamaClient", return_value=client) as factory, \
                 patch("builtins.input", side_effect=["/quit"]), redirect_stdout(StringIO()):
             self.assertEqual(chat.run_text_chat(keep_alive="45m"), 0)
         factory.assert_called_once_with(timeout=120.0, keep_alive="45m")

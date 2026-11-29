@@ -275,7 +275,7 @@ class NoLookupFlagTests(unittest.TestCase):
         client = Mock()
         client.check_model.return_value = ModelInfo(DEFAULT_CHAT_MODEL, "t", "qwen3", "non_thinking")
         engine, _, _ = make_engine()
-        with patch("aqua.chat.OllamaClient", return_value=client), \
+        with patch("aqua.chat.session.OllamaClient", return_value=client), \
                 patch("aqua.agent.loop.build_engine", return_value=engine) as build, \
                 patch("builtins.input", side_effect=["/quit"]), redirect_stdout(StringIO()):
             chat.run_text_chat(engine="new", lookup=False)

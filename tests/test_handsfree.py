@@ -235,7 +235,7 @@ class HandsfreeSessionTests(NoExternalEffects):
             "speech_factory": patch("aqua.handsfree.OfflineRecognizer", return_value=self.recognizer),
             "microphone_factory": patch("aqua.handsfree.MicrophoneStream", return_value=self.microphone),
             "console_factory": patch("aqua.handsfree.ConsoleCommands", return_value=self.console),
-            "client_factory": patch("aqua.chat.OllamaClient", return_value=self.client),
+            "client_factory": patch("aqua.chat.session.OllamaClient", return_value=self.client),
         }
         for name, manager in patches.items():
             setattr(self, name, manager.start())

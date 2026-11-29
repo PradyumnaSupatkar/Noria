@@ -72,7 +72,7 @@ class SessionTests(unittest.TestCase):
     def test_start_passes_threads_only_when_chosen(self):
         client = Mock()
         client.check_model.return_value = Mock(version="t", name="m", thinking_control="non_thinking")
-        with patch("aqua.chat.OllamaClient", return_value=client) as factory, redirect_stdout(StringIO()):
+        with patch("aqua.chat.session.OllamaClient", return_value=client) as factory, redirect_stdout(StringIO()):
             chat._start(model="m", timeout=9, settings=None, llm_threads=4)
             chat._start(model="m", timeout=9, settings=None)
         self.assertEqual(factory.call_args_list[0].kwargs, {"timeout": 9, "keep_alive": "5m", "num_thread": 4})

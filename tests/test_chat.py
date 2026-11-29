@@ -63,7 +63,7 @@ class _SessionHarness(unittest.TestCase):
         self.client = Mock()
         self.client.check_model.return_value = ModelInfo(DEFAULT_CHAT_MODEL, "local-test", "qwen3", "non_thinking")
         self.client.stream_chat.side_effect = lambda *_args, **_kwargs: reply()
-        client_patch = patch("aqua.chat.OllamaClient", return_value=self.client)
+        client_patch = patch("aqua.chat.session.OllamaClient", return_value=self.client)
         self.factory = client_patch.start()
         self.addCleanup(client_patch.stop)
         isolate(self)
@@ -313,7 +313,8 @@ class VoiceSessionTests(_SessionHarness):
         self.client.stream_chat.assert_called_once()
 
     def test_voice_settings_hints_and_separate_latencies_are_reported(self):
-        with patch("aqua.chat.perf_counter", side_effect=[0, 2, 10, 15.1, 20, 21.5]):
+        with patch("aqua.chat.perf_counter", side_effect=[0, 2, 10, 15.1]), \
+                patch("aqua.chat.speech.perf_counter", side_effect=[20, 21.5]):
             status, output, errors = self.invoke(
                 ["", "/quit"], voice=True, speech_model_dir=Path("local/small"),
                 device=7, sample_rate=44100, gain_db=-3, language="en",

@@ -339,7 +339,7 @@ class HandsfreeCountdownTests(unittest.TestCase):
                 patch("aqua.handsfree.StreamingVad", return_value=Vad()), \
                 patch("aqua.handsfree.OfflineRecognizer", return_value=recognizer), \
                 patch("aqua.handsfree.ConsoleCommands", return_value=console), \
-                patch("aqua.chat.OllamaClient", return_value=client), \
+                patch("aqua.chat.session.OllamaClient", return_value=client), \
                 patch("aqua.agent.loop.build_engine", return_value=engine), \
                 patch("aqua.handsfree.MicrophoneStream", return_value=Microphone(items)), \
                 patch("aqua.chat._open_speaker", return_value=None), \
