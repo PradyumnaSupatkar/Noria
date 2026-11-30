@@ -137,9 +137,9 @@ def _check(args: dict, context: ToolContext):
     if not app and _target(args, context) is None:
         return clarify("Which app should I type that into?")
     target = f" into {app}" if app else ""
-    if reference_only(text):
+    if reference_only(text) or placeholder_only(text):
         # "Write that into Notepad" with no earlier composed reply for "that" (the engine puts such a
-        # reply in place of the word first): typing the word itself is never meant.
+        # reply in place of the word first), or "write something": typing the word is never meant.
         return clarify(f"What should I write{target}?")
     if "\n" in text or "\r" in text or not dictated(text, context.request, context.earlier):
         # Text the model wrote (a poem, an email) is read back first; dictation is typed at once.
@@ -153,10 +153,23 @@ _REFERENCE_ONLY = re.compile(r"(?:that|this|it|those|these|them|the same|same|th
                              r"the text|what i said|what you said|it all|all that|all of that|all of it)")
 
 
+# Text that stands for words not yet given ("something", "some text"): asked about, never typed.
+_PLACEHOLDER = re.compile(r"(?:something|anything|some thing|some text|some words|a few words|a message|"
+                          r"a note|stuff|whatever|anything you like|something nice)")
+
+
+def _words_of(text: str) -> str:
+    return " ".join(re.sub(r"[^\w\s']", " ", text.casefold()).split())
+
+
 def reference_only(text: str) -> bool:
     """The text only points at something ("that", "the above"), so typing it is never meant."""
-    return isinstance(text, str) and bool(_REFERENCE_ONLY.fullmatch(
-        " ".join(re.sub(r"[^\w\s']", " ", text.casefold()).split())))
+    return isinstance(text, str) and bool(_REFERENCE_ONLY.fullmatch(_words_of(text)))
+
+
+def placeholder_only(text: str) -> bool:
+    """The text only stands for words not given yet ("something"), so typing it is never meant."""
+    return isinstance(text, str) and bool(_PLACEHOLDER.fullmatch(_words_of(text)))
 
 
 # "Write that into Notepad", "put it in there", "paste the above into my open Notepad window".
@@ -170,7 +183,8 @@ _REFERENCE_WRITE = re.compile(
 
 def reference_write(request: str, context: ToolContext | None = None) -> str | None:
     """For a request that only says to write "that" somewhere: the app it names ("" for none, or
-    "there"); None for any other request."""
+    "there"); None for any other request. ("Write something" is left to the model, whose text is
+    read back first; a literal "something" is never typed.)"""
     match = _REFERENCE_WRITE.match((request or "").replace("’", "'").strip())
     if match is None:
         return None

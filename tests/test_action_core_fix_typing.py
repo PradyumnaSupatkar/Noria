@@ -216,6 +216,22 @@ class ReferenceOnlyTextTests(unittest.TestCase):
                 self.assertEqual((result.outcome, result.text), ("clarify", question))
                 self.assertEqual((model.requests, desktop.typed), ([], []))
 
+    def test_placeholders_are_asked_about_never_typed(self):
+        from aqua.tools.input import placeholder_only
+        for text in ("something", "Something.", "some text", "anything", "whatever"):
+            self.assertTrue(placeholder_only(text), text)
+        for text in ("something nice about rain", "Something happened today."):
+            self.assertFalse(placeholder_only(text), text)
+        for request, text in (("Write something into my open Notepad window.", "something"),
+                              ("type some text in notepad", "some text"), ("put anything in notepad", "Anything.")):
+            with self.subTest(request=request):
+                desktop, _ = notepad_desktop()
+                engine, _, _ = make_engine([call("type_text", text=text, app="Notepad")], desktop=desktop)
+                engine.conversation.commit("write me a poem", "Here's a poem:\nSoft rain on the window,\ngrey skies.")
+                result = engine.respond(request)  # An earlier poem is not what "something" means either.
+                self.assertEqual((result.outcome, result.text), ("clarify", "What should I write into Notepad?"))
+                self.assertEqual(desktop.typed, [])
+
     def test_a_claim_that_the_text_is_in_an_app_needs_typing(self):
         from aqua.agent.loop import unsupported_claim
         self.assertTrue(unsupported_claim("The text is now in Notepad.", set()))
