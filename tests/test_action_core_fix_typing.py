@@ -148,6 +148,44 @@ class ReferenceOnlyTextTests(unittest.TestCase):
                 self.assertEqual(desktop.typed, [])
                 self.assertFalse(engine.awaiting_app)  # Naming an app next must not type the word.
 
+    def test_that_after_a_composed_reply_types_the_reply_after_its_read_back(self):
+        replies = {
+            "poem": ("write me a short poem about rain",
+                     "Here's a short poem about rain:\nSoft rain on the window,\ngrey skies hum along,\nthe garden "
+                     "drinks slowly.\nWould you like me to type it somewhere?",
+                     "Soft rain on the window,\ngrey skies hum along,\nthe garden drinks slowly."),
+            "list": ("make me a shopping list", "Shopping list:\n- milk\n- eggs\n- bread", "- milk\n- eggs\n- bread"),
+        }
+        for kind, (asked, reply, body) in replies.items():
+            with self.subTest(kind=kind):
+                desktop, notepad = notepad_desktop()
+                engine, _, _ = make_engine([call("type_text", text="that", app="Notepad")], "Typed it.",
+                                           desktop=desktop)
+                engine.conversation.commit(asked, reply)
+                result = engine.respond("write that into Notepad")
+                self.assertEqual(result.outcome, "confirm")  # The composed-text read-back rule asks first.
+                self.assertIn(body.splitlines()[0], result.text + (result.detail or ""))
+                self.assertEqual(desktop.typed, [])
+                engine.respond("yes")
+                self.assertEqual(desktop.text[notepad.handle], body)
+
+    def test_that_after_a_conversational_or_action_reply_is_asked_about(self):
+        for asked, reply, tool_turn in (("My name is Sam.", "Hello Sam. Notepad can be used for notes.", False),
+                                        ("open notepad", "Opened Notepad.", True)):
+            with self.subTest(reply=reply):
+                desktop, _ = notepad_desktop()
+                engine, _, _ = make_engine([call("type_text", text="that", app="Notepad")], desktop=desktop)
+                if tool_turn:
+                    engine.conversation.commit_tool_turn(
+                        asked, {"role": "assistant", "content": "", "tool_calls": [
+                            {"function": {"name": "launch_app", "arguments": {"app": "Notepad"}}}]},
+                        [{"role": "tool", "tool_name": "launch_app", "content": '{"status": "ok"}'}], reply)
+                else:
+                    engine.conversation.commit(asked, reply)
+                result = engine.respond("write that into Notepad")
+                self.assertEqual((result.outcome, result.text), ("clarify", "What should I write into Notepad?"))
+                self.assertEqual(desktop.typed, [])
+
     def test_real_words_containing_those_words_are_typed(self):
         desktop, notepad = notepad_desktop()
         engine, _, _ = make_engine([call("type_text", text="that is all", app="Notepad")], "Typed it.",

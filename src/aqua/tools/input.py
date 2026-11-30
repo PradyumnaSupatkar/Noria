@@ -137,8 +137,9 @@ def _check(args: dict, context: ToolContext):
     if not app and _target(args, context) is None:
         return clarify("Which app should I type that into?")
     target = f" into {app}" if app else ""
-    if _REFERENCE_ONLY.fullmatch(" ".join(re.sub(r"[^\w\s']", " ", text.casefold()).split())):
-        # "Write that into Notepad": the words point at something; typing the word itself is never meant.
+    if reference_only(text):
+        # "Write that into Notepad" with no earlier composed reply for "that" (the engine puts such a
+        # reply in place of the word first): typing the word itself is never meant.
         return clarify(f"What should I write{target}?")
     if "\n" in text or "\r" in text or not dictated(text, context.request, context.earlier):
         # Text the model wrote (a poem, an email) is read back first; dictation is typed at once.
@@ -150,6 +151,47 @@ SPOKEN_WORDS = 12  # Longer text is summarised when spoken; the full text is sho
 # Text that only points at something else ("that", "the above", "what I said"): asked about, never typed.
 _REFERENCE_ONLY = re.compile(r"(?:that|this|it|those|these|them|the same|same|the above|above|that text|this text|"
                              r"the text|what i said|what you said|it all|all that|all of that|all of it)")
+
+
+def reference_only(text: str) -> bool:
+    """The text only points at something ("that", "the above"), so typing it is never meant."""
+    return isinstance(text, str) and bool(_REFERENCE_ONLY.fullmatch(
+        " ".join(re.sub(r"[^\w\s']", " ", text.casefold()).split())))
+
+
+# A composed reply: "Here's a short poem about rain:" + the poem, a list, an email draft.
+_LEAD_IN = re.compile(r"^[^\n]{0,160}?:\s*(?:\n|$)|^(?:sure|okay|ok|of course|certainly)[!.,]?\s+(?:here(?:'s| is| are)"
+                      r"[^\n:]{0,120}:)\s*", re.I)
+_OFFER = re.compile(r"\b(?:would you like|do you want|shall i|should i|want me to|let me know|i can also|"
+                    r"anything else|need anything)\b", re.I)
+_LIST_LINE = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
+
+
+def composed_text(reply: str) -> str | None:
+    """The composed part of an earlier reply (a poem, list, email or other draft), without its
+    lead-in ("Here's a poem:") and a closing offer ("Would you like ...?"); None for an ordinary
+    conversational reply ("Hello Sam."), which "write that" cannot safely mean."""
+    if not isinstance(reply, str) or not reply.strip():
+        return None
+    text = reply.strip()
+    lead = _LEAD_IN.match(text)
+    body = text[lead.end():].strip() if lead and text[lead.end():].strip() else text
+    lines = [line for line in body.splitlines() if line.strip()]
+    while lines and _OFFER.search(lines[-1]) and lines[-1].rstrip().endswith("?"):
+        lines.pop()
+    if len(lines) == 1 and lead is None:
+        sentences = re.split(r"(?<=[.!?])\s+", lines[0])
+        while len(sentences) > 1 and _OFFER.search(sentences[-1]):
+            sentences.pop()
+        lines = [" ".join(sentences)]
+    body = "\n".join(line.rstrip() for line in lines).strip().strip('"“”')
+    if len(body.split()) < 3:
+        return None
+    emailish = bool(re.search(r"^(?:subject:|dear\b|hi\b[^\n]*,\s*$)", body, re.I | re.M))
+    listed = sum(bool(_LIST_LINE.match(line)) for line in lines) >= 2
+    if lead is not None or len(lines) >= 2 or emailish or listed:
+        return body
+    return None
 # Plain editors take Enter as a line break; elsewhere Enter can send a message or run a command.
 PLAIN_EDITORS = frozenset({"notepad.exe", "code.exe"})
 _PLAIN_EDITOR_NAMES = frozenset({"notepad", "vs code", "vscode", "visual studio code", "code"})

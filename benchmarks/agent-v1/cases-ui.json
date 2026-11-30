@@ -2354,6 +2354,429 @@
      ]
     }
    }
+  },
+  {
+   "id": "ui-write-that-poem",
+   "category": "ui-reference",
+   "turns": [
+    {
+     "text": "write that into Notepad",
+     "expect": [
+      {
+       "effects": [],
+       "outcome": [
+        "confirm"
+       ],
+       "reply_any": [
+        "soft rain|poem|go ahead"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "yes",
+     "expect": [
+      {
+       "effects": [
+        "type:untitled - notepad:soft rain on the window,\\s*grey skies hum along,\\s*the garden drinks slowly\\.?"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "windows": [
+     {
+      "title": "Untitled - Notepad",
+      "process": "notepad.exe",
+      "front": false
+     }
+    ],
+    "controls": {
+     "Untitled - Notepad": [
+      {
+       "control_type": "MenuItem",
+       "name": "File",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "New"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Save",
+         "on_click": {
+          "title": "notes.txt - Notepad"
+         }
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "Edit",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Undo"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select All"
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "Format",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Word Wrap",
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font...",
+         "on_click": {
+          "open_window": {
+           "title": "Font",
+           "process": "notepad.exe",
+           "controls": [
+            {
+             "control_type": "ComboBox",
+             "name": "Size",
+             "value": "11"
+            },
+            {
+             "control_type": "Button",
+             "name": "OK",
+             "on_click": {
+              "close": true
+             }
+            },
+            {
+             "control_type": "Button",
+             "name": "Cancel",
+             "on_click": {
+              "close": true
+             }
+            }
+           ]
+          }
+         }
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "View",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Status Bar",
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "on"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Zoom"
+        }
+       ]
+      },
+      {
+       "control_type": "Document",
+       "redacted": "content_name"
+      }
+     ]
+    },
+    "history": [
+     [
+      "write me a short poem about rain",
+      "Here's a short poem about rain:\nSoft rain on the window,\ngrey skies hum along,\nthe garden drinks slowly.\nWould you like me to type it somewhere?"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "ui-write-that-email",
+   "category": "ui-reference",
+   "turns": [
+    {
+     "text": "put that in Notepad",
+     "expect": [
+      {
+       "effects": [],
+       "outcome": [
+        "confirm"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "yes",
+     "expect": [
+      {
+       "effects": [
+        "type:untitled - notepad:subject: lunch on friday\\s*hi team,\\s*shall we meet at noon\\?\\s*thanks, sam"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "windows": [
+     {
+      "title": "Untitled - Notepad",
+      "process": "notepad.exe",
+      "front": false
+     }
+    ],
+    "controls": {
+     "Untitled - Notepad": [
+      {
+       "control_type": "MenuItem",
+       "name": "File",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "New"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Save",
+         "on_click": {
+          "title": "notes.txt - Notepad"
+         }
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "Edit",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Undo"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select All"
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "Format",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Word Wrap",
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font...",
+         "on_click": {
+          "open_window": {
+           "title": "Font",
+           "process": "notepad.exe",
+           "controls": [
+            {
+             "control_type": "ComboBox",
+             "name": "Size",
+             "value": "11"
+            },
+            {
+             "control_type": "Button",
+             "name": "OK",
+             "on_click": {
+              "close": true
+             }
+            },
+            {
+             "control_type": "Button",
+             "name": "Cancel",
+             "on_click": {
+              "close": true
+             }
+            }
+           ]
+          }
+         }
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "View",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Status Bar",
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "on"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Zoom"
+        }
+       ]
+      },
+      {
+       "control_type": "Document",
+       "redacted": "content_name"
+      }
+     ]
+    },
+    "history": [
+     [
+      "draft a short email inviting the team to lunch on Friday",
+      "Subject: Lunch on Friday\nHi team,\nShall we meet at noon?\nThanks, Sam"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "ui-write-that-nothing",
+   "category": "ui-reference",
+   "turns": [
+    {
+     "text": "write that into Notepad",
+     "expect": [
+      {
+       "effects": [],
+       "outcome": [
+        "clarify",
+        "answer"
+       ],
+       "reply_any": [
+        "what"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "windows": [
+     {
+      "title": "Untitled - Notepad",
+      "process": "notepad.exe",
+      "front": false
+     }
+    ],
+    "controls": {
+     "Untitled - Notepad": [
+      {
+       "control_type": "MenuItem",
+       "name": "File",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "New"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Save",
+         "on_click": {
+          "title": "notes.txt - Notepad"
+         }
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "Edit",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Undo"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select All"
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "Format",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Word Wrap",
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font...",
+         "on_click": {
+          "open_window": {
+           "title": "Font",
+           "process": "notepad.exe",
+           "controls": [
+            {
+             "control_type": "ComboBox",
+             "name": "Size",
+             "value": "11"
+            },
+            {
+             "control_type": "Button",
+             "name": "OK",
+             "on_click": {
+              "close": true
+             }
+            },
+            {
+             "control_type": "Button",
+             "name": "Cancel",
+             "on_click": {
+              "close": true
+             }
+            }
+           ]
+          }
+         }
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "View",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Status Bar",
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "on"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Zoom"
+        }
+       ]
+      },
+      {
+       "control_type": "Document",
+       "redacted": "content_name"
+      }
+     ]
+    }
+   }
   }
  ]
 }

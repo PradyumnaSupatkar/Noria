@@ -1504,6 +1504,13 @@ class AgentEngine:
             turn.messages.append(self._tool_message(tool.name, ToolOutcome("failed", f"Invalid arguments: {exc}")))
             turn.operations.append(Operation(tool.name, {}, "invalid", str(exc)))
             return None
+        if tool.name == "type_text" and isinstance(args.get("text"), str):
+            from aqua.tools.input import reference_only
+            earlier = self._composed_reply() if reference_only(args["text"]) else None
+            if earlier is not None:
+                # "Write that into Notepad" after Aqua wrote a poem, list or draft: that reply is the
+                # text. It is not the user's own words, so the policy reads it back and asks first.
+                args = {**args, "text": earlier}
         for name in tool.private_args:
             if isinstance(args.get(name), str):
                 self.context.typed.append(args[name])  # Kept for the look_up guard, even if not run.
@@ -1558,6 +1565,22 @@ class AgentEngine:
             turn.tainted = True
         if tool.review is not None:
             turn.reviews.append((tool, outcome))
+        return None
+
+    def _composed_reply(self, turns: int = 3) -> str | None:
+        """The composed part of Aqua's most recent plain (no-tool) reply among the last few turns that
+        holds a poem, list, email or other draft (tools.input.composed_text), or None."""
+        from aqua.tools.input import composed_text
+        history = self.conversation.history
+        starts = [index for index, message in enumerate(history) if message["role"] == "user"]
+        for start in reversed(starts[-turns:]):
+            end = next((s for s in starts if s > start), len(history))
+            replies = history[start + 1:end]
+            if any(m["role"] == "tool" or m.get("tool_calls") for m in replies):
+                continue  # An action turn's reply reports what happened; it is not composed text.
+            composed = composed_text(" ".join(m["content"] for m in replies if m["role"] == "assistant"))
+            if composed is not None:
+                return composed
         return None
 
     def _repeated(self, turn: _Turn, tool, args: dict) -> bool:
