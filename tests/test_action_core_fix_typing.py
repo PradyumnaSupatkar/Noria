@@ -135,6 +135,27 @@ def garbling_desktop(*, typed=None):
     return desktop, notepad
 
 
+class ReferenceOnlyTextTests(unittest.TestCase):
+    def test_a_bare_reference_is_asked_about_never_typed(self):
+        for text, app in (("that", "Notepad"), ("This.", None), ("what I said", "Notepad"), ("the above", None)):
+            with self.subTest(text=text):
+                desktop, notepad = notepad_desktop()
+                engine, _, _ = make_engine([call("type_text", text=text, **({"app": app} if app else {}))],
+                                           desktop=desktop)
+                result = engine.respond("Write that into my open Notepad window.")
+                self.assertEqual(result.outcome, "clarify")
+                self.assertTrue(result.text.startswith("What should I write"))
+                self.assertEqual(desktop.typed, [])
+                self.assertFalse(engine.awaiting_app)  # Naming an app next must not type the word.
+
+    def test_real_words_containing_those_words_are_typed(self):
+        desktop, notepad = notepad_desktop()
+        engine, _, _ = make_engine([call("type_text", text="that is all", app="Notepad")], "Typed it.",
+                                   desktop=desktop)
+        engine.respond("write that is all into notepad")
+        self.assertEqual(desktop.text[notepad.handle], "that is all")
+
+
 class TypingVerificationTests(unittest.TestCase):
     """A write that cannot be verified is never claimed as done, and never repeated."""
 

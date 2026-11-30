@@ -1533,7 +1533,7 @@ class AgentEngine:
             turn.operations.append(Operation(tool.name, args, "denied", decision.reason))
             return None
         if decision.action == CLARIFY:
-            if tool.name == "type_text" and not args.get("app"):
+            if tool.name == "type_text" and not args.get("app") and decision.question.startswith("Which app"):
                 self._awaiting_text = args["text"]  # Typed once the user names the app.
             turn.messages.pop()  # The question replaces this call; the user's answer is a new request.
             return "clarify", decision.question

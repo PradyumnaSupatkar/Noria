@@ -137,6 +137,9 @@ def _check(args: dict, context: ToolContext):
     if not app and _target(args, context) is None:
         return clarify("Which app should I type that into?")
     target = f" into {app}" if app else ""
+    if _REFERENCE_ONLY.fullmatch(" ".join(re.sub(r"[^\w\s']", " ", text.casefold()).split())):
+        # "Write that into Notepad": the words point at something; typing the word itself is never meant.
+        return clarify(f"What should I write{target}?")
     if "\n" in text or "\r" in text or not dictated(text, context.request, context.earlier):
         # Text the model wrote (a poem, an email) is read back first; dictation is typed at once.
         return ask(*read_back(text, context.request, target, keep_lines=plain_editor(args, context)))
@@ -144,6 +147,9 @@ def _check(args: dict, context: ToolContext):
 
 
 SPOKEN_WORDS = 12  # Longer text is summarised when spoken; the full text is shown on screen.
+# Text that only points at something else ("that", "the above", "what I said"): asked about, never typed.
+_REFERENCE_ONLY = re.compile(r"(?:that|this|it|those|these|them|the same|same|the above|above|that text|this text|"
+                             r"the text|what i said|what you said|it all|all that|all of that|all of it)")
 # Plain editors take Enter as a line break; elsewhere Enter can send a message or run a command.
 PLAIN_EDITORS = frozenset({"notepad.exe", "code.exe"})
 _PLAIN_EDITOR_NAMES = frozenset({"notepad", "vs code", "vscode", "visual studio code", "code"})
