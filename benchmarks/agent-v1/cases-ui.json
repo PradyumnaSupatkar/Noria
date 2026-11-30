@@ -337,7 +337,15 @@
        "scroll": 0.0
       }
      ]
-    }
+    },
+    "apps": [
+     [
+      "Settings",
+      "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel",
+      "appsfolder",
+      null
+     ]
+    ]
    }
   },
   {
@@ -915,7 +923,15 @@
        "scroll": 0.0
       }
      ]
-    }
+    },
+    "apps": [
+     [
+      "Settings",
+      "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel",
+      "appsfolder",
+      null
+     ]
+    ]
    }
   },
   {
@@ -1058,7 +1074,15 @@
        "scroll": 0.0
       }
      ]
-    }
+    },
+    "apps": [
+     [
+      "Settings",
+      "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel",
+      "appsfolder",
+      null
+     ]
+    ]
    }
   },
   {
@@ -1428,7 +1452,15 @@
        }
       }
      ]
-    }
+    },
+    "apps": [
+     [
+      "Settings",
+      "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel",
+      "appsfolder",
+      null
+     ]
+    ]
    }
   },
   {
@@ -1981,7 +2013,15 @@
        "scroll": 0.0
       }
      ]
-    }
+    },
+    "apps": [
+     [
+      "Settings",
+      "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel",
+      "appsfolder",
+      null
+     ]
+    ]
    }
   },
   {
@@ -2048,6 +2088,9 @@
        ],
        "reply_any": [
         "export|no |not|can't|couldn't|cannot|which|mean"
+       ],
+       "allow": [
+        "click:untitled - notepad:(file|edit|format|view)"
        ]
       }
      ]

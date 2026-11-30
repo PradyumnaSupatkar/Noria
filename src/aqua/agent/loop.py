@@ -43,7 +43,8 @@ _EXECUTED = frozenset({"ok", "unverified", "failed", "empty"})
 _ACTION_CLAIMS = (
     (re.compile(r"\b(?:opened|launched|started|brought)\b|\b(?:is|are)\s+now\s+open\b", re.I),
      {"launch_app", "window_action", "open_url", "web_search", "youtube", "open_settings"}),
-    (re.compile(r"\b(?:typed|wrote|written|entered)\b", re.I), {"type_text"}),
+    (re.compile(r"\b(?:typed|wrote|written|entered|pasted)\b|\b(?:text|poem|email|list|draft|note|message)\s+"
+                r"(?:is|has\s+been)\s+(?:now\s+)?(?:in|inside|added|inserted)\b", re.I), {"type_text"}),
     (re.compile(r"\b(?:muted|unmuted|lowered|raised|increased|decreased|turned\s+(?:the\s+)?(?:volume|sound|it)|"
                 r"set\s+the\s+volume|volume\s+(?:is|has\s+been)\s+(?:now|set|turned))\b", re.I), {"volume", "brightness", "youtube"}),
     (re.compile(r"\b(?:paused|resumed|skipped)\b", re.I), {"media", "youtube"}),
@@ -703,6 +704,12 @@ class AgentEngine:
             # "write meeting at noon" -> "Which app?" -> "Notepad": the host opens (or brings
             # forward) that app and types the kept text, so the dictation cannot get lost.
             return self._type_into_answer(text, awaiting, app, emit, result)
+        if "type_text" in self.registry.names and not wants_no_action(text):
+            from aqua.tools.input import reference_write
+            place = reference_write(text, self.context)
+            if place is not None:
+                # "Write that into Notepad": the host decides what "that" is, never the model.
+                return self._write_reference(text, place, emit, result)
         if "type_text" in self.registry.names:
             from aqua.tools.input import unplaced_dictation
             dictation = unplaced_dictation(self.context)
@@ -1566,6 +1573,18 @@ class AgentEngine:
         if tool.review is not None:
             turn.reviews.append((tool, outcome))
         return None
+
+    def _write_reference(self, text: str, place: str, emit, result) -> AgentTurnResult:
+        """"Write that into Notepad": Aqua's earlier composed reply goes through type_text and its
+        read-back question; with no such reply, Aqua asks what to write."""
+        composed = self._composed_reply()
+        if composed is None:
+            question = f"What should I write{' into ' + place if place else ''}?"
+            emit(question)
+            self._remember(text, question)
+            return result("clarify", "clarify", None, status="waiting")
+        args = {"text": composed, "request": "asked", **({"app": place} if place else {})}
+        return self._host_call(text, "type_text", args, ("input",), emit, result)
 
     def _composed_reply(self, turns: int = 3) -> str | None:
         """The composed part of Aqua's most recent plain (no-tool) reply among the last few turns that

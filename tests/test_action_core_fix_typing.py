@@ -186,6 +186,41 @@ class ReferenceOnlyTextTests(unittest.TestCase):
                 self.assertEqual((result.outcome, result.text), ("clarify", "What should I write into Notepad?"))
                 self.assertEqual(desktop.typed, [])
 
+    def test_the_host_resolves_write_that_without_the_model(self):
+        poem = "Soft rain on the window,\ngrey skies hum along,\nthe garden drinks slowly."
+        for request in ("put that in Notepad", "Write that into my open Notepad window.",
+                        "paste the above into my already-open Notepad window please"):
+            with self.subTest(request=request):
+                desktop, notepad = notepad_desktop()
+                engine, _, model = make_engine("Typed it.", desktop=desktop)
+                engine.conversation.commit("write me a short poem about rain",
+                                           "Here's a short poem about rain:\n" + poem)
+                result = engine.respond(request)
+                self.assertEqual(model.requests, [])  # The model never decides what "that" is.
+                self.assertEqual(result.outcome, "confirm")
+                self.assertIn("Soft rain on the window", result.text + (result.detail or ""))
+                engine.respond("yes")
+                self.assertEqual(desktop.text[notepad.handle], poem)
+
+    def test_with_nothing_to_refer_to_the_host_asks_what_to_write(self):
+        for request, history, question in (
+                ("write that into Notepad", None, "What should I write into Notepad?"),
+                ("Put that in there.", ("My name is Sam.", "Hello Sam. Notepad can be used for notes."),
+                 "What should I write?")):
+            with self.subTest(request=request):
+                desktop, _ = notepad_desktop()
+                engine, _, model = make_engine(desktop=desktop)
+                if history:
+                    engine.conversation.commit(*history)
+                result = engine.respond(request)
+                self.assertEqual((result.outcome, result.text), ("clarify", question))
+                self.assertEqual((model.requests, desktop.typed), ([], []))
+
+    def test_a_claim_that_the_text_is_in_an_app_needs_typing(self):
+        from aqua.agent.loop import unsupported_claim
+        self.assertTrue(unsupported_claim("The text is now in Notepad.", set()))
+        self.assertFalse(unsupported_claim("The text is now in Notepad.", {"type_text"}))
+
     def test_real_words_containing_those_words_are_typed(self):
         desktop, notepad = notepad_desktop()
         engine, _, _ = make_engine([call("type_text", text="that is all", app="Notepad")], "Typed it.",

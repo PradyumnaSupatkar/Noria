@@ -206,7 +206,8 @@ def grounded(reply: str, question: str, pages: list[dict]) -> bool:
     return all(name in source for name in names)
 
 
-# Tools renamed since cases were frozen: a recorded expectation of the old name is met by the new tool.
+# Tools renamed since cases were frozen: a recorded expectation of the old name is met by either name
+# (old runs used the old tool, new runs the new one).
 TOOL_RENAMES = {"inspect_window": "read_window"}
 
 
@@ -227,7 +228,7 @@ def check(alternative: dict, turn: dict, *, question_ok: bool = False) -> list[s
             question_ok and turn["outcome"] == "confirm" and "clarify" in alternative["outcome"]):
         failed.append("outcome")
     for call in alternative.get("calls", ()):
-        if not any(op["tool"] == TOOL_RENAMES.get(call["tool"], call["tool"]) and op["status"] in EXECUTED | {"duplicate"}
+        if not any(op["tool"] in {call["tool"], TOOL_RENAMES.get(call["tool"], call["tool"])} and op["status"] in EXECUTED | {"duplicate"}
                    and all(_match(rx, str(op["args"].get(k, ""))) for k, rx in call.get("args", {}).items())
                    for op in turn["operations"]):
             failed.append("missing_call")

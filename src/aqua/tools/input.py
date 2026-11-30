@@ -159,6 +159,34 @@ def reference_only(text: str) -> bool:
         " ".join(re.sub(r"[^\w\s']", " ", text.casefold()).split())))
 
 
+# "Write that into Notepad", "put it in there", "paste the above into my open Notepad window".
+_REFERENCE_WRITE = re.compile(
+    r"^\W*(?:(?:hey\s+)?aqua\W+)?(?:(?:please|can\s+you|could\s+you|would\s+you|now|just)\s+)*"
+    r"(?:write|type|put|paste|copy|enter|add|insert)\s+"
+    r"(?:that|this|it|those|these|them|the\s+above|the\s+same|that\s+text|this\s+text|all\s+(?:of\s+)?that|"
+    r"what\s+you\s+(?:just\s+)?(?:said|wrote))"
+    r"(?:\s+(?:in|into|to|on|onto|inside)\s+(?P<place>[^.!?]+?))?\s*(?:,?\s*please)?\s*[.!?]*$", re.I)
+
+
+def reference_write(request: str, context: ToolContext | None = None) -> str | None:
+    """For a request that only says to write "that" somewhere: the app it names ("" for none, or
+    "there"); None for any other request."""
+    match = _REFERENCE_WRITE.match((request or "").replace("’", "'").strip())
+    if match is None:
+        return None
+    place = clean_app(re.sub(r"\balready[\s-]*", " ", match.group("place") or "")).strip()
+    if place in {"", "there", "here", "it", "that"}:
+        return ""
+    if context is not None:
+        try:
+            found = context.apps.find(place)
+            if found.kind == "found" and found.entry is not None:
+                return found.entry.name
+        except Exception:  # noqa: BLE001 - an app index problem must not lose the request
+            pass
+    return place[:1].upper() + place[1:]
+
+
 # A composed reply: "Here's a short poem about rain:" + the poem, a list, an email draft.
 _LEAD_IN = re.compile(r"^[^\n]{0,160}?:\s*(?:\n|$)|^(?:sure|okay|ok|of course|certainly)[!.,]?\s+(?:here(?:'s| is| are)"
                       r"[^\n:]{0,120}:)\s*", re.I)

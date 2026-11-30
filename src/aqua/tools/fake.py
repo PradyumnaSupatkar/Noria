@@ -31,6 +31,7 @@ LAUNCH_WINDOWS = {
     "Spotify": ("Spotify Premium", "spotify.exe"),
     "Google Chrome": ("New Tab - Google Chrome", "chrome.exe"),
     "Visual Studio 2022": ("Visual Studio 2022", "devenv.exe"),
+    "Settings": ("Settings", "systemsettings.exe"),
 }
 TERMINALS = frozenset({"windowsterminal.exe", "conhost.exe", "openconsole.exe", "cmd.exe", "powershell.exe",
                        "pwsh.exe", "wt.exe"})
