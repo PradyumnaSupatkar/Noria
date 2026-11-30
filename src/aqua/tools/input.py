@@ -130,6 +130,9 @@ def _check(args: dict, context: ToolContext):
     text = args["text"]
     if any((ord(c) < 32 and c not in "\t\r\n") or ord(c) == 127 for c in text):
         return deny("The text contains control characters.")
+    from .ui import SECURE_REASON, secure_window
+    if secure_window(_target(args, context)):
+        return deny(SECURE_REASON)  # Never into sign-in, password or security windows.
     app = args.get("app") or requested_app(context)
     if not app and _target(args, context) is None:
         return clarify("Which app should I type that into?")

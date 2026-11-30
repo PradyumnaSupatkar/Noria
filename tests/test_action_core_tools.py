@@ -35,7 +35,8 @@ class RegistryTests(unittest.TestCase):
         registry = build_registry()
         self.assertEqual(set(registry.names), {"launch_app", "type_text", "undo_last", "list_windows",
                                                "window_action", "get_time", "get_battery", "volume", "media",
-                                               "lock_screen", "close_app", "force_quit_app", "inspect_window",
+                                               "lock_screen", "close_app", "force_quit_app", "read_window",
+                                               "click", "set_field", "press_shortcut", "scroll",
                                                "brightness", "power", "open_url", "web_search", "look_up",
                                                "device_status", "youtube", "open_settings", "remember", "forget",
                                                "recall"})

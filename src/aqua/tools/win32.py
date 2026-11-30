@@ -36,6 +36,15 @@ KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE = 0x1, 0x2, 0x4
 VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN = 0x10, 0x11, 0x12, 0x5B, 0x5C
 VK_RETURN = 0x0D
 MEDIA_KEYS = {"play_pause": 0xB3, "next": 0xB0, "previous": 0xB1}
+# press_shortcut keys (tools.ui.SHORTCUTS is the allowlist; no Windows key exists here at all).
+SHORTCUT_KEYS = {
+    "ctrl": VK_CONTROL, "alt": VK_MENU, "shift": VK_SHIFT, "enter": VK_RETURN, "escape": 0x1B, "tab": 0x09,
+    "space": 0x20, "pageup": 0x21, "pagedown": 0x22, "end": 0x23, "home": 0x24, "left": 0x25, "up": 0x26,
+    "right": 0x27, "down": 0x28, "plus": 0xBB, "minus": 0xBD,
+    **{chr(c).lower(): c for c in range(ord("A"), ord("Z") + 1)}, **{str(d): 0x30 + d for d in range(10)},
+    **{f"f{n}": 0x6F + n for n in range(1, 13)},
+}
+EXTENDED_KEYS = frozenset({0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28})
 PROCESS_QUERY_LIMITED_INFORMATION, SYNCHRONIZE, PROCESS_TERMINATE = 0x1000, 0x00100000, 0x0001
 SHUTDOWN_EXE = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "shutdown.exe")
 POWER_DELAY_SECONDS = 3.0  # Sleep and sign-out wait this long so the spoken reply is heard first.
@@ -723,11 +732,37 @@ class Win32Desktop(Desktop):
             return
         os.startfile(url)
 
-    def inspect(self, handle: int) -> dict:
-        """The existing read-only UIA walker, in its isolated worker process (5 s limit)."""
+    def read_controls(self, handle: int) -> dict:
+        """The redacting UIA walk of one window, in its isolated worker process (5 s limit)."""
         from aqua.desktop.session import run_worker
-        result = run_worker({"operation": "inspect_handle", "handle": int(handle)})
+        result = run_worker({"operation": "read_handle", "handle": int(handle)})
         return result if isinstance(result, dict) else {"status": "error"}
+
+    def act_control(self, handle: int, key: str, action: str, **options) -> dict:
+        """One UIA pattern action on one element, in the isolated worker process."""
+        from aqua.desktop.session import run_worker
+        request = {"operation": "act_handle", "handle": int(handle), "key": str(key), "action": str(action)}
+        request.update({name: options[name] for name in ("text", "direction", "state") if options.get(name) is not None})
+        result = run_worker(request)
+        return result if isinstance(result, dict) else {"status": "error"}
+
+    def press_keys(self, handle: int, keys: tuple[str, ...]) -> bool:
+        """Press one chord (modifiers down, key, modifiers up) while ``handle`` is in front."""
+        codes = [SHORTCUT_KEYS[key] for key in keys]  # KeyError for anything outside the map.
+        if self._root(self.user.GetForegroundWindow()) != handle:
+            return False
+        self._wait_for_modifiers()
+        down = [(vk, 0, KEYEVENTF_EXTENDEDKEY if vk in EXTENDED_KEYS else 0) for vk in codes]
+        up = [(vk, 0, flags | KEYEVENTF_KEYUP) for vk, _scan, flags in reversed(down)]
+        sent = True
+        for event in down:
+            sent = self._send(event) and sent
+            time.sleep(KEY_STEP_SECONDS)
+        for event in up:
+            sent = self._send(event) and sent
+            time.sleep(KEY_STEP_SECONDS)
+        time.sleep(.3)  # Let the app react before the result is read.
+        return sent
 
     def open_settings(self, uri: str) -> None:
         from .settings import URIS

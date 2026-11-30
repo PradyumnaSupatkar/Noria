@@ -4,7 +4,7 @@ request -> select tool groups -> model proposes call -> schema check -> policy
 -> run -> verify -> result to model -> ... -> the model answers in words.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 import json
 import re
@@ -14,7 +14,7 @@ from aqua.brain.conversation import Conversation
 from aqua.brain.filtering import AnswerChannelGuard
 from aqua.brain.ollama import ChatEvent, GenerationSettings, OllamaError, OllamaProtocolError
 
-from .confirm import ConfirmationGate, PendingAction, classify_reply
+from .confirm import SECOND_STEP_SECONDS, ConfirmationGate, PendingAction, classify_reply
 from .context import ToolContext
 from .countdown import is_cancel
 from .guards import DEFAULT_GUARDS, Guards
@@ -95,8 +95,9 @@ _PROMISE = re.compile(
     r"bring|switch|pause|play|resume|skip|search|undo|adjust|raise|lower|reduce|increase|dim|brighten|do\s+that|"
     r"remember|forget|save|note|"
     r"do\s+it)\b", re.I)
-# A bare "Done." says nothing went wrong; after a turn where no action worked it is never the reply.
 TOO_LONG = "That's too long for me. Try a shorter request."
+_PAST_VERB = {"delete": "deleted", "uninstall": "uninstalled"}
+# A bare "Done." says nothing went wrong; after a turn where no action worked it is never the reply.
 _BARE_DONE = re.compile(r"^\W*(?:all\s+)?(?:done|set|finished|complete|completed|there\s+you\s+go)\W*$", re.I)
 _PROMISE_NUDGE = ("[Aqua host: you said you would do it, but no tool was called, so nothing happened. If the user "
                   "asked for it, call the tool now with request \"asked\". Otherwise answer without promising an "
@@ -281,6 +282,19 @@ def _recent_nudge(now: datetime) -> str:
             "and it may well have happened already. Call look_up now with a short query and answer from its result.]")
 
 
+_UI_NUDGE = ("[Aqua host: the user also asked you to {}, and it is not done yet. Call the tool for it now (the "
+             "host still asks the user when needed), or say plainly why not.]")
+_READ_NUDGE = ("[Aqua host: you have not read the window, so you cannot know what it shows. Call read_window now "
+               "and answer only from its result.]")
+# Questions about what is on the screen or in a window ("what's on my screen", "what does this
+# window say", "what buttons are there", "what can you see in Notepad").
+_SCREEN_QUESTION = re.compile(
+    r"\bon\s+(?:my|the|this)\s+screen\b|\bwhat(?:'s|\s+is|\s+are)\s+(?:on|in)\s+(?:my|the|this)\s+"
+    r"(?:screen|window|dialog|app|page)\b|\bwhat\s+(?:can|do)\s+you\s+see\b|"
+    r"\bwhat\s+does\s+(?:this|the|my|that)\s+(?:[\w'&-]+\s+){0,3}(?:window|screen|dialog|app|page|box|message)\s+say\b|"
+    r"\b(?:what|which)\s+(?:buttons|controls|options|menus|tabs|fields|settings)\s+(?:are|does|do|is|can)\b|"
+    r"\bwhat\s+buttons\b|\bdescribe\s+(?:the|my|this|that)\s+(?:window|screen|controls|dialog)|"
+    r"\bdescribe\s+the\s+controls\b|\bread\s+(?:the|this|my|that)\s+(?:window|screen|dialog)\b", re.I)
 _PLAIN_NUDGE = ("[Aqua host: No tool can be called for this. Answer the user in plain words, in one or two "
                 "sentences, without writing any tool call.]")
 _TEXT_CALL = re.compile(r"^\s*(?:<tool_call>\s*)?(\{.*\})\s*(?:</tool_call>)?\s*$", re.S)
@@ -566,6 +580,17 @@ class AgentEngine:
         """A yes/no or a "cancel" is expected next (hands-free opens its follow-up window)."""
         return self.pending is not None or self.countdown_active
 
+    @property
+    def awaiting_phrase(self) -> bool:
+        """Step 2 of a two-step confirmation is open: only "yes, delete it" (with the verb) runs it,
+        and silence cancels it (hands-free calls cancel_pending when no answer is heard)."""
+        return self.pending is not None and self.pending.needs_phrase
+
+    def pending_cancel_note(self) -> str:
+        """What to say when a step-2 confirmation is cancelled by silence."""
+        verb = self.pending.verb if self.pending is not None else "delete"
+        return f"Cancelled. Nothing was {_PAST_VERB.get(verb, verb + 'd')}."
+
     def countdown_announcement(self) -> str | None:
         """The next spoken countdown reminder, if one is due (polled by hands-free)."""
         countdown = self.context.countdown
@@ -641,10 +666,20 @@ class AgentEngine:
             return result("cancelled", "countdown", None)
         verdict, pending = self.gate.answer(text, self.clock())
         if verdict == "no" and pending is not None:
-            emit("Okay, I won't.")
-            self._remember(text, "Okay, I won't.")
+            reply = ("Okay, I won't." if not pending.needs_phrase else
+                     f"Cancelled. Nothing was {_PAST_VERB.get(pending.verb, pending.verb + 'd')}.")
+            emit(reply)
+            self._remember(text, reply)
             turn = _Turn(pending.request, pending.tool_names, [], pending.decisions, list(pending.operations))
             return result("declined", "confirmation", turn, status="declined")
+        if verdict == "yes" and pending is not None and pending.verb and pending.stage == 1:
+            # Step 1 of a two-step confirmation was a yes: ask for the explicit phrase now.
+            self.gate.offer(replace(pending, stage=2, question=pending.second, created=self.clock(),
+                                    expires_after=SECOND_STEP_SECONDS))
+            emit(pending.second)
+            self._remember(text, pending.second)
+            turn = _Turn(pending.request, pending.tool_names, [], pending.decisions, list(pending.operations))
+            return result("confirm", "confirm", turn, status="waiting")
         if verdict == "yes" and pending is not None:
             turn = _Turn(pending.request, pending.tool_names, pending.messages, pending.decisions,
                          list(pending.operations), pending.start)
@@ -790,8 +825,9 @@ class AgentEngine:
                                           {"role": "user", "content": _PLAIN_NUDGE}]
                         continue
                     else:
-                        emit("Okay.", segment=True)
-                        self._remember(utterance, "Okay.", turn)
+                        reply = self._screen_read(turn) or "Okay."  # A screen question still gets its read.
+                        emit(reply, segment=True)
+                        self._remember(utterance, reply, turn)
                         return result("answer", "complete", turn)
             if not calls and not acted and self.guards.cant_retry and _HOST_ASK.search(content):
                 # "Put the PC to sleep? Say yes or no." about an action a shown tool does: the host
@@ -864,6 +900,25 @@ class AgentEngine:
                     succeeded = {op.tool for op in turn.operations if op.status in {"ok", "unverified", "empty",
                                                                                      "duplicate"}}
                     looked_up = bool(attempted & _KNOWLEDGE_TOOLS)
+                    if self._screen_question(turn) and "read_window" not in attempted:
+                        if not nudged:
+                            # "What's on my screen?" answered without reading it: one nudge to read first.
+                            nudged = True
+                            if "read_window" not in turn.tool_names:
+                                turn.tool_names = ("read_window", *turn.tool_names)[:MAX_VISIBLE_TOOLS]
+                                definitions = self.registry.definitions(turn.tool_names)
+                            turn.messages += [{"role": "assistant", "content": content},
+                                              {"role": "user", "content": _READ_NUDGE}]
+                            continue
+                        # Still no read: the host reads the window and answers from what it shows.
+                        content = self._screen_read(turn) or content
+                    unfinished = self._ui_unfinished(turn) if not nudged and self.guards.restate_request else []
+                    if unfinished:
+                        # "click Format, then Font": Font is showing now and not clicked yet.
+                        nudged = True
+                        turn.messages += [{"role": "assistant", "content": content}, {"role": "user", "content":
+                                          _UI_NUDGE.format(" and ".join(unfinished))}]
+                        continue
                     # A looked-up answer may add one caveat ("...may be out of date").
                     reply = (first_sentences(content, 2 if looked_up else 1) if acted
                              else " ".join(strip_emoji(content).split()))
@@ -1108,6 +1163,59 @@ class AgentEngine:
         groups = replay_groups(turn.request, matched_groups(turn.request), video_active=self._video_active())
         return (direct_command(turn.request) and tool.group in groups
                 and not (self.guards.negation_guard and wants_no_action(turn.request)))
+
+    def _ui_unfinished(self, turn: _Turn) -> list[str]:
+        """Parts of a direct UI command not done in this request (at most two): a control the
+        user's own words name that the window shows now but was not clicked ("click Format, then
+        Font"), or a UI action the words name that was never tried ("scroll down", "put X in the Y
+        box"). Only a hint for the model: the policy still decides every action."""
+        from aqua.agent.policy import control_words
+        from aqua.agent.selection import TOOL_HINTS
+        if (turn.explain or "ui" not in matched_groups(turn.request)
+                or not any(direct_command(part) for part in _CLAUSE.split(turn.request) if part.strip())
+                or (self.guards.negation_guard and wants_no_action(turn.request))):
+            return []
+        attempted = {op.tool for op in turn.operations if op.status != "invalid"}
+        todo = [f"{name.replace('_', ' ')} ({name})" for name, words in TOOL_HINTS.items()
+                if name != "click" and name in turn.tool_names and name not in attempted and words.search(turn.request)]
+        read = getattr(self.context, "ui_reads", {}).get(getattr(self.context, "ui_last", None))
+        if read is None or "click" not in turn.tool_names:
+            return todo[:2]
+        said = set(control_words(turn.request).split())
+        done = {control_words(str(op.args.get("control", ""))) for op in turn.operations
+                if op.tool == "click" and op.status in {"ok", "unverified", "duplicate"}}
+        names = []
+        for row in read.rows:
+            words = control_words(row["name"])
+            if (row.get("key") and words and words not in done and set(words.split()) <= said
+                    and any(a in row.get("actions", ()) for a in ("invoke", "toggle", "select", "expand"))
+                    and f"click {row['name']}" not in names):
+                names.append(f"click {row['name']}")
+        return (names + todo)[:2]
+
+    def _screen_question(self, turn: _Turn) -> bool:
+        """A question about what is on the screen or in a window, which only a read can answer."""
+        return (self.guards.screen_guard and "read_window" in self.registry.names
+                and bool(_SCREEN_QUESTION.search(turn.request.replace("’", "'")))
+                and not (self.guards.negation_guard and wants_no_action(turn.request)))
+
+    def _screen_read(self, turn: _Turn) -> str | None:
+        """For a screen question with no read this turn: the host reads the window (through the
+        policy, so secure windows stay refused) and answers from the result."""
+        if not self._screen_question(turn) or any(op.tool == "read_window" for op in turn.operations):
+            return None
+        from aqua.tools.ui import read_reply, window_named_in
+        args = {"window": window_named_in(turn.request, self.context)} if window_named_in(
+            turn.request, self.context) else {}
+        call = {"function": {"name": "read_window", "arguments": args}}
+        turn.messages.append({"role": "assistant", "content": "", "tool_calls": [call]})
+        stop = self._handle_call(turn, "read_window", args)
+        if stop is not None:
+            return stop[1]
+        op = turn.operations[-1]
+        if op.status == "denied":
+            return "Not done: " + op.message
+        return read_reply(self.context, op)
 
     def _video_active(self) -> bool:
         """The browser extension is connected, so a YouTube tab may be playing."""
@@ -1399,7 +1507,7 @@ class AgentEngine:
         for name in tool.private_args:
             if isinstance(args.get(name), str):
                 self.context.typed.append(args[name])  # Kept for the look_up guard, even if not run.
-        if any(op.tool == tool.name and op.args == args and op.status in {"ok", "unverified"} for op in turn.operations):
+        if self._repeated(turn, tool, args):
             # Small models sometimes repeat a finished step; never do the same thing twice in one request.
             turn.messages.append(self._tool_message(tool.name, ToolOutcome("ok", "Already done; not repeated.")))
             turn.operations.append(Operation(tool.name, args, "duplicate", "repeated call skipped"))
@@ -1434,7 +1542,8 @@ class AgentEngine:
             summary = tool.describe(args) if tool.describe is not None else tool.name.replace("_", " ")
             self.gate.offer(PendingAction(tool.name, args, decision.question, self.clock(), turn.request,
                                           turn.messages, turn.tool_names, turn.decisions, list(turn.operations),
-                                          start=turn.start, summary=summary))
+                                          start=turn.start, summary=summary, verb=decision.verb,
+                                          second=decision.second))
             return "confirm", decision.question
         outcome = self._run(tool, args)
         message_name = tool.name
@@ -1451,11 +1560,31 @@ class AgentEngine:
             turn.reviews.append((tool, outcome))
         return None
 
+    def _repeated(self, turn: _Turn, tool, args: dict) -> bool:
+        """The same call already succeeded in this request. A reading (read_window) may be repeated
+        once an action has run since, because the window may have changed."""
+        for index in range(len(turn.operations) - 1, -1, -1):
+            op = turn.operations[index]
+            if op.tool == tool.name and op.args == args and op.status in {"ok", "unverified"}:
+                later = turn.operations[index + 1:]
+                return not (self._read_only(tool.name) and any(
+                    o.status in {"ok", "unverified"} and not self._read_only(o.tool) for o in later))
+        return False
+
     def _asked_for(self, turn: _Turn, tool, args: dict) -> bool:
         """The user's own words ask for this action (not just text a page returned)."""
         if tool.name == "youtube":
             words = _YOUTUBE_ASKS.get(args.get("action"))
             return bool(words and words.search(turn.request))
+        if tool.group == "ui":
+            # A window control only when the user's own words name it ("click Format, then Font"):
+            # window text can never supply the name ("click what it says" is not enough).
+            from aqua.agent.policy import control_words
+            named = control_words(str(args.get("control") or args.get("field") or args.get("keys") or ""))
+            said = f" {control_words(turn.request)} "
+            if named:
+                return all(f" {word} " in said for word in named.split())
+            # Nothing named (scroll down): the user's own command for this kind of action.
         # Other tools: the user named this kind of action and the request is a command, not a question.
         return tool.group in matched_groups(turn.request) and direct_command(turn.request)
 

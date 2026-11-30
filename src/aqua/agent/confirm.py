@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 import re
 
 CONFIRM_SECONDS = 60.0
+SECOND_STEP_SECONDS = 30.0  # The explicit "yes, delete it" must follow soon after its question.
 
 AFFIRMATIVE = (
     "yes", "yeah", "yep", "yup", "sure", "ok", "okay", "go ahead", "do it", "confirm",
@@ -109,6 +110,30 @@ def classify_reply(text: str) -> str | None:
     return None
 
 
+_PHRASE_NEGATION = re.compile(r"\b(?:no|not|don't|dont|never|cancel|stop|wait)\b")
+
+
+def says_phrase(text: str, verb: str) -> bool:
+    """The explicit second-step confirmation: a yes and the verb, nothing negated
+    ("yes, delete it", "yes delete it please"; not "delete it", "yes", "yes don't delete it")."""
+    if not isinstance(text, str) or not verb:
+        return False
+    words = _words(text)
+    if not words or len(words) > 10 or _PHRASE_NEGATION.search(" ".join(words)):
+        return False
+    meaningful = [word for word in words if word not in _FILLER or word == "please"]
+    return bool(meaningful) and meaningful[0] in _YES_WORDS + ("yea", "ya") and verb.casefold() in meaningful
+
+
+def yes_led(text: str) -> bool:
+    """An answer that starts with yes ("yes, uninstall it" to a delete question): at step 2 it is a
+    wrong phrase, so it declines rather than starting a new request."""
+    if not isinstance(text, str):
+        return False
+    meaningful = [word for word in _words(text) if word not in _FILLER]
+    return bool(meaningful) and meaningful[0] in _YES_WORDS + ("yea", "ya")
+
+
 @dataclass(slots=True)
 class PendingAction:
     """The exact tool call awaiting a yes, plus the loop state to resume after it."""
@@ -124,6 +149,15 @@ class PendingAction:
     start: int = 0
     expires_after: float = CONFIRM_SECONDS
     summary: str = ""           # e.g. "force quit Spotify", for the "not done" note
+    # Two-step confirmation (policy.ask_twice): ``verb`` is "delete" or "uninstall"; stage 2 is
+    # answered only by the explicit phrase "yes, <verb> it", and asks ``second``.
+    verb: str = ""
+    second: str = ""
+    stage: int = 1
+
+    @property
+    def needs_phrase(self) -> bool:
+        return bool(self.verb) and self.stage == 2
 
     def expired(self, now: float) -> bool:
         return now - self.created > self.expires_after
@@ -160,7 +194,17 @@ class ConfirmationGate:
         action, self.pending = self.pending, None
         if action is None:
             return "none", None
-        verdict = None if action.expired(now) else classify_reply(text)
+        if action.needs_phrase:
+            # Only "yes, delete it" runs it. A bare yes or no declines; anything else (or the
+            # timeout) cancels, and the new words are handled as a new request.
+            if action.expired(now):
+                verdict = None
+            elif says_phrase(text, action.verb):
+                verdict = "yes"
+            else:
+                verdict = "no" if classify_reply(text) is not None or yes_led(text) else None
+        else:
+            verdict = None if action.expired(now) else classify_reply(text)
         if verdict != "yes":
             self.dropped.append(action)
         if verdict is None:

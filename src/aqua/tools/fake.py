@@ -1,5 +1,6 @@
 """An in-memory desktop for tests and dry runs. Nothing here touches Windows."""
 
+from copy import deepcopy
 from dataclasses import replace
 from datetime import datetime
 
@@ -64,6 +65,14 @@ class FakeDesktop(Desktop):
         self.url_browsers: list[str | None] = []  # None: the default browser
         self.settings_opened: list[str] = []      # ms-settings: URIs
         self.controls: dict[int, list[dict]] = {}
+        # Fake UI Automation: controls for windows opened later (title substring -> controls),
+        # per-window shortcut reactions (handle -> {"ctrl+s": reaction}), and every UI action
+        # taken: ("click" | "set" | "scroll" | "keys", handle, detail...).
+        self.window_controls: dict[str, list[dict]] = {}
+        self.key_reactions: dict[int, dict] = {}
+        self.ui_effects: list[tuple] = []
+        self.focused_field: tuple[int, str] | None = None
+        self._next_key = 0
         self.clock = 0.0
         self._pending: list[tuple[float, Window]] = []
 
@@ -104,6 +113,7 @@ class FakeDesktop(Desktop):
         title, process = LAUNCH_WINDOWS.get(entry.name, (entry.name, entry.name.casefold().replace(" ", "") + ".exe"))
         handle = self._new_handle()
         window = Window(handle, title, process, handle)
+        self._template_controls(window)
         if entry.name in self.slow_apps:
             self._pending.append((self.clock + 2.0, window))
         else:
@@ -151,12 +161,19 @@ class FakeDesktop(Desktop):
         front = self.foreground()
         if front is None or front.handle != handle:
             return 0
-        self.text[handle] = self.text.get(handle, "") + text
+        field = self._focused_control()
+        if field is not None:  # A focused edit field (set_field's typing fallback) takes the keys.
+            field["text"] = field.get("text", "") + text
+        else:
+            self.text[handle] = self.text.get(handle, "") + text
         self.typed.append((handle, text))
         return len(text)
 
     def read_focused_text(self):
         front = self.foreground()
+        field = self._focused_control()
+        if field is not None:
+            return field.get("text", "") if self.readback else None
         return self.text.get(front.handle, "") if self.readback and front is not None else None
 
     def get_volume(self):
@@ -216,12 +233,170 @@ class FakeDesktop(Desktop):
             raise OSError("Only the allowlisted Settings pages can be opened.")
         self.settings_opened.append(uri)
 
-    def inspect(self, handle: int) -> dict:
+    # -- fake UI Automation ----------------------------------------------------------------------
+
+    # A control is a dict: control_type, name, and optionally enabled, password, visible, hidden
+    # (not shown until revealed), actions (else by type, below), toggle, selected, expanded,
+    # scroll, value (shown only for combo boxes and similar), text (an edit field's contents:
+    # private, never in a row), group (radio/tab group), children (shown while expanded),
+    # value_pattern (False: set_value unsupported), garble (set_value stores a changed text),
+    # and on_click / on_set reactions: {"title", "reveal": [controls], "hide": [names],
+    # "open_window": {"title", "process", "controls"}, "close": true, "noop": true}.
+    _ACTIONS = {"Button": ["invoke"], "SplitButton": ["invoke"], "Hyperlink": ["invoke"], "MenuItem": ["invoke"],
+                "CheckBox": ["toggle"], "RadioButton": ["select"], "ListItem": ["select"], "TabItem": ["select"],
+                "TreeItem": ["select"], "Edit": ["set_value", "focus"], "ComboBox": ["expand"]}
+    _SAFE_VALUES = frozenset({"ComboBox", "Slider", "Spinner", "ProgressBar"})
+    _PRIVATE = frozenset({"text", "on_click", "on_set", "children", "garble", "value_pattern", "hidden", "group"})
+
+    def _template_controls(self, window: Window) -> None:
+        for key, controls in self.window_controls.items():
+            if key.casefold() in window.title.casefold():
+                self.controls[window.handle] = deepcopy(controls)
+                return
+
+    def _actions(self, control: dict) -> list[str]:
+        if "actions" in control:
+            return list(control["actions"])
+        actions = list(self._ACTIONS.get(control.get("control_type"), ()))
+        if control.get("children") is not None:
+            actions = ["expand"]  # A menu header opens its menu.
+        if "scroll" in control:
+            actions.append("scroll")
+        if control.get("value_pattern") is False and "set_value" in actions:
+            actions.remove("set_value")
+        return actions
+
+    def _visible_controls(self, handle: int) -> list[dict]:
+        rows = []
+        for control in self.controls.get(handle, ()):
+            if control.get("hidden"):
+                continue
+            rows.append(control)
+            if control.get("expanded") and control.get("children"):
+                rows += [child for child in control["children"] if not child.get("hidden")]
+        return rows
+
+    def _key_of(self, control: dict) -> str:
+        if "key" not in control:
+            self._next_key += 1
+            control["key"] = f"fake.{self._next_key}"
+        return control["key"]
+
+    def _row(self, control: dict) -> dict:
+        row = {"password": False, "visible": True, "enabled": True,
+               **{k: v for k, v in control.items() if k not in self._PRIVATE and k != "key"}}
+        if row.get("password") is not False:
+            row.pop("name", None)  # As the worker: nothing of a password field is read.
+            return row
+        if row.get("redacted") or row.get("visible") is not True:
+            return row
+        if control.get("control_type") not in self._SAFE_VALUES:
+            row.pop("value", None)
+        actions = self._actions(control)
+        if actions:
+            row["key"], row["actions"] = self._key_of(control), actions
+        if control.get("children") is not None:
+            row["expanded"] = bool(control.get("expanded"))
+        return row
+
+    def read_controls(self, handle: int) -> dict:
         if self.window(handle) is None:
             return {"status": "stale_window"}
-        # Every row carries password and visibility status, as the real worker reports them.
-        rows = [{"password": False, "visible": True, **row} for row in self.controls.get(handle, ())]
-        return {"status": "ok", "controls": rows, "truncated": False}
+        return {"status": "ok", "controls": [self._row(c) for c in self._visible_controls(handle)], "truncated": False}
+
+    def _state(self, control: dict) -> dict:
+        state = {k: control[k] for k in ("toggle", "selected", "scroll") if k in control}
+        if control.get("children") is not None or "expanded" in control:
+            state["expanded"] = bool(control.get("expanded"))
+        if control.get("control_type") in self._SAFE_VALUES and "value" in control:
+            state["value"] = control["value"]
+        return state
+
+    def _react(self, handle: int, reaction) -> None:
+        if not isinstance(reaction, dict) or reaction.get("noop"):
+            return
+        if "title" in reaction:
+            self._windows = [replace(w, title=reaction["title"]) if w.handle == handle else w for w in self._windows]
+        for name in reaction.get("hide", ()):
+            for control in self.controls.get(handle, ()):
+                if control.get("name") == name:
+                    control["hidden"] = True
+        for control in reaction.get("reveal", ()):
+            existing = next((c for c in self.controls.get(handle, ()) if c.get("name") == control.get("name")
+                             and c.get("control_type") == control.get("control_type")), None)
+            if existing is not None:
+                existing["hidden"] = False
+            else:
+                self.controls.setdefault(handle, []).append(deepcopy(control))
+        if reaction.get("open_window"):
+            spec = reaction["open_window"]
+            window = self.add_window(spec["title"], spec.get("process", "dialog.exe"))
+            self.controls[window.handle] = deepcopy(spec.get("controls", []))
+        if reaction.get("close"):
+            self.close_window(handle)
+
+    def act_control(self, handle: int, key: str, action: str, **options) -> dict:
+        if self.window(handle) is None:
+            return {"status": "stale_window"}
+        control = next((c for c in self._visible_controls(handle) if c.get("key") == key), None)
+        if control is None:
+            return {"status": "stale"}
+        if control.get("password", False) is not False:
+            return {"status": "denied"}
+        if control.get("enabled", True) is False:
+            return {"status": "disabled"}
+        if action not in self._actions(control) and not (action == "collapse" and "expand" in self._actions(control)):
+            return {"status": "unsupported"}
+        name, result = control.get("name", ""), {"status": "ok"}
+        if action in ("invoke", "toggle", "select", "expand", "collapse"):
+            if action == "toggle":
+                want = options.get("state")
+                current = control.get("toggle", "off")
+                control["toggle"] = want if want in ("on", "off") else ("off" if current == "on" else "on")
+            elif action == "select":
+                for other in self.controls.get(handle, ()):
+                    if other is not control and other.get("group") is not None and other.get("group") == control.get("group"):
+                        other["selected"] = False
+                control["selected"] = True
+            elif action in ("expand", "collapse"):
+                control["expanded"] = action == "expand"
+            self.ui_effects.append(("click", handle, name))
+            self._react(handle, control.get("on_click"))
+        elif action == "set_value":
+            text = options.get("text", "")
+            control["text"] = text[:-1] if control.get("garble") and text else text
+            result["value_matches"] = control["text"] == text
+            self.ui_effects.append(("set", handle, name, control["text"]))
+            self._react(handle, control.get("on_set"))
+        elif action == "scroll":
+            before = float(control.get("scroll", 0))
+            step = -50.0 if options.get("direction") in ("up", "left") else 50.0
+            control["scroll"] = max(0.0, min(100.0, before + step))
+            result["moved"] = control["scroll"] != before
+            self.ui_effects.append(("scroll", handle, name, options.get("direction", "down")))
+        elif action == "focus":
+            self.focused_field = (handle, key)
+            result["focused"] = True
+        result["state"] = self._state(control)
+        return result
+
+    def press_keys(self, handle: int, keys: tuple[str, ...]) -> bool:
+        front = self.foreground()
+        if front is None or front.handle != handle:
+            return False
+        combo = "+".join(keys)
+        self.ui_effects.append(("keys", handle, combo))
+        self._react(handle, self.key_reactions.get(handle, {}).get(combo))
+        return True
+
+    def _focused_control(self):
+        if self.focused_field is None:
+            return None
+        handle, key = self.focused_field
+        front = self.foreground()
+        if front is None or front.handle != handle:
+            return None
+        return next((c for c in self._visible_controls(handle) if c.get("key") == key), None)
 
     def monotonic(self) -> float:
         return self.clock

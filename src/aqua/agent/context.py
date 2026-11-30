@@ -40,10 +40,18 @@ class ToolContext:
     # The local memory (aqua.memory.store.MemoryStore), or None with --no-memory. Its facts are data
     # for the model; only its preferences are applied, by host code (browser routing).
     memory: object = None
+    # UI Automation: the latest read of each window (handle -> tools.ui.UiRead), the window last
+    # read or acted on in this request, and this request's resolved targets (shared by the policy
+    # and the tool).
+    ui_reads: dict = field(default_factory=dict)
+    ui_last: int | None = None
+    ui_memo: dict = field(default_factory=dict)
 
     def begin_request(self, request: str = "", earlier: tuple[str, ...] = ()) -> None:
         self.launches.clear()
         self.searches.clear()
+        self.ui_memo.clear()
+        self.ui_last = None
         self.request = request
         self.earlier = tuple(earlier)
 

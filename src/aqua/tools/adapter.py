@@ -119,8 +119,27 @@ class Desktop(ABC):
     def open_url(self, url: str, browser: AppEntry | None = None) -> None:
         """Open an http(s) URL in ``browser``, or the default browser when None."""
     @abstractmethod
-    def inspect(self, handle: int) -> dict:
-        """Read-only UI Automation snapshot: {"status", "controls": [...], "truncated"}."""
+    def read_controls(self, handle: int) -> dict:
+        """UI Automation snapshot of one window: {"status", "controls": [...], "truncated"}.
+
+        Each row: control_type, name (only where the redaction rules allow), password, visible,
+        enabled, depth, parent_index, and for controls Aqua may act on an opaque ``key`` (stable
+        while the element exists), ``actions`` (invoke, toggle, select, expand, set_value, scroll,
+        focus) and safe state (toggle, expanded, selected, scroll, and a value only for controls
+        such as combo boxes; never the text of edit fields or documents)."""
+
+    def act_control(self, handle: int, key: str, action: str, **options) -> dict:
+        """One UI Automation action on the element ``key`` from the latest read: invoke | toggle |
+        select | expand | collapse | set_value (``text``) | scroll (``direction``) | focus.
+        Returns {"status": ok|stale|stale_window|unsupported|disabled|denied|error|timeout,
+        "state": the element's state afterwards}; set_value adds "value_matches" (a boolean only,
+        never the value). Not abstract, so older adapters keep working without UI control."""
+        raise NotImplementedError("This desktop cannot act on window controls.")
+
+    def press_keys(self, handle: int, keys: tuple[str, ...]) -> bool:
+        """Press one allowlisted shortcut (e.g. ("ctrl", "s")) in the foreground window ``handle``;
+        True when the keys were sent."""
+        raise NotImplementedError("This desktop cannot press shortcuts.")
 
     def open_settings(self, uri: str) -> None:
         """Open one allowlisted ms-settings: page (tools.settings.URIS). Not abstract, so older

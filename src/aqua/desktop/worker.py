@@ -1,11 +1,11 @@
-"""Fixed UIA worker: one read-only window inspection per process."""
+"""Fixed UIA worker: one window read or one control action per process."""
 
 from contextlib import redirect_stdout
 import json
 import sys
 
 MAX_INPUT_BYTES = 8192
-MAX_OUTPUT_BYTES = 32768
+MAX_OUTPUT_BYTES = 131072  # A read of up to 150 controls with their state.
 
 
 def main():
@@ -16,9 +16,13 @@ def main():
         request = json.loads(raw.decode("utf-8"))
         # Library diagnostic output must not become protocol/UI observation data.
         with redirect_stdout(sys.stderr):
-            if type(request) is dict and request.get("operation") == "inspect_handle":
-                from .backend import inspect_handle
-                result = inspect_handle(request)
+            operation = request.get("operation") if type(request) is dict else None
+            if operation == "read_handle":
+                from .backend import read_handle
+                result = read_handle(request)
+            elif operation == "act_handle":
+                from .backend import act_handle
+                result = act_handle(request)
             else:
                 result = {"status": "error"}
         encoded = json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")

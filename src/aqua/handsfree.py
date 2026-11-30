@@ -330,6 +330,16 @@ def run_handsfree(
                                 print(f"Wake detector: {event.detector_seconds:.4f}s on triggering frame; CPU; cooldown {wake_cooldown:g}s")
                             continue
                         if event.follow_up and event.status == "no_speech":
+                            if agent is not None and getattr(agent, "awaiting_phrase", False) is True:
+                                # Silence at step 2 of a delete/uninstall confirmation cancels it.
+                                note = agent.pending_cancel_note()
+                                agent.cancel_pending()
+                                print(f"No answer heard. Aqua: {note}", flush=True)
+                                if speaker is not None:
+                                    speaker.feed(note)
+                                    speaker.finish_turn()
+                                print('Listening for "Hey Aqua"...', flush=True)
+                                continue
                             # Silence after a question is not a cancelled turn; consent stays as it was.
                             print('No answer heard. Listening for "Hey Aqua"...', flush=True)
                             continue

@@ -1,6 +1,6 @@
 """Run / confirm / deny / clarify, decided in Python from tiers and scope rules."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fnmatch import fnmatchcase
 import ntpath
 import os
@@ -33,6 +33,58 @@ class Decision:
     reason: str = ""            # deny: why (shown to the model)
     question: str = ""          # confirm / clarify: host-authored question
     detail: str = ""            # confirm: shown on screen with the question, never spoken
+    # Two-step confirmation (deleting, uninstalling): after a yes to ``question`` the host asks
+    # ``second``, which only the explicit phrase "yes, <verb> it" accepts (see ask_twice).
+    verb: str = ""
+    second: str = ""
+
+    @property
+    def two_step(self) -> bool:
+        return bool(self.verb)
+
+
+# -- risky controls (UI Automation clicks) -----------------------------------------------------
+# A control whose name holds one of these words (whole words, any case or punctuation: "Send now",
+# "Buy now!", "SIGN-OUT") asks once before it is clicked.
+ASK_ONCE_WORDS = (
+    "send", "resend", "send now", "remove", "buy", "buy now", "pay", "pay now", "purchase", "checkout", "check out",
+    "place order", "order now", "install", "reinstall", "install now", "format", "reset", "factory reset",
+    "sign out", "signout", "sign off", "log out", "logout", "log off", "submit", "post", "publish", "allow",
+    "grant", "approve", "authorize", "authorise", "accept",
+)
+# These ask twice: a yes, then the explicit phrase "yes, delete it" / "yes, uninstall it".
+ASK_TWICE_WORDS = {
+    "delete": "delete", "delete permanently": "delete", "permanently delete": "delete", "delete forever": "delete",
+    "delete all": "delete", "remove permanently": "delete", "permanently remove": "delete", "erase": "delete",
+    "wipe": "delete", "empty recycle bin": "delete", "empty the recycle bin": "delete", "empty bin": "delete",
+    "empty trash": "delete", "uninstall": "uninstall", "uninstall now": "uninstall", "remove program": "uninstall",
+    "remove app": "uninstall",
+}
+_RISK_WORDS = re.compile(r"[^\w\s]+")
+
+
+def control_words(name: str) -> str:
+    """A control name as plain words: "&Delete…" -> "delete", "Sign-out" -> "sign out"."""
+    text = _RISK_WORDS.sub(" ", (name or "").replace("&", "").casefold())
+    return " ".join(text.split())
+
+
+def _has_phrase(words: str, phrase: str) -> bool:
+    return re.search(r"(?:^|\s)" + re.escape(phrase) + r"(?:\s|$)", words) is not None
+
+
+def control_risk(name: str) -> tuple[int, str]:
+    """(tier, verb) for clicking a control with this name: (3, "delete"|"uninstall") asks twice,
+    (2, "") asks once, (1, "") just runs. Decided here, never by the model."""
+    words = control_words(name)
+    joined = words.replace(" ", "")
+    for phrase, verb in sorted(ASK_TWICE_WORDS.items(), key=lambda kv: -len(kv[0])):
+        if _has_phrase(words, phrase) or (" " in phrase and phrase.replace(" ", "") == joined):
+            return DESTRUCTIVE, verb
+    if any(_has_phrase(words, phrase) or (" " in phrase and phrase.replace(" ", "") == joined)
+           for phrase in ASK_ONCE_WORDS):
+        return DISRUPTIVE, ""
+    return SAFE, ""
 
 
 def normalize_name(value: str) -> str:
@@ -90,7 +142,7 @@ class Policy:
         if tool.check is not None:
             scoped = tool.check(args, context)
             if scoped is not None:
-                return Decision(scoped.action, tier, scoped.reason, scoped.question, scoped.detail)
+                return replace(scoped, tier=tier)
         if tier >= DISRUPTIVE:
             question = tool.confirm(args) if tool.confirm is not None else f"Run {tool.name}? Say yes or no."
             return Decision(CONFIRM, tier, question=question)
@@ -114,5 +166,21 @@ def ask(question: str, detail: str = "") -> Decision:
     return Decision(CONFIRM, question=question, detail=detail)
 
 
-__all__ = ["CLARIFY", "CONFIRM", "DENY", "DESTRUCTIVE", "DISRUPTIVE", "Decision", "Policy", "RUN",
+def ask_twice(verb: str, target: str, detail: str = "") -> Decision:
+    """The two-step confirmation for anything that deletes or uninstalls (UI clicks now; files and
+    programs later). Step 1: "Delete X? Yes or no." Step 2, after a yes: "This removes X. Say 'yes,
+    delete it' to confirm." Only that phrase (with the verb) runs it; a bare yes, silence, the
+    timeout or any other request cancels."""
+    verb = verb.strip().casefold()
+    if verb not in TWO_STEP_VERBS:
+        raise ValueError(f"Two-step confirmation needs one of: {', '.join(TWO_STEP_VERBS)}.")
+    target = " ".join(target.split()) or "it"
+    return Decision(CONFIRM, question=f"{verb.capitalize()} {target}? Yes or no.", detail=detail, verb=verb,
+                    second=f"This removes {target}. Say 'yes, {verb} it' to confirm.")
+
+
+TWO_STEP_VERBS = ("delete", "uninstall")
+
+
+__all__ = ["CLARIFY", "CONFIRM", "DENY", "DESTRUCTIVE", "DISRUPTIVE", "Decision", "Policy", "RUN", "ask_twice", "control_risk",
            "clarify", "deny", "normalize_name", "read_user_blocklist"]

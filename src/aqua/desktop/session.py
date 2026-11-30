@@ -1,10 +1,12 @@
-"""The fixed, killable UI Automation worker process (read-only window inspection)."""
+"""The fixed, killable UI Automation worker process (window reads and single control actions)."""
 
 import json
 import subprocess
 import sys
 
 WORKER_TIMEOUT = 5.0
+MAX_INPUT_BYTES = 8192      # Must match aqua.desktop.worker.
+MAX_OUTPUT_BYTES = 131072
 
 
 def run_worker(request):
@@ -12,7 +14,7 @@ def run_worker(request):
     process = None
     try:
         encoded = json.dumps(request, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
-        if len(encoded) > 8192:
+        if len(encoded) > MAX_INPUT_BYTES:
             return {"status": "error"}
         process = subprocess.Popen(
             [sys.executable, "-B", "-m", "aqua.desktop.worker"],
@@ -20,7 +22,7 @@ def run_worker(request):
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), shell=False,
         )
         output, _ = process.communicate(encoded, timeout=WORKER_TIMEOUT)
-        if process.returncode != 0 or len(output) > 32768:
+        if process.returncode != 0 or len(output) > MAX_OUTPUT_BYTES:
             return {"status": "error"}
         result = json.loads(output.decode("utf-8"))
         return result if type(result) is dict else {"status": "error"}

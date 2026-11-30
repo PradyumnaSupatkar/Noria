@@ -13,8 +13,15 @@ GROUP_KEYWORDS = {
     "input": ("type", "write", "enter", "text", "dictate", "put"),
     "windows": ("window", "windows", "minimise", "minimize", "maximise", "maximize", "restore",
                 "focus", "switch to", "bring up", "bring back", "front", "foreground", "hide",
-                "full screen", "fullscreen", "what's open", "what is open", "open apps", "inspect",
-                "buttons", "button", "menu", "menus", "tabs", "controls", "what's on", "what is on"),
+                "full screen", "fullscreen", "what's open", "what is open", "open apps"),
+    # Controls inside a window (read_window, click, set_field, press_shortcut, scroll).
+    "ui": ("click", "press", "tap", "select", "choose", "tick", "untick", "uncheck", "check box", "checkbox",
+           "toggle", "field", "box", "text box", "textbox", "search box", "fill in", "scroll", "page down", "page up",
+           "shortcut", "keyboard shortcut", "ctrl", "control+", "alt+", "escape", "zoom in", "zoom out",
+           "on my screen", "on the screen", "on screen", "this window", "the window say", "this dialog", "dialog",
+           "button", "buttons", "menu", "menus", "tab", "tabs", "controls", "options", "dropdown", "drop-down",
+           "drop down", "what's on", "what is on", "inspect", "read the window", "what can you see", "see in",
+           "describe the"),
     "system": ("time", "clock", "date", "day", "battery", "charge", "charging", "power left"),
     "audio": ("volume", "louder", "quieter", "softer", "mute", "unmute", "sound", "audio", "loud", "quiet",
               "music", "song", "track", "play", "pause", "resume", "skip", "next", "previous", "media",
@@ -48,7 +55,8 @@ GROUP_KEYWORDS = {
                 "skip ahead", "skip forward", "skip back", "go forward", "minute mark", "seconds", "jump"),
     # Bare "pause"/"play" stay with the media keys (which pause YouTube too); "pause the video" adds youtube.
 }
-GROUP_ORDER = ("apps", "input", "browser", "windows", "system", "audio", "display", "power", "web", "knowledge",
+# "ui" first: its click and set_field must survive the cap in "open X, click Y" requests.
+GROUP_ORDER = ("ui", "apps", "input", "browser", "windows", "system", "audio", "display", "power", "web", "knowledge",
                "undo", "settings", "memory")
 
 _PATTERNS = {group: re.compile(r"\b(?:" + "|".join(re.escape(word) for word in words) + r")\b", re.IGNORECASE)
@@ -110,7 +118,8 @@ _POLITE_LEAD = re.compile(
 _DIRECT_VERB = re.compile(
     r"(?:open|launch|start|lock|mute|unmute|turn|set|close|quit|exit|minimi[sz]e|maximi[sz]e|restore|bring|switch|"
     r"pause|play|resume|skip|search|undo|raise|lower|dim|brighten|increase|decrease|type|write|put|show|go|"
-    r"shut|restart|reboot|sign|log|force|kill|stop|rewind|jump|seek|fast|speed|enable|disable|replay|rewatch)\b", re.I)
+    r"shut|restart|reboot|sign|log|force|kill|stop|rewind|jump|seek|fast|speed|enable|disable|replay|rewatch|"
+    r"click|tap|press|tick|untick|uncheck|scroll|fill|choose|select)\b", re.I)
 
 
 def direct_command(request: str) -> bool:
@@ -213,6 +222,15 @@ def wants_memory(text: str) -> bool:
     return bool(_FACT.search(text)) and not (set(matched_groups(text)) - {"memory", "system", "knowledge"})
 
 
+# Words naming one UI tool's action, so that tool survives the cap.
+TOOL_HINTS = {
+    "scroll": re.compile(r"\bscroll|\bpage\s+(?:up|down)\b", re.I),
+    "press_shortcut": re.compile(r"\bpress\b|\bshortcut|\bctrl\b|\bcontrol\s*\+|\balt\s*\+|\bescape\b", re.I),
+    "set_field": re.compile(r"\bfield\b|\bbox\b|\bfill\s+in\b", re.I),
+    "click": re.compile(r"\bclick|\btap\b|\btick\b|\buntick\b|\buncheck\b|\bselect\b|\bchoose\b|\btoggle\b", re.I),
+}
+
+
 def select_tools(text: str, registry, *, negation_guard: bool = True, question_guard: bool = True,
                  previous: tuple[str, ...] = (), video_active: bool = False) -> tuple[str, ...]:
     """The core tools plus every selected group's tools, capped at eight. ``video_active``: a
@@ -245,6 +263,12 @@ def select_tools(text: str, registry, *, negation_guard: bool = True, question_g
         # makes any other call of theirs "unsure", so the host asks first.
         names = [name for name in names if _read_only(registry, name) or _has_reading(registry, name)]
     names = list(dict.fromkeys(names))
+    hinted = [name for name, words in TOOL_HINTS.items() if name in names and words.search(text)]
+    if hinted:
+        # The UI tool the request's own words name ("scroll down ...") comes before the others,
+        # so the cap never drops it.
+        core = [name for name in names if name in CORE_TOOLS]
+        names = core + hinted + [name for name in names if name not in core and name not in hinted]
     # The cap keeps read-only status tools: they never act, and status answers need them.
     keep = [n for n in names if _read_only(registry, n)][:2]
     rest = [n for n in names if n not in keep]
