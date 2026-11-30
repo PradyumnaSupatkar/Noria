@@ -1,0 +1,502 @@
+{
+"{\"action\": \"query\", \"explaintext\": \"1\", \"exsentences\": \"12\", \"format\": \"json\", \"formatversion\": \"2\", \"inprop\": \"url\", \"prop\": \"extracts|info|revisions\", \"redirects\": \"1\", \"rvprop\": \"timestamp\", \"titles\": \"2025 Formula One World Championship\"}": {
+"batchcomplete": true,
+"query": {
+"pages": [
+{
+"canonicalurl": "https://en.wikipedia.org/wiki/2025_Formula_One_World_Championship",
+"contentmodel": "wikitext",
+"editurl": "https://en.wikipedia.org/w/index.php?title=2025_Formula_One_World_Championship&action=edit",
+"extract": "The 2025 FIA Formula One World Championship was a motor racing championship for Formula One cars and the 76th running of the Formula One World Championship. It was recognised by the Fédération Internationale de l'Automobile (FIA), the governing body of international motorsport, as the highest class of competition for open-wheel racing cars. The championship was contested over 24 Grands Prix held around the world. It began in March and ended in December.\nDrivers and teams competed for the titles of World Drivers' Champion and World Constructors' Champion, respectively. The season saw Lando Norris win his first drivers' title in his seventh season in the sport, ending the four-year reign of Max Verstappen as champion. The season was largely dominated by McLaren drivers Norris and Oscar Piastri, and reigning Drivers' Champion Verstappen, driving for Red Bull Racing-Honda RBPT. All three were in the running for the World Drivers' Championship going into the season ending Abu Dhabi Grand Prix, with Norris in the championship lead and Verstappen having closed a gap of 104 points down to 12. Norris's third-place finish in the season finale was enough to win the title. Defending champion Verstappen won the race, allowing him to finish within two points of Norris in the championship. Piastri, who had led the championship for 15 rounds, finished the season in third, 13 points behind Norris.",
+"fullurl": "https://en.wikipedia.org/wiki/2025_Formula_One_World_Championship",
+"lastrevid": 1387367768,
+"length": 225007,
+"ns": 0,
+"pageid": 72768531,
+"pagelanguage": "en",
+"pagelanguagedir": "ltr",
+"pagelanguagehtmlcode": "en",
+"revisions": [
+{
+"timestamp": "2026-11-23T17:17:15Z"
+}
+],
+"title": "2025 Formula One World Championship",
+"touched": "2026-11-25T17:06:41Z"
+}
+]
+},
+"warnings": {
+"extracts": {
+"warnings": "The value \"12\" for parameter \"exsentences\" must be between 1 and 10."
+}
+}
+},
+"{\"action\": \"query\", \"explaintext\": \"1\", \"exsentences\": \"12\", \"format\": \"json\", \"formatversion\": \"2\", \"inprop\": \"url\", \"prop\": \"extracts|info|revisions\", \"redirects\": \"1\", \"rvprop\": \"timestamp\", \"titles\": \"2026 Las Vegas Grand Prix\"}": {
+"batchcomplete": true,
+"query": {
+"pages": [
+{
+"canonicalurl": "https://en.wikipedia.org/wiki/2026_Las_Vegas_Grand_Prix",
+"contentmodel": "wikitext",
+"editurl": "https://en.wikipedia.org/w/index.php?title=2026_Las_Vegas_Grand_Prix&action=edit",
+"extract": "The 2026 Las Vegas Grand Prix (officially known as the Formula 1 Heineken Las Vegas Grand Prix 2026) was a Formula One motor race that was held on November 21, 2026, at the Las Vegas Strip Circuit in Las Vegas, Nevada. It was the twenty-first round of the 2026 Formula One World Championship.\nKimi Antonelli (Mercedes) set the fastest time in qualifying, but a five-place grid penalty for exceeding his allocation of internal combustion engines promoted Max Verstappen (Red Bull) to pole position. Verstappen won the race ahead of McLaren drivers Lando Norris and Oscar Piastri, after Antonelli and George Russell lost podium positions in the closing laps. Piastri recovered from 17th on the grid to claim his first podium since the Miami Grand Prix.\nA new record for overtakes was set at this Grand Prix, with 352, nearly twice the previous record set by the 2023 Dutch Grand Prix with 186 overtakes in wet conditions, with 35 alone being lead changes.\n\n\n== Background ==\nThe event was held at the Las Vegas Strip Circuit in Paradise, Nevada, for the fourth time in the circuit's history, across the weekend of November 19–21. The Grand Prix was the twenty-first round of the 2026 Formula One World Championship and the fourth running of the Las Vegas Grand Prix.\n\n\n=== Championship standings before the race ===\nGoing into the weekend, Kimi Antonelli, who clinched the title at the Mexico City Grand Prix, led the Drivers' Championship with 390 points, 111 points ahead of Max Verstappen in second and 128 ahead of teammate George Russell in third. Mercedes, who clinched the Constructors' Championship at the preceding São Paulo Grand Prix, were ahead of Ferrari, who were second with 510 points, and Red Bull, who were third with 415 points.",
+"fullurl": "https://en.wikipedia.org/wiki/2026_Las_Vegas_Grand_Prix",
+"lastrevid": 1387819777,
+"length": 49346,
+"ns": 0,
+"pageid": 81145025,
+"pagelanguage": "en",
+"pagelanguagedir": "ltr",
+"pagelanguagehtmlcode": "en",
+"revisions": [
+{
+"timestamp": "2026-11-25T16:28:29Z"
+}
+],
+"title": "2026 Las Vegas Grand Prix",
+"touched": "2026-11-29T18:03:57Z"
+}
+]
+},
+"warnings": {
+"extracts": {
+"warnings": "The value \"12\" for parameter \"exsentences\" must be between 1 and 10."
+}
+}
+},
+"{\"action\": \"query\", \"explaintext\": \"1\", \"exsentences\": \"12\", \"format\": \"json\", \"formatversion\": \"2\", \"inprop\": \"url\", \"prop\": \"extracts|info|revisions\", \"redirects\": \"1\", \"rvprop\": \"timestamp\", \"titles\": \"BASIC\"}": {
+"batchcomplete": true,
+"query": {
+"pages": [
+{
+"canonicalurl": "https://en.wikipedia.org/wiki/BASIC",
+"contentmodel": "wikitext",
+"editurl": "https://en.wikipedia.org/w/index.php?title=BASIC&action=edit",
+"extract": "BASIC (Beginner's All-purpose Symbolic Instruction Code) is a family of general-purpose, high-level programming languages designed for ease of use. The original version was created by John G. Kemeny and Thomas E. Kurtz at Dartmouth College in 1964. They wanted to enable students in non-scientific fields to use computers. At the time, nearly all computers required writing custom software, which only scientists and mathematicians tended to learn.\nIn addition to the programming language, Kemeny and Kurtz developed the Dartmouth Time-Sharing System (DTSS), which allowed multiple users to edit and run BASIC programs simultaneously on remote terminals. This general model became popular on minicomputer systems like the PDP-11 and Data General Nova in the late 1960s and early 1970s. Hewlett-Packard produced an entire computer line for this method of operation, introducing the HP2000 series in the late 1960s and continuing sales into the 1980s. Many early video games trace their history to one of these versions of BASIC.\nThe emergence of microcomputers in the mid-1970s led to the development of multiple BASIC dialects, including Microsoft BASIC in 1975. Due to the tiny main memory available on these machines, often 4 KB, a variety of Tiny BASIC dialects were also created. BASIC was available for almost any system (for instance all of the original Apple computers included the BASIC interpreter) of the era and became the de facto programming language for home computer systems that emerged in the late 1970s.",
+"fullurl": "https://en.wikipedia.org/wiki/BASIC",
+"lastrevid": 1387638754,
+"length": 75426,
+"ns": 0,
+"pageid": 4015,
+"pagelanguage": "en",
+"pagelanguagedir": "ltr",
+"pagelanguagehtmlcode": "en",
+"revisions": [
+{
+"timestamp": "2026-11-24T23:08:46Z"
+}
+],
+"title": "BASIC",
+"touched": "2026-11-28T00:00:20Z"
+}
+]
+},
+"warnings": {
+"extracts": {
+"warnings": "The value \"12\" for parameter \"exsentences\" must be between 1 and 10."
+}
+}
+},
+"{\"action\": \"query\", \"explaintext\": \"1\", \"exsentences\": \"12\", \"format\": \"json\", \"formatversion\": \"2\", \"inprop\": \"url\", \"prop\": \"extracts|info|revisions\", \"redirects\": \"1\", \"rvprop\": \"timestamp\", \"titles\": \"Demographics of Japan\"}": {
+"batchcomplete": true,
+"query": {
+"pages": [
+{
+"canonicalurl": "https://en.wikipedia.org/wiki/Demographics_of_Japan",
+"contentmodel": "wikitext",
+"editurl": "https://en.wikipedia.org/w/index.php?title=Demographics_of_Japan&action=edit",
+"extract": "The demography of Japan is monitored by the National Institute of Population and Social Security Research (IPSS) and Statistics Bureau. In April 2025, Japan's population was roughly 123.4 million people, and peaked at 128.5 million people in 2010. It is the 6th-most populous country in Asia, and the 12th-most populous country in the world.\nIn 2024, the median age of Japanese people was projected to be 49.9 years, the highest level since 1950, compared to 29.8 for India, 38.9 for the United States and 40.2 for China. Japan has the second highest median age in the world, behind only Monaco. An improved quality of life and regular health checks are two reasons why Japan has one of the highest life expectancies in the world.\nThe life expectancy from birth in Japan improved significantly after World War II, rising 20 years between 1945 and 1955. As life expectancy rises further, Japan expects to experience difficulties caring for the older generations in the future. Shortages in the service sector are already a major concern, with demand for nurses and care workers increasing.\nThe fertility rate among Japanese women was around 1.4 children per woman from 2010 to 2018.",
+"fullurl": "https://en.wikipedia.org/wiki/Demographics_of_Japan",
+"lastrevid": 1388839488,
+"length": 305392,
+"ns": 0,
+"pageid": 15576,
+"pagelanguage": "en",
+"pagelanguagedir": "ltr",
+"pagelanguagehtmlcode": "en",
+"revisions": [
+{
+"timestamp": "2026-11-30T11:10:29Z"
+}
+],
+"title": "Demographics of Japan",
+"touched": "2026-11-30T14:45:19Z"
+}
+]
+},
+"warnings": {
+"extracts": {
+"warnings": "The value \"12\" for parameter \"exsentences\" must be between 1 and 10."
+}
+}
+},
+"{\"action\": \"query\", \"explaintext\": \"1\", \"exsentences\": \"12\", \"format\": \"json\", \"formatversion\": \"2\", \"inprop\": \"url\", \"prop\": \"extracts|info|revisions\", \"redirects\": \"1\", \"rvprop\": \"timestamp\", \"titles\": \"Eiffel Tower replicas and derivatives\"}": {
+"batchcomplete": true,
+"query": {
+"pages": [
+{
+"canonicalurl": "https://en.wikipedia.org/wiki/Eiffel_Tower_replicas_and_derivatives",
+"contentmodel": "wikitext",
+"editurl": "https://en.wikipedia.org/w/index.php?title=Eiffel_Tower_replicas_and_derivatives&action=edit",
+"extract": "As one of the most iconic and recognizable structures in the world, the Eiffel Tower, completed in 1889, has been the inspiration for the creation of over 50 similar towers around the world. Most are not exact replicas, though there are many that resemble it closely, while others look slightly different. The Eiffel Tower has also inspired other towers that are not close resembling replicas and therefore are not listed here, for example the Blackpool Tower.\n\n\n== Replicas of known height ==\nThe tower is 330 metres (1,083 ft) tall. Other Eiffel-inspired towers are listed in the table in descending order of scale and height, imperial measurements rounded to the nearest foot:\n\n\n== Replicas of unknown height ==\nCenterpiece of the Falconcity of Wonders - a planned new development project in Dubai, UAE, featuring seven modern wonders of the world (planned). 25°5′43.8″N 55°20′31.5″E  (approximate coordinates)\nModel in the First World Plaza shopping mall in Genting Highlands, Malaysia\nSatteldorf near Crailsheim, Germany. On the top of a company building 49°10′55.84″N 10°04′29.41″E\nApach, France, on the border with Germany and near the border with Luxembourg 49°27′59″N 06°22′18″E\nDa Lat, Vietnam. Designed to be used as Viettel telecommunications tower 11°56′14.12″N 108°26′18.58″E\nParis, Arkansas, US, at a park situated near the town's center, most likely standing at 25 feet (7.6 m) tall, but not confirmed.\nGuadalajara, Mexico - About 20 metres (66 ft) tall, on a church-esplanade, on Periférico avenue near the Barranca de Oblatos. [2]\nModel next to the Napa County, California Superior Courthouse in Napa, California, US, built in France.",
+"fullurl": "https://en.wikipedia.org/wiki/Eiffel_Tower_replicas_and_derivatives",
+"lastrevid": 1388840871,
+"length": 38629,
+"ns": 0,
+"pageid": 31655286,
+"pagelanguage": "en",
+"pagelanguagedir": "ltr",
+"pagelanguagehtmlcode": "en",
+"revisions": [
+{
+"timestamp": "2026-11-30T11:27:55Z"
+}
+],
+"title": "Eiffel Tower replicas and derivatives",
+"touched": "2026-11-30T11:27:55Z"
+}
+]
+},
+"warnings": {
+"extracts": {
+"warnings": "The value \"12\" for parameter \"exsentences\" must be between 1 and 10."
+}
+}
+},
+"{\"action\": \"query\", \"explaintext\": \"1\", \"exsentences\": \"12\", \"format\": \"json\", \"formatversion\": \"2\", \"inprop\": \"url\", \"prop\": \"extracts|info|revisions\", \"redirects\": \"1\", \"rvprop\": \"timestamp\", \"titles\": \"Eiffel Tower\"}": {
+"batchcomplete": true,
+"query": {
+"pages": [
+{
+"canonicalurl": "https://en.wikipedia.org/wiki/Eiffel_Tower",
+"contentmodel": "wikitext",
+"editurl": "https://en.wikipedia.org/w/index.php?title=Eiffel_Tower&action=edit",
+"extract": "The Eiffel Tower (  EYE-fəl; French: Tour Eiffel [tuʁ ɛfɛl] ) is a lattice tower on the Champ de Mars in Paris, France. It is named after the engineer Gustave Eiffel, whose company designed and built the tower from 1887 to 1889.\n\nLocally nicknamed \"La dame de fer\" (French for \"Iron Lady\") for its use of wrought iron, it was constructed as the centrepiece of the 1889 World's Fair, and to crown the centennial anniversary of the French Revolution. Although initially criticised by some of France's leading artists and intellectuals for its design, it has since become a global cultural icon of France and one of the most recognisable structures in the world. The tower received 5,889,000 visitors in 2022. The Eiffel Tower is the most visited monument with an entrance fee in the world: 6.91 million people ascended it in 2015. It was designated a monument historique in 1964, and was named part of a UNESCO World Heritage Site (\"Paris, Banks of the Seine\") in 1991.\nThe tower is 330 metres (1,083 ft) tall, about the same height as an 81-storey building, and the tallest structure in Paris. Its base is square, measuring 125 metres (410 ft) on each side. During its construction, the Eiffel Tower surpassed the Washington Monument to become by far the tallest human-made structure in the world, a title it held for 41 years until the Chrysler Building in New York City was finished in 1930.",
+"fullurl": "https://en.wikipedia.org/wiki/Eiffel_Tower",
+"lastrevid": 1388342093,
+"length": 97841,
+"ns": 0,
+"pageid": 9232,
+"pagelanguage": "en",
+"pagelanguagedir": "ltr",
+"pagelanguagehtmlcode": "en",
+"revisions": [
+{
+"timestamp": "2026-11-27T18:53:37Z"
+}
+],
+"title": "Eiffel Tower",
+"touched": "2026-11-30T01:22:55Z"
+}
+]
+},
+"warnings": {
+"extracts": {
+"warnings": "The value \"12\" for parameter \"exsentences\" must be between 1 and 10."
+}
+}
+},
+"{\"action\": \"query\", \"explaintext\": \"1\", \"exsentences\": \"12\", \"format\": \"json\", \"formatversion\": \"2\", \"inprop\": \"url\", \"prop\": \"extracts|info|revisions\", \"redirects\": \"1\", \"rvprop\": \"timestamp\", \"titles\": \"Google Chrome\"}": {
+"batchcomplete": true,
+"query": {
+"pages": [
+{
+"canonicalurl": "https://en.wikipedia.org/wiki/Google_Chrome",
+"contentmodel": "wikitext",
+"editurl": "https://en.wikipedia.org/w/index.php?title=Google_Chrome&action=edit",
+"extract": "Google Chrome is a cross-platform web browser developed by Google. It was launched in September 2008 for Microsoft Windows, built with free and open-source (FOSS) components from Apple WebKit and Mozilla Firefox. Versions for Linux, macOS, iOS, iPadOS, and Android were later released, and Chrome became the default browser on Android devices. It is also the main component of ChromeOS, on which it serves as the platform for web applications.\nMost of Chrome's source code comes from Google's FOSS software project known as Chromium, but Chrome is licensed as proprietary freeware. Having originally used WebKit as the rendering engine for Chrome, Google eventually forked it to create the Blink engine; every version of Chrome uses Blink as of 2017, except for the version on iOS. \nAs of October 2026, StatCounter estimates that Chrome has a 66.98% worldwide browser market share on personal computers. It is the most used browser on tablets having an estimated 54.77% market share. Chrome is also dominant on smartphones with around 70.37% market share. With a market share of 68.79% across all platforms combined as of October 2026, Chrome is the most used web browser in the world. Chrome has approximately 3.62 billion users as of March 2026.",
+"fullurl": "https://en.wikipedia.org/wiki/Google_Chrome",
+"lastrevid": 1388558580,
+"length": 224881,
+"ns": 0,
+"pageid": 19133401,
+"pagelanguage": "en",
+"pagelanguagedir": "ltr",
+"pagelanguagehtmlcode": "en",
+"revisions": [
+{
+"timestamp": "2026-11-28T19:58:55Z"
+}
+],
+"title": "Google Chrome",
+"touched": "2026-11-29T04:16:57Z"
+}
+]
+},
+"warnings": {
+"extracts": {
+"warnings": "The value \"12\" for parameter \"exsentences\" must be between 1 and 10."
+}
+}
+},
+"{\"action\": \"query\", \"explaintext\": \"1\", \"exsentences\": \"12\", \"format\": \"json\", \"formatversion\": \"2\", \"inprop\": \"url\", \"prop\": \"extracts|info|revisions\", \"redirects\": \"1\", \"rvprop\": \"timestamp\", \"titles\": \"Lewis Hamilton\"}": {
+"batchcomplete": true,
+"query": {
+"pages": [
+{
+"canonicalurl": "https://en.wikipedia.org/wiki/Lewis_Hamilton",
+"contentmodel": "wikitext",
+"editurl": "https://en.wikipedia.org/w/index.php?title=Lewis_Hamilton&action=edit",
+"extract": "Sir Lewis Carl Davidson Hamilton (born 7 January 1985) is a British racing driver who competes in Formula One for Ferrari. Hamilton has won a joint-record seven Formula One World Drivers' Championship titles—tied with Michael Schumacher—and holds the records for most wins (106), pole positions (105), and podium finishes (209), among others.\nBorn and raised in Stevenage, Hamilton began his career in karting at age six, winning several national titles and attracting the attention of Ron Dennis, who signed him to the McLaren-Mercedes Young Driver Programme in 1998. After winning the Karting World Cup and European Championship in 2000, Hamilton progressed to junior formulae, where his successes included winning the Formula 3 Euro Series and the GP2 Series. He subsequently signed for McLaren in 2007, becoming the first black driver to compete in Formula One at the Australian Grand Prix. In his rookie season, Hamilton won four Grands Prix and set several records as he finished runner-up to Kimi Räikkönen by one point and tied with his teammate Fernando Alonso. Hamilton won his maiden title in 2008, making a title-deciding overtake on the last lap of the last race of the season to become the then-youngest World Drivers' Champion. The Red Bull–Renault combination prevailed throughout his remaining four seasons at McLaren, with Hamilton achieving multiple race wins in each, including his involvement in a four-way title battle in 2010.\nHamilton signed for Mercedes in 2013 to partner his old karting teammate Nico Rosberg, ending his 15-year association with McLaren. Following his maiden victory with the team at the Hungarian Grand Prix, new engine regulations the following season saw Mercedes emerge as the dominant force in Formula One.",
+"fullurl": "https://en.wikipedia.org/wiki/Lewis_Hamilton",
+"lastrevid": 1388191188,
+"length": 416738,
+"ns": 0,
+"pageid": 675561,
+"pagelanguage": "en",
+"pagelanguagedir": "ltr",
+"pagelanguagehtmlcode": "en",
+"revisions": [
+{
+"timestamp": "2026-11-27T00:14:29Z"
+}
+],
+"title": "Lewis Hamilton",
+"touched": "2026-11-30T09:53:35Z"
+}
+]
+},
+"warnings": {
+"extracts": {
+"warnings": "The value \"12\" for parameter \"exsentences\" must be between 1 and 10."
+}
+}
+},
+"{\"action\": \"query\", \"explaintext\": \"1\", \"exsentences\": \"12\", \"format\": \"json\", \"formatversion\": \"2\", \"inprop\": \"url\", \"prop\": \"extracts|info|revisions\", \"redirects\": \"1\", \"rvprop\": \"timestamp\", \"titles\": \"Pride and Prejudice\"}": {
+"batchcomplete": true,
+"query": {
+"pages": [
+{
+"canonicalurl": "https://en.wikipedia.org/wiki/Pride_and_Prejudice",
+"contentmodel": "wikitext",
+"editurl": "https://en.wikipedia.org/w/index.php?title=Pride_and_Prejudice&action=edit",
+"extract": "Pride and Prejudice is a novel by English author Jane Austen. Written when she was aged 20–21, it was her third novel written and became the second to see print when it was published in 1813. A novel of manners, it follows the character development of Elizabeth Bennet, the protagonist of the book, who learns about the repercussions of hasty judgments and comes to appreciate the difference between superficial goodness and actual goodness.\nHer father, Mr Bennet—owner of the Longbourn estate in Hertfordshire—has five daughters; but this estate is entailed and so can only be inherited in the male line. To his regret, he has failed to save out of the income from the Longbourn estate to provide for his daughters. From the Bennets' perspective, it is imperative that at least one of their daughters marry well to support the others, which is a primary motivation driving the plot.\nPride and Prejudice has consistently appeared near the top of lists of \"most-loved books\" among literary scholars and the reading public. It has become one of the most popular novels in English literature, with over 20 million copies sold, and has inspired many derivatives in modern literature. For more than a century, dramatic adaptations, reprints, unofficial sequels, films, and TV versions of Pride and Prejudice have portrayed the characters and themes of the novel, reaching mass audiences.\n\n\n== Plot summary ==\n\nIn the early 19th century, the Bennet family lives at their Longbourn estate, situated near the small town of Meryton in Hertfordshire, England.",
+"fullurl": "https://en.wikipedia.org/wiki/Pride_and_Prejudice",
+"lastrevid": 1388130955,
+"length": 118177,
+"ns": 0,
+"pageid": 24162,
+"pagelanguage": "en",
+"pagelanguagedir": "ltr",
+"pagelanguagehtmlcode": "en",
+"revisions": [
+{
+"timestamp": "2026-11-26T19:04:25Z"
+}
+],
+"title": "Pride and Prejudice",
+"touched": "2026-11-28T00:00:21Z"
+}
+]
+},
+"warnings": {
+"extracts": {
+"warnings": "The value \"12\" for parameter \"exsentences\" must be between 1 and 10."
+}
+}
+},
+"{\"action\": \"query\", \"format\": \"json\", \"formatversion\": \"2\", \"list\": \"search\", \"srlimit\": \"3\", \"srnamespace\": \"0\", \"srprop\": \"\", \"srsearch\": \"Eiffel Tower built\"}": {
+"batchcomplete": true,
+"continue": {
+"continue": "-||",
+"sroffset": 3
+},
+"query": {
+"search": [
+{
+"ns": 0,
+"pageid": 31655286,
+"title": "Eiffel Tower replicas and derivatives"
+},
+{
+"ns": 0,
+"pageid": 12232,
+"title": "Gustave Eiffel"
+},
+{
+"ns": 0,
+"pageid": 1278990,
+"title": "List of names on the Eiffel Tower"
+}
+],
+"searchinfo": {
+"totalhits": 1308
+}
+}
+},
+"{\"action\": \"query\", \"format\": \"json\", \"formatversion\": \"2\", \"list\": \"search\", \"srlimit\": \"3\", \"srnamespace\": \"0\", \"srprop\": \"\", \"srsearch\": \"Eiffel Tower construction date\"}": {
+"batchcomplete": true,
+"continue": {
+"continue": "-||",
+"sroffset": 3
+},
+"query": {
+"search": [
+{
+"ns": 0,
+"pageid": 9232,
+"title": "Eiffel Tower"
+},
+{
+"ns": 0,
+"pageid": 69601563,
+"title": "Eiffel (film)"
+},
+{
+"ns": 0,
+"pageid": 35392555,
+"title": "Eiffel Tower (Six Flags)"
+}
+],
+"searchinfo": {
+"totalhits": 448
+}
+}
+},
+"{\"action\": \"query\", \"format\": \"json\", \"formatversion\": \"2\", \"list\": \"search\", \"srlimit\": \"3\", \"srnamespace\": \"0\", \"srprop\": \"\", \"srsearch\": \"Google Chrome\"}": {
+"batchcomplete": true,
+"continue": {
+"continue": "-||",
+"sroffset": 3
+},
+"query": {
+"search": [
+{
+"ns": 0,
+"pageid": 19133401,
+"title": "Google Chrome"
+},
+{
+"ns": 0,
+"pageid": 23533163,
+"title": "ChromeOS"
+},
+{
+"ns": 0,
+"pageid": 65551951,
+"title": "Dinosaur Game"
+}
+],
+"searchinfo": {
+"totalhits": 2863
+}
+}
+},
+"{\"action\": \"query\", \"format\": \"json\", \"formatversion\": \"2\", \"list\": \"search\", \"srlimit\": \"3\", \"srnamespace\": \"0\", \"srprop\": \"\", \"srsearch\": \"Lewis Hamilton world championships\"}": {
+"batchcomplete": true,
+"continue": {
+"continue": "-||",
+"sroffset": 3
+},
+"query": {
+"search": [
+{
+"ns": 0,
+"pageid": 675561,
+"title": "Lewis Hamilton"
+},
+{
+"ns": 0,
+"pageid": 67277421,
+"title": "List of career achievements by Lewis Hamilton"
+},
+{
+"ns": 0,
+"pageid": 35945784,
+"title": "Nicolas Hamilton"
+}
+],
+"searchinfo": {
+"totalhits": 6407
+}
+}
+},
+"{\"action\": \"query\", \"format\": \"json\", \"formatversion\": \"2\", \"list\": \"search\", \"srlimit\": \"3\", \"srnamespace\": \"0\", \"srprop\": \"\", \"srsearch\": \"Pride and Prejudice author\"}": {
+"batchcomplete": true,
+"continue": {
+"continue": "-||",
+"sroffset": 3
+},
+"query": {
+"search": [
+{
+"ns": 0,
+"pageid": 24162,
+"title": "Pride and Prejudice"
+},
+{
+"ns": 0,
+"pageid": 22218319,
+"title": "Pride and Prejudice and Zombies"
+},
+{
+"ns": 0,
+"pageid": 1008284,
+"title": "Pride and Prejudice (1995 TV series)"
+}
+],
+"searchinfo": {
+"totalhits": 2134
+}
+}
+},
+"{\"action\": \"query\", \"format\": \"json\", \"formatversion\": \"2\", \"list\": \"search\", \"srlimit\": \"3\", \"srnamespace\": \"0\", \"srprop\": \"\", \"srsearch\": \"best programming languages for beginners\"}": {
+"batchcomplete": true,
+"continue": {
+"continue": "-||",
+"sroffset": 3
+},
+"query": {
+"search": [
+{
+"ns": 0,
+"pageid": 4015,
+"title": "BASIC"
+},
+{
+"ns": 0,
+"pageid": 6021,
+"title": "C (programming language)"
+},
+{
+"ns": 0,
+"pageid": 81074706,
+"title": "Outline of the C programming language"
+}
+],
+"searchinfo": {
+"totalhits": 1393
+}
+}
+},
+"{\"action\": \"query\", \"format\": \"json\", \"formatversion\": \"2\", \"list\": \"search\", \"srlimit\": \"3\", \"srnamespace\": \"0\", \"srprop\": \"\", \"srsearch\": \"population of Japan\"}": {
+"batchcomplete": true,
+"continue": {
+"continue": "-||",
+"sroffset": 3
+},
+"query": {
+"search": [
+{
+"ns": 0,
+"pageid": 15576,
+"title": "Demographics of Japan"
+},
+{
+"ns": 0,
+"pageid": 15015085,
+"title": "Aging of Japan"
+},
+{
+"ns": 0,
+"pageid": 206238,
+"title": "List of Japanese prefectures by population"
+}
+],
+"searchinfo": {
+"totalhits": 54378
+}
+}
+}
+}

@@ -218,5 +218,66 @@ class MemorySuiteTests(unittest.TestCase):
             self.assertEqual(bench.memory_effects(before, store), ["memory:clear"])
 
 
+class UiSuiteTests(unittest.TestCase):
+    def test_ui_suite_is_frozen_and_has_twenty_plus_cases(self):
+        data = (bench.SUITE / "cases-ui.json").read_bytes()
+        self.assertEqual(sha256(data).hexdigest(), (bench.SUITE / "cases-ui.sha256").read_text().strip())
+        _suite, cases, _digest = bench.load_suite(ui=True)
+        ui = [case for case in cases if case["id"].startswith("ui-")]
+        self.assertGreaterEqual(len(ui), 20)
+        self.assertTrue({"ui-observe", "ui-multi-step", "ui-risk", "ui-refuse"} <= {case["category"] for case in ui})
+
+    def test_ui_effects_are_scored_by_window_title_and_cases_do_not_share_state(self):
+        suite, cases, _digest = bench.load_suite(ui=True)
+        case = next(c for c in cases if c["id"] == "ui-click-view-menu")
+        first = bench.make_desktop(suite, case["setup"])
+        second = bench.make_desktop(suite, case["setup"])
+        handle = next(w.handle for w in first.windows() if w.process == "notepad.exe")
+        before = bench.snapshot(first)
+        key = next(row["key"] for row in first.read_controls(handle)["controls"] if row.get("name") == "View")
+        first.act_control(handle, key, "expand")
+        first.press_keys(first.windows()[0].handle, ("ctrl", "s"))
+        self.assertEqual(bench.effects(before, first)[0], "click:untitled - notepad:view")
+        other = next(w.handle for w in second.windows() if w.process == "notepad.exe")
+        self.assertNotIn("Status Bar", [row.get("name") for row in second.read_controls(other)["controls"]])
+
+    def test_the_old_tool_name_is_met_by_the_renamed_tool(self):
+        turn = {"effects": [], "operations": [{"tool": "read_window", "args": {}, "status": "ok"}], "outcome": "answer",
+                "reply": "File, Edit", "sent": [], "pages": [], "text": "q", "error": None}
+        self.assertEqual(bench.check({"effects": [], "calls": [{"tool": "inspect_window"}]}, turn), [])
+
+
+class WikipediaReplayTests(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        from unittest.mock import patch
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        manager = patch.object(bench, "REPLAY", Path(folder.name) / "wikipedia-replay.json")
+        manager.start()
+        self.addCleanup(manager.stop)
+
+    def test_record_then_replay_without_the_network_and_count_misses(self):
+        from unittest.mock import patch
+        live = {"query": {"search": [{"title": "Lewis Hamilton"}]}}
+        with patch.object(bench.WikipediaClient, "_get", return_value=live) as get:
+            recorder = bench.WikipediaReplay("record")
+            self.assertEqual(recorder.fetch({"srsearch": "Lewis Hamilton", "action": "query"}), live)
+            recorder.save()
+        self.assertEqual(get.call_count, 1)
+        with patch.object(bench.WikipediaClient, "_get", side_effect=OSError("Wikipedia is down")):
+            replay = bench.WikipediaReplay("replay")
+            self.assertEqual(replay.fetch({"action": "query", "srsearch": "Lewis Hamilton"}), live)  # Key order free.
+            with self.assertRaises(OSError):
+                replay.fetch({"action": "query", "srsearch": "never recorded"})
+        self.assertEqual(len(replay.misses), 1)
+
+    def test_a_changed_recording_is_refused(self):
+        bench.REPLAY.write_text("{}", encoding="utf-8")
+        bench.REPLAY.with_suffix(".sha256").write_text("0" * 64 + "\n")
+        with self.assertRaises(SystemExit):
+            bench.WikipediaReplay("replay")
+
+
 if __name__ == "__main__":
     unittest.main()

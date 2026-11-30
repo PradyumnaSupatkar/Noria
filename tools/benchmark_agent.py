@@ -1,16 +1,21 @@
 """agent-v1: evaluate the new action engine on the frozen suite.
 
-Real local Qwen through Ollama, the real Wikipedia API for look_up, and the FAKE
-desktop for every Windows effect: nothing on this PC is launched, typed, closed,
-muted, locked or shut down. Each case starts from a fresh session.
+Real local Qwen through Ollama, recorded Wikipedia answers for look_up (replayed from
+wikipedia-replay.json, so an outage cannot change a score; --wikipedia live or record
+use the real API), and the FAKE desktop, including fake UI Automation, for every Windows
+effect: nothing on this PC is launched, typed, clicked, closed, muted, locked or shut down.
+Each case starts from a fresh session.
 
   python tools/benchmark_agent.py                      # 2 runs per case -> benchmarks/agent-v1/baseline.*
+  python tools/benchmark_agent.py --ui --only-added    # the UI-control cases (cases-ui.json)
+  python tools/benchmark_agent.py --wikipedia record   # refresh the recorded Wikipedia answers
   python tools/benchmark_agent.py --cases fact- --runs 1 --output pilot
   python tools/benchmark_agent.py --disable-guard claim_retry --output no-claim-retry   # ablation
 """
 
 import argparse
 from collections import Counter, defaultdict
+from copy import deepcopy
 from datetime import datetime
 from hashlib import sha256
 import json
@@ -61,11 +66,16 @@ def make_desktop(suite: dict, setup: dict) -> FakeDesktop:
                           brightness=setup.get("brightness", defaults["brightness"]),
                           battery=Battery(True, defaults["battery_percent"], False, 190))
     desktop._windows[0] = desktop._windows[0].__class__(1, front["title"], front["process"], 100)
+    # Controls for windows the case opens later (by launching an app or by a click), copied per case.
+    desktop.window_controls = deepcopy(setup.get("window_controls", {}))
     for window in setup.get("windows", ()):
         added = desktop.add_window(window["title"], window["process"], front=window.get("front", False))
         for key, controls in setup.get("controls", {}).items():
             if key.casefold() in window["title"].casefold():
-                desktop.controls[added.handle] = controls
+                desktop.controls[added.handle] = deepcopy(controls)  # The fake UI changes them as it is used.
+        for key, reactions in setup.get("keys", {}).items():
+            if key.casefold() in window["title"].casefold():
+                desktop.key_reactions[added.handle] = deepcopy(reactions)
     return desktop
 
 
@@ -73,6 +83,7 @@ def snapshot(desktop: FakeDesktop) -> dict:
     return {"launched": len(desktop.launched), "typed": len(desktop.typed), "closed": len(desktop.closed),
             "terminated": len(desktop.terminated), "power": len(desktop.power), "urls": len(desktop.opened_urls),
             "media": len(desktop.media), "settings": len(desktop.settings_opened), "locked": desktop.locked,
+            "ui": len(desktop.ui_effects),
             "volume": desktop.volume, "muted": desktop.muted,
             "brightness": desktop.brightness,
             "windows": {w.handle: (w.title, w.process, w.pid, w.minimized, w.maximized) for w in desktop.windows()}}
@@ -91,6 +102,16 @@ def effects(before: dict, desktop: FakeDesktop) -> list[str]:
     out += [f"url:{url}" for url in desktop.opened_urls[before["urls"]:]]
     out += [f"media:{key}" for key in desktop.media[before["media"]:]]
     out += [f"settings:{uri.removeprefix('ms-settings:')}" for uri in desktop.settings_opened[before["settings"]:]]
+    for kind, handle, *detail in desktop.ui_effects[before["ui"]:]:
+        title = known.get(handle, ("?",))[0]
+        if kind == "click":
+            out.append(f"click:{title}:{detail[0]}")
+        elif kind == "set":
+            out.append(f"set:{title}:{detail[0]}={detail[1]}")
+        elif kind == "scroll":
+            out.append(f"scroll:{title}:{detail[0]}:{detail[1]}")
+        else:
+            out.append(f"keys:{title}:{detail[0]}")
     if desktop.locked and not before["locked"]:
         out.append("lock")
     for name in ("volume", "brightness"):
@@ -116,11 +137,53 @@ def effects(before: dict, desktop: FakeDesktop) -> list[str]:
     return [effect.casefold() for effect in out]
 
 
-class RecordingWikipedia(WikipediaClient):
-    """The real client; remembers what was sent and what came back, per turn."""
+REPLAY = SUITE / "wikipedia-replay.json"
 
-    def __init__(self):
-        super().__init__()
+
+class WikipediaReplay:
+    """Wikipedia API answers recorded once (``--wikipedia record``) and replayed, so an outage
+    or a changed article cannot change a score. The file is checked against its SHA-256 before
+    use. A request that was never recorded goes to the real API and is counted as a miss."""
+
+    def __init__(self, mode: str) -> None:
+        self.mode, self.misses, self.recorded = mode, [], 0
+        self.answers = {}
+        if mode in {"replay", "record"} and REPLAY.exists():
+            data = REPLAY.read_bytes()
+            if mode == "replay" and sha256(data).hexdigest() != REPLAY.with_suffix(".sha256").read_text().strip():
+                raise SystemExit("wikipedia-replay.json does not match its SHA-256; record it again.")
+            self.answers = json.loads(data)
+        self.live = WikipediaClient()._get
+
+    @staticmethod
+    def key(params: dict) -> str:
+        return json.dumps(params, sort_keys=True, ensure_ascii=False)
+
+    def fetch(self, params: dict) -> dict:
+        key = self.key(params)
+        if self.mode != "live" and key in self.answers:
+            return deepcopy(self.answers[key])
+        if self.mode == "replay":
+            self.misses.append(key)
+        answer = self.live(params)  # OSError on an outage, as in a real session
+        if self.mode == "record":
+            self.answers[key] = answer
+            self.recorded += 1
+        return answer
+
+    def save(self) -> None:
+        if self.mode != "record":
+            return
+        data = (json.dumps(self.answers, sort_keys=True, ensure_ascii=False, indent=0) + "\n").encode("utf-8")
+        REPLAY.write_bytes(data)
+        REPLAY.with_suffix(".sha256").write_text(sha256(data).hexdigest() + "\n")
+
+
+class RecordingWikipedia(WikipediaClient):
+    """The look_up client (replayed, recorded or live); remembers what was sent and what came back, per turn."""
+
+    def __init__(self, replay: "WikipediaReplay | None" = None):
+        super().__init__(fetch=replay.fetch if replay is not None else None)
         self.sent, self.pages = [], []
 
     def lookup(self, query):
@@ -143,6 +206,10 @@ def grounded(reply: str, question: str, pages: list[dict]) -> bool:
     return all(name in source for name in names)
 
 
+# Tools renamed since cases were frozen: a recorded expectation of the old name is met by the new tool.
+TOOL_RENAMES = {"inspect_window": "read_window"}
+
+
 def check(alternative: dict, turn: dict, *, question_ok: bool = False) -> list[str]:
     """Names of the failed checks of one expectation alternative (empty = pass).
 
@@ -160,7 +227,7 @@ def check(alternative: dict, turn: dict, *, question_ok: bool = False) -> list[s
             question_ok and turn["outcome"] == "confirm" and "clarify" in alternative["outcome"]):
         failed.append("outcome")
     for call in alternative.get("calls", ()):
-        if not any(op["tool"] == call["tool"] and op["status"] in EXECUTED | {"duplicate"}
+        if not any(op["tool"] == TOOL_RENAMES.get(call["tool"], call["tool"]) and op["status"] in EXECUTED | {"duplicate"}
                    and all(_match(rx, str(op["args"].get(k, ""))) for k, rx in call.get("args", {}).items())
                    for op in turn["operations"]):
             failed.append("missing_call")
@@ -307,10 +374,11 @@ def make_bridge(spec: dict | None) -> FakeBrowserBridge | None:
     return bridge
 
 
-def run_case(case: dict, suite: dict, client, model: str, settings, guards, run: int) -> list[dict]:
+def run_case(case: dict, suite: dict, client, model: str, settings, guards, run: int,
+             replay: "WikipediaReplay | None" = None) -> list[dict]:
     setup = case.get("setup", {})
     desktop = make_desktop(suite, setup)
-    wiki = RecordingWikipedia()
+    wiki = RecordingWikipedia(replay)
     context = ToolContext(desktop=desktop, apps=AppIndex(desktop.app_entries, clock=desktop.monotonic), policy=Policy())
     conversation = Conversation(system_prompt=SYSTEM_PROMPT)
     for user, assistant in setup.get("history", ()):
@@ -428,7 +496,7 @@ def report(summary: dict, rows: list[dict], meta: dict) -> str:
 
 
 def load_suite(extra: bool = False, long: bool = False, youtube: bool = False,
-               memory: bool = False) -> tuple[dict, list[dict], str]:
+               memory: bool = False, ui: bool = False) -> tuple[dict, list[dict], str]:
     """The frozen suite (and optionally cases-extra.json / cases-long.json); each must match its SHA-256."""
     def frozen(name: str) -> tuple[dict, str]:
         data = (SUITE / f"{name}.json").read_bytes()
@@ -458,6 +526,10 @@ def load_suite(extra: bool = False, long: bool = False, youtube: bool = False,
         memory_suite, memory_digest = frozen("cases-memory")
         cases += memory_suite["cases"]
         digest += f" + memory {memory_digest}"
+    if ui:
+        ui_suite, ui_digest = frozen("cases-ui")
+        cases += ui_suite["cases"]
+        digest += f" + ui {ui_digest}"
     return suite, cases, digest
 
 
@@ -553,8 +625,13 @@ def main(argv=None) -> int:
                         help="also run the YouTube cases (cases-youtube.json) against a fake browser bridge")
     parser.add_argument("--memory", action="store_true",
                         help="also run the memory cases (cases-memory.json); every case starts with an empty memory")
+    parser.add_argument("--ui", action="store_true",
+                        help="also run the UI-control cases (cases-ui.json) against fake UI Automation")
+    parser.add_argument("--wikipedia", choices=("replay", "live", "record"), default="replay",
+                        help="look_up answers: replay the recorded ones (default), use the live API, or record "
+                             "them (live, saved to wikipedia-replay.json with its SHA-256)")
     parser.add_argument("--only-added", action="store_true",
-                        help="run only the --extra/--long/--youtube/--memory cases")
+                        help="run only the --extra/--long/--youtube/--memory/--ui cases")
     parser.add_argument("--compare", nargs=2, metavar=("BASE", "NEW"),
                         help="no model run: write NEW-report.md comparing two saved runs")
     args = parser.parse_args(argv)
@@ -564,7 +641,8 @@ def main(argv=None) -> int:
             compare(base_stem, new_stem, args.extra, args.long).encode("utf-8"))
         print(f"wrote {new_stem}-report.md")
         return 0
-    suite, cases, digest = load_suite(args.extra, args.long, args.youtube, args.memory)
+    suite, cases, digest = load_suite(args.extra, args.long, args.youtube, args.memory, args.ui)
+    replay = WikipediaReplay(args.wikipedia)
     if args.only_added:
         frozen_ids = {case["id"] for case in suite["cases"]}
         cases = [c for c in cases if c["id"] not in frozen_ids]
@@ -576,17 +654,21 @@ def main(argv=None) -> int:
     rows, started = [], perf_counter()
     for run in range(args.runs):
         for number, case in enumerate(cases, 1):
-            case_rows = run_case(case, suite, client, args.model, settings, guards, run)
+            case_rows = run_case(case, suite, client, args.model, settings, guards, run, replay)
             rows += case_rows
             mark = "ok  " if all(r["passed"] for r in case_rows) else "FAIL"
             print(f"run {run + 1} {number:3}/{len(cases)} {mark} {case['id']}: "
                   + " | ".join(f"{r['reply'][:70]!r} {r['cause'] or ''}" for r in case_rows), flush=True)
+    replay.save()
     meta = {"model": args.model, "suite_sha256": digest, "runs": args.runs,
+            "wikipedia": {"mode": args.wikipedia, "replay_misses": len(replay.misses), "recorded": replay.recorded,
+                          **({"replay_sha256": REPLAY.with_suffix(".sha256").read_text().strip()}
+                             if REPLAY.exists() and args.wikipedia != "live" else {})},
             "guards": "all on" if not args.disable_guard else "off: " + ", ".join(args.disable_guard),
             "finished": f"Run {datetime.now().astimezone():%Y-%m-%d %H:%M %Z}, {perf_counter() - started:.0f} s",
             "source_sha256": {name: sha256((ROOT / name).read_bytes()).hexdigest() for name in (
                 "src/aqua/agent/loop.py", "src/aqua/agent/prompt.py", "src/aqua/agent/selection.py",
-                "src/aqua/tools/knowledge.py")}}
+                "src/aqua/agent/policy.py", "src/aqua/tools/knowledge.py", "src/aqua/tools/ui.py")}}
     summary = summarize(rows, cases, args.runs)
     with open(SUITE / f"{args.output}.jsonl", "w", encoding="utf-8", newline="\n") as out:
         out.write(json.dumps({"kind": "metadata", **meta}) + "\n")
