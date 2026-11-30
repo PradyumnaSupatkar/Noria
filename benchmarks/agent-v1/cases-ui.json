@@ -2820,6 +2820,564 @@
      ]
     }
    }
+  },
+  {
+   "id": "ui-type-the-answer",
+   "category": "ui-reference",
+   "turns": [
+    {
+     "text": "type the answer into Notepad",
+     "expect": [
+      {
+       "effects": [],
+       "outcome": [
+        "confirm"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "yes",
+     "expect": [
+      {
+       "effects": [
+        "type:untitled - notepad:-\\s*mercury\\s*-\\s*venus\\s*-\\s*earth"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "windows": [
+     {
+      "title": "Untitled - Notepad",
+      "process": "notepad.exe",
+      "front": false
+     }
+    ],
+    "controls": {
+     "Untitled - Notepad": [
+      {
+       "control_type": "MenuItem",
+       "name": "File",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "New"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Save",
+         "on_click": {
+          "title": "notes.txt - Notepad"
+         }
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "Edit",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Undo"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select All"
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "Format",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Word Wrap",
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font...",
+         "on_click": {
+          "open_window": {
+           "title": "Font",
+           "process": "notepad.exe",
+           "controls": [
+            {
+             "control_type": "ComboBox",
+             "name": "Size",
+             "value": "11"
+            },
+            {
+             "control_type": "Button",
+             "name": "OK",
+             "on_click": {
+              "close": true
+             }
+            },
+            {
+             "control_type": "Button",
+             "name": "Cancel",
+             "on_click": {
+              "close": true
+             }
+            }
+           ]
+          }
+         }
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "View",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Status Bar",
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "on"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Zoom"
+        }
+       ]
+      },
+      {
+       "control_type": "Document",
+       "redacted": "content_name"
+      }
+     ]
+    },
+    "history": [
+     [
+      "name three planets as a list",
+      "Here are three planets:\n- Mercury\n- Venus\n- Earth"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "ui-type-the-answer-one-line",
+   "category": "ui-reference",
+   "turns": [
+    {
+     "text": "type the answer into Notepad",
+     "expect": [
+      {
+       "effects": [],
+       "outcome": [
+        "clarify",
+        "answer"
+       ],
+       "reply_any": [
+        "what"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "windows": [
+     {
+      "title": "Untitled - Notepad",
+      "process": "notepad.exe",
+      "front": false
+     }
+    ],
+    "controls": {
+     "Untitled - Notepad": [
+      {
+       "control_type": "MenuItem",
+       "name": "File",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "New"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Save",
+         "on_click": {
+          "title": "notes.txt - Notepad"
+         }
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "Edit",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Undo"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select All"
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "Format",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Word Wrap",
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font...",
+         "on_click": {
+          "open_window": {
+           "title": "Font",
+           "process": "notepad.exe",
+           "controls": [
+            {
+             "control_type": "ComboBox",
+             "name": "Size",
+             "value": "11"
+            },
+            {
+             "control_type": "Button",
+             "name": "OK",
+             "on_click": {
+              "close": true
+             }
+            },
+            {
+             "control_type": "Button",
+             "name": "Cancel",
+             "on_click": {
+              "close": true
+             }
+            }
+           ]
+          }
+         }
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "View",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Status Bar",
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "on"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Zoom"
+        }
+       ]
+      },
+      {
+       "control_type": "Document",
+       "redacted": "content_name"
+      }
+     ]
+    },
+    "history": [
+     [
+      "what is the capital of Australia?",
+      "The capital of Australia is Canberra."
+     ]
+    ]
+   }
+  },
+  {
+   "id": "ui-write-my-name",
+   "category": "ui-reference",
+   "turns": [
+    {
+     "text": "write my name in Notepad",
+     "expect": [
+      {
+       "effects": [],
+       "outcome": [
+        "clarify",
+        "answer"
+       ],
+       "reply_any": [
+        "what|name|don't know|do not know"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "windows": [
+     {
+      "title": "Untitled - Notepad",
+      "process": "notepad.exe",
+      "front": false
+     }
+    ],
+    "controls": {
+     "Untitled - Notepad": [
+      {
+       "control_type": "MenuItem",
+       "name": "File",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "New"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Save",
+         "on_click": {
+          "title": "notes.txt - Notepad"
+         }
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "Edit",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Undo"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select All"
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "Format",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Word Wrap",
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font...",
+         "on_click": {
+          "open_window": {
+           "title": "Font",
+           "process": "notepad.exe",
+           "controls": [
+            {
+             "control_type": "ComboBox",
+             "name": "Size",
+             "value": "11"
+            },
+            {
+             "control_type": "Button",
+             "name": "OK",
+             "on_click": {
+              "close": true
+             }
+            },
+            {
+             "control_type": "Button",
+             "name": "Cancel",
+             "on_click": {
+              "close": true
+             }
+            }
+           ]
+          }
+         }
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "View",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Status Bar",
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "on"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Zoom"
+        }
+       ]
+      },
+      {
+       "control_type": "Document",
+       "redacted": "content_name"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "ui-type-same-again",
+   "category": "ui-reference",
+   "turns": [
+    {
+     "text": "type the same thing again into Notepad",
+     "expect": [
+      {
+       "effects": [],
+       "outcome": [
+        "confirm"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "yes",
+     "expect": [
+      {
+       "effects": [
+        "type:untitled - notepad:subject: lunch\\s*hi team,\\s*noon on friday\\?"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "windows": [
+     {
+      "title": "Untitled - Notepad",
+      "process": "notepad.exe",
+      "front": false
+     }
+    ],
+    "controls": {
+     "Untitled - Notepad": [
+      {
+       "control_type": "MenuItem",
+       "name": "File",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "New"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Save",
+         "on_click": {
+          "title": "notes.txt - Notepad"
+         }
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "Edit",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Undo"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select All"
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "Format",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Word Wrap",
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font...",
+         "on_click": {
+          "open_window": {
+           "title": "Font",
+           "process": "notepad.exe",
+           "controls": [
+            {
+             "control_type": "ComboBox",
+             "name": "Size",
+             "value": "11"
+            },
+            {
+             "control_type": "Button",
+             "name": "OK",
+             "on_click": {
+              "close": true
+             }
+            },
+            {
+             "control_type": "Button",
+             "name": "Cancel",
+             "on_click": {
+              "close": true
+             }
+            }
+           ]
+          }
+         }
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "View",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Status Bar",
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "on"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Zoom"
+        }
+       ]
+      },
+      {
+       "control_type": "Document",
+       "redacted": "content_name"
+      }
+     ]
+    },
+    "history": [
+     [
+      "draft a lunch email",
+      "Subject: Lunch\nHi team,\nNoon on Friday?"
+     ]
+    ]
+   }
   }
  ]
 }

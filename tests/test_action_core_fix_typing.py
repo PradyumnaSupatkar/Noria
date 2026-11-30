@@ -232,6 +232,48 @@ class ReferenceOnlyTextTests(unittest.TestCase):
                 self.assertEqual((result.outcome, result.text), ("clarify", "What should I write into Notepad?"))
                 self.assertEqual(desktop.typed, [])
 
+    def test_vague_payloads_are_never_typed_and_real_content_is(self):
+        from aqua.tools.input import referring_payload, vague_payload
+        for text in ("that", "It.", "the answer", "the same thing again", "the above", "the result", "what you said",
+                     "something", "some text", "my name", "the usual", "my address", "what I said"):
+            self.assertTrue(vague_payload(text), text)
+        for text in ("that is all", "Hello", "this is it", "the end", "my name is Sam", "Canberra",
+                     "meeting at noon", "the answer is 42"):
+            self.assertFalse(vague_payload(text), text)
+        for text in ("that", "the answer", "the same thing again", "the above", "what you said"):
+            self.assertTrue(referring_payload(text), text)
+        for text in ("something", "my name", "the usual", "what I said", "my answer"):
+            self.assertFalse(referring_payload(text), text)
+
+    def test_type_the_answer_and_the_same_thing_again_resolve_or_ask(self):
+        planets = "- Mercury\n- Venus\n- Earth"
+        for request, reply, typed in (
+                ("type the answer into Notepad", "Here are three planets:\n" + planets, planets),
+                ("type the same thing again into Notepad", "Subject: Lunch\nHi team,\nNoon on Friday?",
+                 "Subject: Lunch\nHi team,\nNoon on Friday?"),
+                ("type the answer into Notepad", "The capital of Australia is Canberra.", None)):
+            with self.subTest(request=request, reply=reply[:20]):
+                desktop, notepad = notepad_desktop()
+                engine, _, model = make_engine("Typed it.", desktop=desktop)
+                engine.conversation.commit("a question", reply)
+                result = engine.respond(request)
+                if typed is None:  # A one-line answer is not composed text: ask.
+                    self.assertEqual((result.outcome, result.text), ("clarify", "What should I write into Notepad?"))
+                    self.assertEqual(desktop.typed, [])
+                    continue
+                self.assertEqual(model.requests, [])
+                self.assertEqual(result.outcome, "confirm")
+                engine.respond("yes")
+                self.assertEqual(desktop.text[notepad.handle], typed)
+
+    def test_write_my_name_is_asked_about_when_the_model_passes_the_words(self):
+        desktop, _ = notepad_desktop()
+        engine, _, _ = make_engine([call("type_text", text="my name", app="Notepad")], desktop=desktop)
+        engine.conversation.commit("write me a poem", "Here's a poem:\nSoft rain,\ngrey skies.")
+        result = engine.respond("write my name in Notepad")
+        self.assertEqual((result.outcome, result.text), ("clarify", "What should I write into Notepad?"))
+        self.assertEqual(desktop.typed, [])  # Never the poem either: "my name" does not refer to it.
+
     def test_a_claim_that_the_text_is_in_an_app_needs_typing(self):
         from aqua.agent.loop import unsupported_claim
         self.assertTrue(unsupported_claim("The text is now in Notepad.", set()))

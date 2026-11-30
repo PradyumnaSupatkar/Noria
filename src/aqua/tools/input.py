@@ -137,9 +137,9 @@ def _check(args: dict, context: ToolContext):
     if not app and _target(args, context) is None:
         return clarify("Which app should I type that into?")
     target = f" into {app}" if app else ""
-    if reference_only(text) or placeholder_only(text):
+    if vague_payload(text):
         # "Write that into Notepad" with no earlier composed reply for "that" (the engine puts such a
-        # reply in place of the word first), or "write something": typing the word is never meant.
+        # reply in place of the words first), "write something", "write my name": never typed.
         return clarify(f"What should I write{target}?")
     if "\n" in text or "\r" in text or not dictated(text, context.request, context.earlier):
         # Text the model wrote (a poem, an email) is read back first; dictation is typed at once.
@@ -148,45 +148,71 @@ def _check(args: dict, context: ToolContext):
 
 
 SPOKEN_WORDS = 12  # Longer text is summarised when spoken; the full text is shown on screen.
-# Text that only points at something else ("that", "the above", "what I said"): asked about, never typed.
-_REFERENCE_ONLY = re.compile(r"(?:that|this|it|those|these|them|the same|same|the above|above|that text|this text|"
-                             r"the text|what i said|what you said|it all|all that|all of that|all of it)")
-
-
-# Text that stands for words not yet given ("something", "some text"): asked about, never typed.
-_PLACEHOLDER = re.compile(r"(?:something|anything|some thing|some text|some words|a few words|a message|"
-                          r"a note|stuff|whatever|anything you like|something nice)")
+# A short payload that is not content (at most three words, besides "again", "please" and the like,
+# all pronouns, placeholders or references) is never typed: "that", "the answer", "the same thing
+# again", "something", "some text", "my name", "the usual". A reference to an earlier reply resolves
+# to Aqua's last composed reply where that rule allows (the engine does this before the policy);
+# anything else gets "What should I write?".
+MAX_VAGUE_WORDS = 3
+_REFERRING = frozenset({"that", "this", "it", "those", "these", "them", "above", "same", "answer", "answers",
+                        "result", "results", "reply", "response", "output", "previous", "last", "said", "wrote"})
+_PLACEHOLDERS = frozenset({"something", "anything", "whatever", "stuff", "some", "thing", "things", "text",
+                           "words", "word", "message", "note", "lines", "line"})
+_PERSONAL = frozenset({"my", "mine", "your", "name", "usual", "address", "email", "number", "phone", "details",
+                       "info", "password", "pin"})
+_FILLER_WORDS = frozenset({"the", "a", "an", "one", "ones", "of", "all", "what", "you", "i", "we", "here", "there"})
+_IGNORED = frozenset({"again", "please", "now", "too", "also", "just", "once", "more"})
+_VAGUE = _REFERRING | _PLACEHOLDERS | _PERSONAL
 
 
 def _words_of(text: str) -> str:
     return " ".join(re.sub(r"[^\w\s']", " ", text.casefold()).split())
 
 
-def reference_only(text: str) -> bool:
-    """The text only points at something ("that", "the above"), so typing it is never meant."""
-    return isinstance(text, str) and bool(_REFERENCE_ONLY.fullmatch(_words_of(text)))
+def _payload_words(text) -> list[str]:
+    return [w for w in _words_of(text).split() if w not in _IGNORED] if isinstance(text, str) else []
 
 
-def placeholder_only(text: str) -> bool:
-    """The text only stands for words not given yet ("something"), so typing it is never meant."""
-    return isinstance(text, str) and bool(_PLACEHOLDER.fullmatch(_words_of(text)))
+def vague_payload(text) -> bool:
+    """Short text made only of pronouns, placeholders or references, never real content
+    ("that", "the answer", "something", "my name"; not "that is all" or "Hello")."""
+    words = _payload_words(text)
+    return (0 < len(words) <= MAX_VAGUE_WORDS and all(w in _VAGUE or w in _FILLER_WORDS for w in words)
+            and any(w in _VAGUE for w in words))
 
 
-# "Write that into Notepad", "put it in there", "paste the above into my open Notepad window".
-_REFERENCE_WRITE = re.compile(
+def referring_payload(text) -> bool:
+    """A vague payload that points at an earlier reply of Aqua's ("that", "the above", "the answer",
+    "the same thing again", "what you said"): not a placeholder ("something"), nothing personal
+    ("my name") and not the user's own words ("what I said")."""
+    words = set(_payload_words(text))
+    return (vague_payload(text) and bool(words & _REFERRING)
+            and not words & (_PERSONAL | {"something", "anything", "whatever", "stuff", "some", "i", "we"}))
+
+
+def reference_only(text) -> bool:
+    """Kept name: the text only points at an earlier reply (referring_payload)."""
+    return referring_payload(text)
+
+
+def placeholder_only(text) -> bool:
+    """Kept name: vague text that does not point at an earlier reply ("something", "my name")."""
+    return vague_payload(text) and not referring_payload(text)
+
+
+# "Write that into Notepad", "type the answer in notepad", "put it in there", "type the same thing again".
+_WRITE_REQUEST = re.compile(
     r"^\W*(?:(?:hey\s+)?aqua\W+)?(?:(?:please|can\s+you|could\s+you|would\s+you|now|just)\s+)*"
-    r"(?:write|type|put|paste|copy|enter|add|insert)\s+"
-    r"(?:that|this|it|those|these|them|the\s+above|the\s+same|that\s+text|this\s+text|all\s+(?:of\s+)?that|"
-    r"what\s+you\s+(?:just\s+)?(?:said|wrote))"
+    r"(?:write|type|put|paste|copy|enter|add|insert)\s+(?P<what>[^.!?]+?)"
     r"(?:\s+(?:in|into|to|on|onto|inside)\s+(?P<place>[^.!?]+?))?\s*(?:,?\s*please)?\s*[.!?]*$", re.I)
 
 
 def reference_write(request: str, context: ToolContext | None = None) -> str | None:
-    """For a request that only says to write "that" somewhere: the app it names ("" for none, or
-    "there"); None for any other request. ("Write something" is left to the model, whose text is
-    read back first; a literal "something" is never typed.)"""
-    match = _REFERENCE_WRITE.match((request or "").replace("’", "'").strip())
-    if match is None:
+    """For a request that only says to write something referring to an earlier reply ("that",
+    "the answer") somewhere: the app it names ("" for none, or "there"); None for any other
+    request. (Placeholders and personal words go to the model; type_text never types them.)"""
+    match = _WRITE_REQUEST.match((request or "").replace("\u2019", "'").strip())
+    if match is None or not referring_payload(match.group("what")):
         return None
     place = clean_app(re.sub(r"\balready[\s-]*", " ", match.group("place") or "")).strip()
     if place in {"", "there", "here", "it", "that"}:
