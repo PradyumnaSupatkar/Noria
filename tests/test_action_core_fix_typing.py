@@ -274,6 +274,18 @@ class ReferenceOnlyTextTests(unittest.TestCase):
         self.assertEqual((result.outcome, result.text), ("clarify", "What should I write into Notepad?"))
         self.assertEqual(desktop.typed, [])  # Never the poem either: "my name" does not refer to it.
 
+    def test_quoted_words_are_literal_content_and_are_typed(self):
+        for request, text in (('Type "something" into my open Notepad window.', "something"),
+                              ('Type "that" into Notepad', "that"), ("type 'the answer' in notepad", "the answer"),
+                              ("Write \u201cmy name\u201d into Notepad", "my name")):
+            with self.subTest(request=request):
+                desktop, notepad = notepad_desktop()
+                engine, _, _ = make_engine([call("type_text", text=text, app="Notepad")], "Typed it.",
+                                           desktop=desktop)
+                engine.conversation.commit("write me a poem", "Here's a poem:\nSoft rain,\ngrey skies.")
+                engine.respond(request)
+                self.assertEqual(desktop.text[notepad.handle], text)  # The words, never the poem.
+
     def test_a_claim_that_the_text_is_in_an_app_needs_typing(self):
         from aqua.agent.loop import unsupported_claim
         self.assertTrue(unsupported_claim("The text is now in Notepad.", set()))

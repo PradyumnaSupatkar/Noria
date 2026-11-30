@@ -1513,7 +1513,9 @@ class AgentEngine:
             return None
         if tool.name == "type_text" and isinstance(args.get("text"), str):
             from aqua.tools.input import reference_only
-            earlier = self._composed_reply() if reference_only(args["text"]) else None
+            from aqua.tools.input import quoted_in
+            earlier = (self._composed_reply() if reference_only(args["text"])
+                       and not quoted_in(args["text"], turn.request, self.context.earlier) else None)
             if earlier is not None:
                 # "Write that into Notepad" after Aqua wrote a poem, list or draft: that reply is the
                 # text. It is not the user's own words, so the policy reads it back and asks first.

@@ -137,9 +137,10 @@ def _check(args: dict, context: ToolContext):
     if not app and _target(args, context) is None:
         return clarify("Which app should I type that into?")
     target = f" into {app}" if app else ""
-    if vague_payload(text):
+    if vague_payload(text) and not quoted_in(text, context.request, context.earlier):
         # "Write that into Notepad" with no earlier composed reply for "that" (the engine puts such a
         # reply in place of the words first), "write something", "write my name": never typed.
+        # Words the user quoted are literal content: 'Type "something" into Notepad' types them.
         return clarify(f"What should I write{target}?")
     if "\n" in text or "\r" in text or not dictated(text, context.request, context.earlier):
         # Text the model wrote (a poem, an email) is read back first; dictation is typed at once.
@@ -190,6 +191,23 @@ def referring_payload(text) -> bool:
             and not words & (_PERSONAL | {"something", "anything", "whatever", "stuff", "some", "i", "we"}))
 
 
+# A quoted span in the user's words: "..." or curly quotes, or '...' standing apart from words
+# (so "don't" is not a quote).
+_QUOTED = re.compile(r"[\"\u201c\u201d]([^\"\u201c\u201d]{1,200})[\"\u201c\u201d]|(?<![\w])['\u2018\u2019]([^'\u2018\u2019]{1,200})['\u2018\u2019](?![\w])")
+
+
+def quoted_in(text, request: str, earlier: tuple[str, ...] = ()) -> bool:
+    """The user quoted exactly these words ('Type "something" into Notepad'): literal content."""
+    wanted = _words_of(text) if isinstance(text, str) else ""
+    if not wanted:
+        return False
+    for said in (request, *earlier):
+        for match in _QUOTED.finditer(said or ""):
+            if _words_of(match.group(1) or match.group(2) or "") == wanted:
+                return True
+    return False
+
+
 def reference_only(text) -> bool:
     """Kept name: the text only points at an earlier reply (referring_payload)."""
     return referring_payload(text)
@@ -212,7 +230,7 @@ def reference_write(request: str, context: ToolContext | None = None) -> str | N
     "the answer") somewhere: the app it names ("" for none, or "there"); None for any other
     request. (Placeholders and personal words go to the model; type_text never types them.)"""
     match = _WRITE_REQUEST.match((request or "").replace("\u2019", "'").strip())
-    if match is None or not referring_payload(match.group("what")):
+    if match is None or not referring_payload(match.group("what")) or _QUOTED.search(match.group("what")):
         return None
     place = clean_app(re.sub(r"\balready[\s-]*", " ", match.group("place") or "")).strip()
     if place in {"", "there", "here", "it", "that"}:
