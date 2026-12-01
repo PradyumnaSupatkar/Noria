@@ -79,20 +79,73 @@ class UiRead:
     hidden: int = 0       # Controls without a readable label (redacted, password, offscreen, unnamed)
 
 
-def _clean_row(row) -> dict | None:
+_GENERIC_IDS = frozenset({"text box", "textbox", "content presenter", "button", "scroll viewer", "pane", "group",
+                          "root", "grid", "header", "entity item button", "toggle switch", "list view", "list",
+                          "items control scroll viewer", "content", "presenter", "border", "panel", "host"})
+_PRIVATE_TYPES = frozenset({"Edit", "Text", "Document"})
+# Redactions that only mean "the name was not read" (an unnamed scroll area or text box Aqua can
+# still act on); everything else (password, unknown password status, offscreen) drops the row.
+_NAME_NOT_READ = frozenset({"content_name", "text_input", "document_text"})
+_CONTAINER_NAMES = frozenset({"popuphost", "popup", "popup host", "flyout", "desktop"})
+
+
+def humanize(identifier: str) -> str:
+    """An AutomationId as words: "FindSuggestBox" -> "Find suggest box", "AddButton" -> "Add button";
+    "" for generic or meaningless ids ("TextBox", GUIDs)."""
+    if not isinstance(identifier, str):
+        return ""
+    if re.fullmatch(r"[{(]?[0-9a-fA-F-]{8,}[})]?", identifier.strip()):
+        return ""  # A GUID names nothing.
+    part = identifier.strip().split("_")[-1]
+    words = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", part).replace("-", " ").split()
+    words = [w for w in words if not re.fullmatch(r"[{]?[0-9a-fA-F]{6,}.*", w) and not w.isdigit()]
+    text = " ".join(words).casefold()
+    if not text or text in _GENERIC_IDS or len(text) > 60:
+        return ""
+    return text[:1].upper() + text[1:]
+
+
+def _label(row: dict) -> str:
+    """What a control is called: its name, else (not for text or document controls) its tooltip or
+    AutomationId as words."""
+    name = row.get("name")
+    if isinstance(name, str) and name.strip():
+        return clean_label(name).strip()
+    if row.get("control_type") in _PRIVATE_TYPES:
+        return ""
+    help_text = row.get("help")
+    if isinstance(help_text, str) and help_text.strip() and len(help_text) <= 60:
+        return clean_label(help_text).strip()
+    return humanize(row.get("automation_id", ""))
+
+
+def _clean_row(row, parent_label: str = "") -> dict | None:
     """The worker's redaction checked again on every row (defence in depth): a name only for a
     visible control type that may have one, whose password status is known to be false; a key
-    and actions only for such controls."""
+    and actions only for such controls. An unnamed control Aqua can act on is labelled by its
+    tooltip or AutomationId; an unnamed field by the box it sits in (Notepad's Find box)."""
     if not isinstance(row, dict) or not isinstance(row.get("control_type"), str):
         return None
     kind = row["control_type"]
-    if row.get("password") is not False or row.get("visible") is not True or row.get("redacted"):
-        return None
-    name = row.get("name")
-    name = clean_label(name).strip() if isinstance(name, str) and kind in NAMED_TYPES else ""
-    out = {"role": kind, "name": name[:80]}
     key, actions = row.get("key"), row.get("actions")
-    if isinstance(key, str) and key and isinstance(actions, list):
+    actionable = isinstance(key, str) and bool(key) and isinstance(actions, list)
+    redacted = row.get("redacted")
+    if row.get("password") is not False or row.get("visible") is not True:
+        return None
+    if redacted and not (actionable and redacted in _NAME_NOT_READ):
+        return None  # Hidden, password or unknown status: nothing of it crosses.
+    name = row.get("name") if not redacted else ""
+    name = clean_label(name).strip() if isinstance(name, str) and kind in NAMED_TYPES else ""
+    if not name and actionable and set(actions) - {"scroll"}:
+        name = _label(row)
+    if not name and actionable and kind in {"Edit", "ComboBox"} and parent_label:
+        name = parent_label
+    if not actionable and control_words(name) in _CONTAINER_NAMES:
+        name = ""  # A popup's frame ("PopupHost"), not a control anyone means.
+    out = {"role": kind, "name": name[:80], "depth": row.get("depth") if type(row.get("depth")) is int else 99}
+    if row.get("popup") is True:
+        out["popup"] = True
+    if actionable:
         out["key"] = key
         out["actions"] = [a for a in actions if a in {"invoke", "toggle", "select", "expand", "collapse",
                                                        "set_value", "scroll", "focus"}]
@@ -117,7 +170,15 @@ def _read(context: ToolContext, window: Window, *, remember: bool = True) -> UiR
         return {"timeout": "it did not answer in time", "stale_window": "it closed or changed",
                 "unavailable": "UI Automation is unavailable"}.get(status, "it could not be read")
     raw = list(snapshot.get("controls", ()))
-    rows = [row for row in map(_clean_row, raw) if row is not None]
+
+    def parent_label(row) -> str:
+        parent = row.get("parent_index") if isinstance(row, dict) else None
+        if type(parent) is int and 0 <= parent < len(raw) and isinstance(raw[parent], dict):
+            above = raw[parent]
+            if above.get("password") is False and above.get("visible") is True and not above.get("redacted"):
+                return _label(above) if above.get("control_type") not in _PRIVATE_TYPES else ""
+        return ""
+    rows = [row for row in (_clean_row(item, parent_label(item)) for item in raw) if row is not None]
     current = next((w for w in context.desktop.windows() if w.handle == window.handle), window)
     ids = {}
     for index, row in enumerate(rows, 1):
@@ -156,10 +217,136 @@ def _candidates(args: dict, context: ToolContext) -> list[Window]:
             out.append(windows[launch.handle])
     if context.ui_last in windows:  # Read or acted on earlier in this request
         out.append(windows[context.ui_last])
+    named = window_named_in(context.request, context)
+    if named is not None:  # The app the request is about, even when minimised or behind others
+        out += [w for w in find_windows(desktop, named) if not desktop.is_terminal(w)][:1]
     front = next((w for w in desktop.windows() if not w.minimized and not desktop.is_terminal(w)), None)
     if front is not None:
         out.append(front)
+    if getattr(context, "ui_session", None) in windows:  # The app used last in this conversation
+        out.append(windows[context.ui_session])
     return list({w.handle: w for w in out}.values())
+
+
+SETTINGS_HOME = "ms-settings:"
+READY_SECONDS = 8.0
+_SETTINGS_NAME = re.compile(r"^(?:windows\s+)?settings(?:\s+app)?$", re.I)
+_IN_APP = re.compile(r"\b(?:in|on|inside|into|from)\s+(?:the\s+|my\s+)?(?P<app>[\w .+&'-]{2,30}?)"
+                     r"(?:\s+(?:window|app))?\s*(?:[,.!?]|$|\s+(?:and|then)\b)", re.I)
+
+
+def requested_app(context: ToolContext) -> str | None:
+    """An app the request names that is not open ("search bluetooth in settings" with Settings
+    closed): Settings, or an installed app after in/on/inside."""
+    request = context.request or ""
+    if window_named_in(request, context) is not None:
+        return None
+    if re.search(r"\bsettings\b", request, re.I) and not re.search(r"\b\w+'s\s+settings\b", request, re.I):
+        return "Settings"
+    match = _IN_APP.search(request)
+    if match is None:
+        return None
+    try:
+        found = context.apps.find(match.group("app").strip())
+        return found.entry.name if found.kind == "found" and found.entry is not None else None
+    except Exception:  # noqa: BLE001 - an app index problem only means nothing to open
+        return None
+
+
+def _wait_window(context: ToolContext, matches) -> Window | None:
+    desktop, waited = context.desktop, 0.0
+    while waited <= READY_SECONDS:
+        window = next((w for w in desktop.windows() if matches(w)), None)
+        if window is not None:
+            return window
+        desktop.sleep(.25)
+        waited += .25
+    return None
+
+
+def open_app(name: str, context: ToolContext) -> Window | str:
+    """Open an app that is not open (Settings at its home page), wait for its window and for its
+    UI to answer. Returns the window, or why it could not be opened."""
+    if _SETTINGS_NAME.match(" ".join(name.split())):
+        try:
+            context.desktop.open_settings(SETTINGS_HOME)
+        except (OSError, NotImplementedError):
+            return "Windows did not open Settings."
+        window = _wait_window(context, lambda w: w.title.strip().casefold() == "settings"
+                              or w.process in {"systemsettings.exe", "applicationframehost.exe"}
+                              and "settings" in w.title.casefold())
+    else:
+        from aqua.agent.policy import CLARIFY, DENY, Policy
+        from .apps import launch_app
+        args = {"app": name, "request": "asked"}
+        decision = (context.policy or Policy()).decide(launch_app, args, context)
+        if decision.action in {DENY, CLARIFY}:  # A blocked app, or a name that fits several apps.
+            return decision.reason or decision.question or f"Aqua cannot open {name}."
+        # (A question only about opening it: the user asked to act in this app, which opens it.)
+        outcome = launch_app.run(args, context)
+        if outcome.status not in {"ok", "unverified"}:
+            return outcome.message
+        handles = {launch.handle for launch in context.launches}
+        window = _wait_window(context, lambda w: w.handle in handles)
+    if window is None:
+        return f"{name} did not open in time."
+    waited = 0.0
+    while waited < READY_SECONDS:  # Its UI is ready once UI Automation shows controls.
+        snapshot = context.desktop.read_controls(window.handle)
+        if isinstance(snapshot, dict) and snapshot.get("status") == "ok" and any(
+                isinstance(row, dict) and row.get("key") for row in snapshot.get("controls", ())):
+            break
+        context.desktop.sleep(.25)
+        waited += .25
+    return window
+
+
+def bring_forward(context: ToolContext, window: Window) -> Window | str:
+    """Restore the window if minimised and bring it to the front (the window tool's code, which
+    handles Windows' foreground lock). Returns the window as it is now, or why it could not be
+    brought forward; then nothing is done."""
+    desktop = context.desktop
+    current = next((w for w in desktop.windows() if w.handle == window.handle), None)
+    if current is None:
+        return f"{label(window)} closed."
+    moved = False
+    if current.minimized:
+        desktop.show(current.handle, "restore")
+        moved = True
+    front = desktop.foreground()
+    if front is None or front.handle != current.handle:
+        if not desktop.focus(current.handle):
+            return f"Windows did not let Aqua bring {label(current)} to the front, so nothing was done."
+        moved = True
+    front = desktop.foreground()
+    if front is None or front.handle != current.handle:
+        return f"Windows did not let Aqua bring {label(current)} to the front, so nothing was done."
+    if moved:
+        desktop.sleep(.4)  # Let it redraw so UI Automation shows its controls.
+    return next((w for w in desktop.windows() if w.handle == current.handle), current)
+
+
+def ready_window(args: dict, context: ToolContext, *, open_missing: bool) -> Window | str:
+    """The window a UI tool acts in, brought to the front (and opened first if ``open_missing``)."""
+    windows = _candidates(args, context)
+    wanted = args.get("window") or (requested_app(context) if not context.launches else None)
+    if not windows or (wanted and not args.get("window") and not any(window_matches(w, wanted) for w in windows)):
+        if wanted and open_missing:
+            opened = open_app(wanted, context)
+            if isinstance(opened, str):
+                return opened
+            windows = [opened]
+        elif not windows:
+            return (f"{args['window']} is not open." if args.get("window") else "No app window is open.")
+    window = windows[0]
+    if secure_window(window):
+        return window  # The caller refuses it.
+    return bring_forward(context, window)
+
+
+def window_matches(window: Window, name: str) -> bool:
+    from .apps import window_matches_app
+    return window_matches_app(window, name) or name.casefold() in window.title.casefold()
 
 
 def window_named_in(request: str, context: ToolContext) -> str | None:
@@ -222,40 +409,81 @@ def _describe(row: dict) -> str:
 
 def resolve(tool: str, args: dict, context: ToolContext, usable, *, fresh: bool = False, name_arg="control") -> Target:
     """The window and control this call means, read fresh (memoised for this request so the
-    policy and the tool see the same target; ``fresh`` reads again)."""
+    policy and the tool see the same target; ``fresh``, when the tool runs, reads again and may
+    open the app and reveal collapsed parts of the window)."""
     memo_key = (tool, tuple(sorted((k, str(v)) for k, v in args.items() if k != "text")))
     if not fresh and memo_key in context.ui_memo:
         return context.ui_memo[memo_key]
-    target = _resolve(args, context, usable, name_arg)
+    target = _resolve(args, context, usable, name_arg, act=fresh)
     context.ui_memo[memo_key] = target
     return target
 
 
-def _resolve(args: dict, context: ToolContext, usable, name_arg: str) -> Target:
-    windows = _candidates(args, context)
-    if not windows:
-        return Target(failure=f"No open window matches {args['window']}." if args.get("window")
-                      else "No app window is open.")
-    if secure_window(windows[0]):
-        return Target(window=windows[0], decision=deny(SECURE_REASON))
+# Buttons that only show a collapsed part of a window (Settings' navigation pane and search box
+# in a narrow window). One of them may be clicked once to find a target; they change nothing.
+_REVEAL = re.compile(r"^(?:open navigation|expand search box|show search|search|show more|see more|show all|"
+                     r"expand|more)$", re.I)
+_CHROME = frozenset({"minimize", "maximize", "restore", "close", "system", "back"})
+
+
+def visible_names(read: UiRead | None, limit: int = 5) -> list[str]:
+    """Up to ``limit`` controls the window shows, for honest failure messages."""
+    if read is None:
+        return []
+    names = [r["name"] for r in read.rows if r["name"] and r.get("key")
+             and control_words(r["name"]).split(" ")[0] not in _CHROME and r["role"] not in {"Window", "TitleBar"}]
+    return list(dict.fromkeys(names))[:limit]
+
+
+def _seen(read: UiRead | None) -> str:
+    names = visible_names(read)
+    return f" I can see: {', '.join(names)}." if names else ""
+
+
+def _pick(found: list[dict]) -> list[dict]:
+    """A just-opened menu or flyout wins over the window behind it."""
+    popup = [r for r in found if r.get("popup")]
+    return popup or found
+
+
+def _reveal(context: ToolContext, window: Window, read: UiRead, field: bool) -> UiRead | None:
+    """Click one control that shows a collapsed part of the window (a search box when a field is
+    wanted, else the navigation pane), then read again. None when there is nothing to reveal."""
+    options = [r for r in read.rows if r.get("key") and _REVEAL.match(control_words(r["name"]) or "")
+               and set(r.get("actions", ())) & {"invoke", "expand"} and not r.get("expanded")]
+    options.sort(key=lambda r: ("search" not in control_words(r["name"])) == field)
+    if not options:
+        return None
+    row = options[0]
+    action = "expand" if "expand" in row["actions"] else "invoke"
+    result = context.desktop.act_control(window.handle, row["key"], action)
+    if not isinstance(result, dict) or result.get("status") != "ok":
+        return None
+    context.desktop.sleep(.6)
+    again = _read(context, window, remember=False)
+    return again if isinstance(again, UiRead) else None
+
+
+def _resolve(args: dict, context: ToolContext, usable, name_arg: str, *, act: bool = True) -> Target:
+    prepared = ready_window(args, context, open_missing=act)
+    if isinstance(prepared, str):
+        return Target(failure=prepared)
+    if secure_window(prepared):
+        return Target(window=prepared, decision=deny(SECURE_REASON))
+    windows = [prepared] + [w for w in _candidates(args, context)
+                            if w.handle != prepared.handle and not w.minimized and not secure_window(w)]
     name, role = args.get(name_arg), args.get("role")
     first = None
     for window in windows:
-        if secure_window(window):
-            continue
-        if window.minimized:
-            if args.get("window"):
-                return Target(window=window, failure=f"{label(window)} is minimised; restore it first.")
-            continue
         previous = context.ui_reads.get(window.handle)
         read = _read(context, window, remember=False)  # Ids keep pointing at the read the model saw.
         if isinstance(read, str):
-            if args.get("window"):
+            if window is prepared:
                 return Target(window=window, failure=f"Could not read {label(window)}: {read}.")
             continue
         first = first or (window, read)
-        if name is None:  # scroll with no control named: the first scrollable thing
-            rows = [r for r in read.rows if r.get("key") and usable(r)]
+        if name is None:  # Nothing named (scroll down): the window's main scrollable area.
+            rows = sorted((r for r in read.rows if r.get("key") and usable(r)), key=lambda r: r.get("depth", 99))
             if rows:
                 return Target(window, read, rows[0])
             continue
@@ -268,7 +496,17 @@ def _resolve(args: dict, context: ToolContext, usable, name_arg: str) -> Target:
             found = [r for r in _find(read, then["name"] or name, None, usable) if r["role"] == then["role"]]
         else:
             found = _find(read, name, role, usable)
+        if not found and act and window is prepared:
+            shown = _reveal(context, window, read, field=usable is not _clickable)
+            if shown is not None:
+                read, first = shown, (window, shown)
+                found = _find(read, name, role, usable)
+        found = _pick(found)
         if len(found) == 1:
+            if window is not prepared:
+                moved = bring_forward(context, window)
+                if isinstance(moved, str):
+                    return Target(window=window, read=read, failure=moved)
             return Target(window, read, found[0])
         if len(found) > 1:
             options = [_describe(r) for r in found[:3]]
@@ -277,19 +515,24 @@ def _resolve(args: dict, context: ToolContext, usable, name_arg: str) -> Target:
             return Target(window, read, decision=clarify(
                 f"There is more than one {name} in {label(window)}. Which one: {_join_or(options)}?"))
     if first is None:
-        return Target(window=windows[0], failure=f"Could not read {label(windows[0])}.")
+        return Target(window=prepared, failure=f"Could not read {label(prepared)}.")
     window, read = first
+    if name is None:
+        return Target(window, read, failure=f"Nothing in {label(window)} can be scrolled.{_seen(read)}")
     names = [r["name"] for r in read.rows if r.get("key") and r["name"] and usable(r)]
     close = difflib.get_close_matches(str(name), names, n=3, cutoff=.5) or (
         [n for n in names if set(control_words(str(name)).split()) & set(control_words(n).split())][:3])
     if close:
         return Target(window, read, decision=clarify(
             f"I can't find {name} in {label(window)}. Did you mean {_join_or(list(dict.fromkeys(close)))}?"))
-    return Target(window, read, failure=f"{label(window)} has no {name} that Aqua can use.")
+    kind = "field" if usable is not _clickable and usable is not _scrollable else "control"
+    return Target(window, read, failure=f"I couldn't find {name if kind == 'control' else 'a ' + str(name) + ' field'} "
+                                        f"in {label(window)}.{_seen(read)}")
 
 
 def _remember_target(context: ToolContext, window: Window) -> None:
     context.ui_last = window.handle
+    context.ui_session = window.handle
 
 
 # -- verification --------------------------------------------------------------------------------
@@ -354,13 +597,12 @@ def _read_check(args: dict, context: ToolContext):
 
 
 def _read_window(args: dict, context: ToolContext) -> ToolOutcome:
-    window = _read_target(args, context)
-    if window is None:
-        return ToolOutcome("failed", f"No open window matches {args['window']}." if args.get("window")
-                           else "No app window is open.")
+    window = ready_window(args, context, open_missing=True)  # Opened, restored and in front first.
+    if isinstance(window, str):
+        return ToolOutcome("failed", window)
+    if secure_window(window):
+        return ToolOutcome("failed", SECURE_REASON)
     name = label(window)
-    if window.minimized:
-        return ToolOutcome("failed", f"{name} is minimised; restore it first to read it.")
     read = _read(context, window)
     if isinstance(read, str):
         return ToolOutcome("failed", f"Could not read {name}: {read}.", data={"window": window.title})
@@ -413,6 +655,8 @@ def _click_action(row: dict, args: dict) -> str | None:
     actions = row.get("actions", ())
     if "toggle" in actions:
         return "toggle"
+    if "expand" in actions and "invoke" in actions:  # A menu or drop-down: opening it changes nothing.
+        return "collapse" if row.get("expanded") else "expand"
     if "invoke" in actions:
         return "invoke"
     if "select" in actions:
@@ -498,6 +742,12 @@ def _click(args: dict, context: ToolContext) -> ToolOutcome:
     action = _click_action(target.row, args)
     if action is None:
         return ToolOutcome("failed", f"{target.row['name']} cannot be clicked.")
+    if (remembered is None or remembered.row is None) and action not in {"expand", "collapse"} \
+            and _click_risk(target, args)[0] >= DISRUPTIVE:
+        # The policy could not see this control when it decided (the app was opened or a pane shown
+        # only now): never click a risky one unchecked.
+        return ToolOutcome("failed", f"{target.row['name']} in {label(target.window)} needs your OK first, and it "
+                                     "only showed up now. Ask me again to click it.")
     _remember_target(context, target.window)
     name, window = target.row["name"], label(target.window)
     result, after, before_windows, after_windows = _act(context, target, action,
@@ -579,7 +829,9 @@ def _set_field(args: dict, context: ToolContext) -> ToolOutcome:
     desktop, row, text = context.desktop, target.row, args["text"]
     field, window = row["name"], label(target.window)
     done = f"filled in {field} in {window}"
-    if "set_value" in row.get("actions", ()):
+    # A search or find box reacts to typing (suggestions, results), not to a value set in code: typed.
+    search_box = bool(re.search(r"\b(?:search|find)\b", f"{field} {args['field']}", re.I))
+    if "set_value" in row.get("actions", ()) and not (search_box and "focus" in row.get("actions", ())):
         result = desktop.act_control(target.window.handle, row["key"], "set_value", text=text)
         context.ui_memo.clear()
         if isinstance(result, dict) and result.get("status") == "ok" and result.get("value_matches") is True:
@@ -645,10 +897,11 @@ def _scroll(args: dict, context: ToolContext) -> ToolOutcome:
     target = _scroll_target(args, context, fresh=True)
     if target.failure or target.row is None or target.decision is not None:
         where = label(target.window) if target.window is not None else "that window"
-        return ToolOutcome("failed", target.failure if target.failure else f"Nothing in {where} can be scrolled.")
+        return ToolOutcome("failed", target.failure if target.failure else f"Nothing in {where} can be scrolled."
+                                     + _seen(target.read))
     _remember_target(context, target.window)
     direction = args["direction"]
-    name = target.row["name"] or "the page"
+    name = target.row["name"] if target.row["name"] and target.row.get("depth", 99) > 0 else "the page"
     window = label(target.window)
     result, after, before_windows, after_windows = _act(context, target, "scroll", direction=direction)
     if result.get("status") != "ok":
@@ -743,9 +996,12 @@ def _keys_check(args: dict, context: ToolContext):
         return deny(f"{args['keys']} is not a shortcut Aqua presses. It presses common ones such as Ctrl+S, Ctrl+Z, "
                     "Ctrl+F, Ctrl+T, Escape, Tab and the arrow keys.")
     window = _shortcut_window(args, context)
+    if args.get("window") and any(context.desktop.is_terminal(w) for w in find_windows(context.desktop, args["window"])):
+        return deny("Aqua does not press shortcuts in terminals or the window it is running in.")
     if window is None:
-        return deny("No app window is open to press it in." if not args.get("window")
-                    else f"No open window matches {args['window']}.")
+        if args.get("window") or requested_app(context):
+            return None  # The app is opened first when the shortcut runs.
+        return deny("No app window is open to press it in.")
     if secure_window(window):
         return deny(SECURE_REASON)
     if context.desktop.is_terminal(window):
@@ -766,13 +1022,14 @@ def _pretty(keys: tuple[str, ...]) -> str:
 
 def _press(args: dict, context: ToolContext) -> ToolOutcome:
     keys = parse_shortcut(args["keys"])
-    window = _shortcut_window(args, context)
-    if keys is None or window is None:
+    if keys is None:
+        return ToolOutcome("failed", "Nothing was pressed.")
+    window = ready_window(args, context, open_missing=True)
+    if isinstance(window, str):
+        return ToolOutcome("failed", window.replace("nothing was done", "nothing was pressed"))
+    if secure_window(window) or context.desktop.is_terminal(window):
         return ToolOutcome("failed", "Nothing was pressed.")
     desktop, name, pretty = context.desktop, label(window), _pretty(keys)
-    front = desktop.foreground()
-    if (front is None or front.handle != window.handle) and not desktop.focus(window.handle):
-        return ToolOutcome("failed", f"Could not bring {name} to the front, so nothing was pressed.")
     _remember_target(context, window)
     before = _read(context, window)
     windows_before = {w.handle: w.title for w in desktop.windows()}

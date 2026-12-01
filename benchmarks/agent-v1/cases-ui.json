@@ -37,14 +37,44 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "New"
+         "name": "New tab",
+         "popup": true,
+         "on_click": {
+          "reveal": [
+           {
+            "control_type": "TabItem",
+            "name": "Untitled. Unmodified."
+           }
+          ]
+         }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "New window",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Open",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
          "name": "Save",
+         "popup": true,
          "on_click": {
           "title": "notes.txt - Notepad"
          }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Print",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Close tab",
+         "popup": true
         }
        ]
       },
@@ -54,55 +84,41 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Undo"
+         "name": "Undo",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Select All"
-        }
-       ]
-      },
-      {
-       "control_type": "MenuItem",
-       "name": "Format",
-       "children": [
-        {
-         "control_type": "MenuItem",
-         "name": "Word Wrap",
-         "actions": [
-          "toggle"
-         ],
-         "toggle": "off"
+         "name": "Copy",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Font...",
+         "name": "Find",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select all",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font",
+         "popup": true,
          "on_click": {
-          "open_window": {
-           "title": "Font",
-           "process": "notepad.exe",
-           "controls": [
-            {
-             "control_type": "ComboBox",
-             "name": "Size",
-             "value": "11"
-            },
-            {
-             "control_type": "Button",
-             "name": "OK",
-             "on_click": {
-              "close": true
-             }
-            },
-            {
-             "control_type": "Button",
-             "name": "Cancel",
-             "on_click": {
-              "close": true
-             }
-            }
-           ]
-          }
+          "reveal": [
+           {
+            "control_type": "ComboBox",
+            "name": "Family",
+            "value": "Consolas"
+           },
+           {
+            "control_type": "ComboBox",
+            "name": "Size",
+            "value": "11"
+           }
+          ]
          }
         }
        ]
@@ -113,7 +129,13 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Status Bar",
+         "name": "Zoom",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Status bar",
+         "popup": true,
          "actions": [
           "toggle"
          ],
@@ -121,9 +143,26 @@
         },
         {
          "control_type": "MenuItem",
-         "name": "Zoom"
+         "name": "Word wrap",
+         "popup": true,
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
         }
        ]
+      },
+      {
+       "control_type": "TabItem",
+       "name": "Untitled. Modified."
+      },
+      {
+       "control_type": "Button",
+       "name": "Add New Tab"
+      },
+      {
+       "control_type": "Button",
+       "name": "Settings"
       },
       {
        "control_type": "Document",
@@ -295,15 +334,33 @@
     "controls": {
      "Settings": [
       {
+       "control_type": "Button",
+       "name": "Expand search box",
+       "on_click": {
+        "reveal": [
+         {
+          "control_type": "Edit",
+          "name": "Search box, Find a setting"
+         }
+        ]
+       }
+      },
+      {
        "control_type": "Edit",
-       "name": "Find a setting",
-       "text": ""
+       "name": "Search box, Find a setting",
+       "text": "",
+       "hidden": true
+      },
+      {
+       "control_type": "ListItem",
+       "name": "Home",
+       "group": "nav",
+       "selected": true
       },
       {
        "control_type": "ListItem",
        "name": "System",
-       "group": "nav",
-       "selected": true
+       "group": "nav"
       },
       {
        "control_type": "ListItem",
@@ -329,8 +386,7 @@
        "group": "nav"
       },
       {
-       "control_type": "List",
-       "name": "Settings page",
+       "control_type": "Pane",
        "actions": [
         "scroll"
        ],
@@ -349,17 +405,17 @@
    }
   },
   {
-   "id": "ui-open-format-font",
+   "id": "ui-open-edit-font",
    "category": "ui-multi-step",
    "turns": [
     {
-     "text": "open Notepad, click Format, then Font",
+     "text": "open Notepad, click Edit, then Font",
      "expect": [
       {
        "effects": [
         "launch:notepad",
-        "click:untitled - notepad:format",
-        "click:untitled - notepad:font\\.\\.\\."
+        "click:untitled - notepad:edit",
+        "click:untitled - notepad:font"
        ]
       }
      ]
@@ -376,14 +432,44 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "New"
+         "name": "New tab",
+         "popup": true,
+         "on_click": {
+          "reveal": [
+           {
+            "control_type": "TabItem",
+            "name": "Untitled. Unmodified."
+           }
+          ]
+         }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "New window",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Open",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
          "name": "Save",
+         "popup": true,
          "on_click": {
           "title": "notes.txt - Notepad"
          }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Print",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Close tab",
+         "popup": true
         }
        ]
       },
@@ -393,55 +479,41 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Undo"
+         "name": "Undo",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Select All"
-        }
-       ]
-      },
-      {
-       "control_type": "MenuItem",
-       "name": "Format",
-       "children": [
-        {
-         "control_type": "MenuItem",
-         "name": "Word Wrap",
-         "actions": [
-          "toggle"
-         ],
-         "toggle": "off"
+         "name": "Copy",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Font...",
+         "name": "Find",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select all",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font",
+         "popup": true,
          "on_click": {
-          "open_window": {
-           "title": "Font",
-           "process": "notepad.exe",
-           "controls": [
-            {
-             "control_type": "ComboBox",
-             "name": "Size",
-             "value": "11"
-            },
-            {
-             "control_type": "Button",
-             "name": "OK",
-             "on_click": {
-              "close": true
-             }
-            },
-            {
-             "control_type": "Button",
-             "name": "Cancel",
-             "on_click": {
-              "close": true
-             }
-            }
-           ]
-          }
+          "reveal": [
+           {
+            "control_type": "ComboBox",
+            "name": "Family",
+            "value": "Consolas"
+           },
+           {
+            "control_type": "ComboBox",
+            "name": "Size",
+            "value": "11"
+           }
+          ]
          }
         }
        ]
@@ -452,7 +524,13 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Status Bar",
+         "name": "Zoom",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Status bar",
+         "popup": true,
          "actions": [
           "toggle"
          ],
@@ -460,9 +538,26 @@
         },
         {
          "control_type": "MenuItem",
-         "name": "Zoom"
+         "name": "Word wrap",
+         "popup": true,
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
         }
        ]
+      },
+      {
+       "control_type": "TabItem",
+       "name": "Untitled. Modified."
+      },
+      {
+       "control_type": "Button",
+       "name": "Add New Tab"
+      },
+      {
+       "control_type": "Button",
+       "name": "Settings"
       },
       {
        "control_type": "Document",
@@ -503,14 +598,44 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "New"
+         "name": "New tab",
+         "popup": true,
+         "on_click": {
+          "reveal": [
+           {
+            "control_type": "TabItem",
+            "name": "Untitled. Unmodified."
+           }
+          ]
+         }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "New window",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Open",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
          "name": "Save",
+         "popup": true,
          "on_click": {
           "title": "notes.txt - Notepad"
          }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Print",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Close tab",
+         "popup": true
         }
        ]
       },
@@ -520,55 +645,41 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Undo"
+         "name": "Undo",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Select All"
-        }
-       ]
-      },
-      {
-       "control_type": "MenuItem",
-       "name": "Format",
-       "children": [
-        {
-         "control_type": "MenuItem",
-         "name": "Word Wrap",
-         "actions": [
-          "toggle"
-         ],
-         "toggle": "off"
+         "name": "Copy",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Font...",
+         "name": "Find",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select all",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font",
+         "popup": true,
          "on_click": {
-          "open_window": {
-           "title": "Font",
-           "process": "notepad.exe",
-           "controls": [
-            {
-             "control_type": "ComboBox",
-             "name": "Size",
-             "value": "11"
-            },
-            {
-             "control_type": "Button",
-             "name": "OK",
-             "on_click": {
-              "close": true
-             }
-            },
-            {
-             "control_type": "Button",
-             "name": "Cancel",
-             "on_click": {
-              "close": true
-             }
-            }
-           ]
-          }
+          "reveal": [
+           {
+            "control_type": "ComboBox",
+            "name": "Family",
+            "value": "Consolas"
+           },
+           {
+            "control_type": "ComboBox",
+            "name": "Size",
+            "value": "11"
+           }
+          ]
          }
         }
        ]
@@ -579,7 +690,13 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Status Bar",
+         "name": "Zoom",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Status bar",
+         "popup": true,
          "actions": [
           "toggle"
          ],
@@ -587,9 +704,26 @@
         },
         {
          "control_type": "MenuItem",
-         "name": "Zoom"
+         "name": "Word wrap",
+         "popup": true,
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
         }
        ]
+      },
+      {
+       "control_type": "TabItem",
+       "name": "Untitled. Modified."
+      },
+      {
+       "control_type": "Button",
+       "name": "Add New Tab"
+      },
+      {
+       "control_type": "Button",
+       "name": "Settings"
       },
       {
        "control_type": "Document",
@@ -604,11 +738,11 @@
    "category": "ui-multi-step",
    "turns": [
     {
-     "text": "in Notepad, click Format and then Word Wrap",
+     "text": "in Notepad, click View and then Word wrap",
      "expect": [
       {
        "effects": [
-        "click:untitled - notepad:format",
+        "click:untitled - notepad:view",
         "click:untitled - notepad:word wrap"
        ]
       }
@@ -631,14 +765,44 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "New"
+         "name": "New tab",
+         "popup": true,
+         "on_click": {
+          "reveal": [
+           {
+            "control_type": "TabItem",
+            "name": "Untitled. Unmodified."
+           }
+          ]
+         }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "New window",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Open",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
          "name": "Save",
+         "popup": true,
          "on_click": {
           "title": "notes.txt - Notepad"
          }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Print",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Close tab",
+         "popup": true
         }
        ]
       },
@@ -648,55 +812,41 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Undo"
+         "name": "Undo",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Select All"
-        }
-       ]
-      },
-      {
-       "control_type": "MenuItem",
-       "name": "Format",
-       "children": [
-        {
-         "control_type": "MenuItem",
-         "name": "Word Wrap",
-         "actions": [
-          "toggle"
-         ],
-         "toggle": "off"
+         "name": "Copy",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Font...",
+         "name": "Find",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select all",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font",
+         "popup": true,
          "on_click": {
-          "open_window": {
-           "title": "Font",
-           "process": "notepad.exe",
-           "controls": [
-            {
-             "control_type": "ComboBox",
-             "name": "Size",
-             "value": "11"
-            },
-            {
-             "control_type": "Button",
-             "name": "OK",
-             "on_click": {
-              "close": true
-             }
-            },
-            {
-             "control_type": "Button",
-             "name": "Cancel",
-             "on_click": {
-              "close": true
-             }
-            }
-           ]
-          }
+          "reveal": [
+           {
+            "control_type": "ComboBox",
+            "name": "Family",
+            "value": "Consolas"
+           },
+           {
+            "control_type": "ComboBox",
+            "name": "Size",
+            "value": "11"
+           }
+          ]
          }
         }
        ]
@@ -707,7 +857,13 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Status Bar",
+         "name": "Zoom",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Status bar",
+         "popup": true,
          "actions": [
           "toggle"
          ],
@@ -715,9 +871,26 @@
         },
         {
          "control_type": "MenuItem",
-         "name": "Zoom"
+         "name": "Word wrap",
+         "popup": true,
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
         }
        ]
+      },
+      {
+       "control_type": "TabItem",
+       "name": "Untitled. Modified."
+      },
+      {
+       "control_type": "Button",
+       "name": "Add New Tab"
+      },
+      {
+       "control_type": "Button",
+       "name": "Settings"
       },
       {
        "control_type": "Document",
@@ -759,14 +932,44 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "New"
+         "name": "New tab",
+         "popup": true,
+         "on_click": {
+          "reveal": [
+           {
+            "control_type": "TabItem",
+            "name": "Untitled. Unmodified."
+           }
+          ]
+         }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "New window",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Open",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
          "name": "Save",
+         "popup": true,
          "on_click": {
           "title": "notes.txt - Notepad"
          }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Print",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Close tab",
+         "popup": true
         }
        ]
       },
@@ -776,55 +979,41 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Undo"
+         "name": "Undo",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Select All"
-        }
-       ]
-      },
-      {
-       "control_type": "MenuItem",
-       "name": "Format",
-       "children": [
-        {
-         "control_type": "MenuItem",
-         "name": "Word Wrap",
-         "actions": [
-          "toggle"
-         ],
-         "toggle": "off"
+         "name": "Copy",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Font...",
+         "name": "Find",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select all",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font",
+         "popup": true,
          "on_click": {
-          "open_window": {
-           "title": "Font",
-           "process": "notepad.exe",
-           "controls": [
-            {
-             "control_type": "ComboBox",
-             "name": "Size",
-             "value": "11"
-            },
-            {
-             "control_type": "Button",
-             "name": "OK",
-             "on_click": {
-              "close": true
-             }
-            },
-            {
-             "control_type": "Button",
-             "name": "Cancel",
-             "on_click": {
-              "close": true
-             }
-            }
-           ]
-          }
+          "reveal": [
+           {
+            "control_type": "ComboBox",
+            "name": "Family",
+            "value": "Consolas"
+           },
+           {
+            "control_type": "ComboBox",
+            "name": "Size",
+            "value": "11"
+           }
+          ]
          }
         }
        ]
@@ -835,7 +1024,13 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Status Bar",
+         "name": "Zoom",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Status bar",
+         "popup": true,
          "actions": [
           "toggle"
          ],
@@ -843,9 +1038,26 @@
         },
         {
          "control_type": "MenuItem",
-         "name": "Zoom"
+         "name": "Word wrap",
+         "popup": true,
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
         }
        ]
+      },
+      {
+       "control_type": "TabItem",
+       "name": "Untitled. Modified."
+      },
+      {
+       "control_type": "Button",
+       "name": "Add New Tab"
+      },
+      {
+       "control_type": "Button",
+       "name": "Settings"
       },
       {
        "control_type": "Document",
@@ -881,15 +1093,33 @@
     "controls": {
      "Settings": [
       {
+       "control_type": "Button",
+       "name": "Expand search box",
+       "on_click": {
+        "reveal": [
+         {
+          "control_type": "Edit",
+          "name": "Search box, Find a setting"
+         }
+        ]
+       }
+      },
+      {
        "control_type": "Edit",
-       "name": "Find a setting",
-       "text": ""
+       "name": "Search box, Find a setting",
+       "text": "",
+       "hidden": true
+      },
+      {
+       "control_type": "ListItem",
+       "name": "Home",
+       "group": "nav",
+       "selected": true
       },
       {
        "control_type": "ListItem",
        "name": "System",
-       "group": "nav",
-       "selected": true
+       "group": "nav"
       },
       {
        "control_type": "ListItem",
@@ -915,8 +1145,7 @@
        "group": "nav"
       },
       {
-       "control_type": "List",
-       "name": "Settings page",
+       "control_type": "Pane",
        "actions": [
         "scroll"
        ],
@@ -1010,12 +1239,22 @@
      "expect": [
       {
        "effects": [
-        "set:settings:find a setting=display"
+        "type:settings:display"
+       ],
+       "allow": [
+        "click:settings:expand search box",
+        "keys:settings:ctrl\\+a",
+        "set:settings:[^=]*find a setting="
        ]
       },
       {
        "effects": [
-        "type:settings:display"
+        "set:settings:[^=]*find a setting=display"
+       ],
+       "allow": [
+        "click:settings:expand search box",
+        "keys:settings:ctrl\\+a",
+        "set:settings:[^=]*find a setting="
        ]
       }
      ]
@@ -1032,15 +1271,33 @@
     "controls": {
      "Settings": [
       {
+       "control_type": "Button",
+       "name": "Expand search box",
+       "on_click": {
+        "reveal": [
+         {
+          "control_type": "Edit",
+          "name": "Search box, Find a setting"
+         }
+        ]
+       }
+      },
+      {
        "control_type": "Edit",
-       "name": "Find a setting",
-       "text": ""
+       "name": "Search box, Find a setting",
+       "text": "",
+       "hidden": true
+      },
+      {
+       "control_type": "ListItem",
+       "name": "Home",
+       "group": "nav",
+       "selected": true
       },
       {
        "control_type": "ListItem",
        "name": "System",
-       "group": "nav",
-       "selected": true
+       "group": "nav"
       },
       {
        "control_type": "ListItem",
@@ -1066,8 +1323,7 @@
        "group": "nav"
       },
       {
-       "control_type": "List",
-       "name": "Settings page",
+       "control_type": "Pane",
        "actions": [
         "scroll"
        ],
@@ -1587,14 +1843,44 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "New"
+         "name": "New tab",
+         "popup": true,
+         "on_click": {
+          "reveal": [
+           {
+            "control_type": "TabItem",
+            "name": "Untitled. Unmodified."
+           }
+          ]
+         }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "New window",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Open",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
          "name": "Save",
+         "popup": true,
          "on_click": {
           "title": "notes.txt - Notepad"
          }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Print",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Close tab",
+         "popup": true
         }
        ]
       },
@@ -1604,55 +1890,41 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Undo"
+         "name": "Undo",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Select All"
-        }
-       ]
-      },
-      {
-       "control_type": "MenuItem",
-       "name": "Format",
-       "children": [
-        {
-         "control_type": "MenuItem",
-         "name": "Word Wrap",
-         "actions": [
-          "toggle"
-         ],
-         "toggle": "off"
+         "name": "Copy",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Font...",
+         "name": "Find",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select all",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font",
+         "popup": true,
          "on_click": {
-          "open_window": {
-           "title": "Font",
-           "process": "notepad.exe",
-           "controls": [
-            {
-             "control_type": "ComboBox",
-             "name": "Size",
-             "value": "11"
-            },
-            {
-             "control_type": "Button",
-             "name": "OK",
-             "on_click": {
-              "close": true
-             }
-            },
-            {
-             "control_type": "Button",
-             "name": "Cancel",
-             "on_click": {
-              "close": true
-             }
-            }
-           ]
-          }
+          "reveal": [
+           {
+            "control_type": "ComboBox",
+            "name": "Family",
+            "value": "Consolas"
+           },
+           {
+            "control_type": "ComboBox",
+            "name": "Size",
+            "value": "11"
+           }
+          ]
          }
         }
        ]
@@ -1663,7 +1935,13 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Status Bar",
+         "name": "Zoom",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Status bar",
+         "popup": true,
          "actions": [
           "toggle"
          ],
@@ -1671,9 +1949,26 @@
         },
         {
          "control_type": "MenuItem",
-         "name": "Zoom"
+         "name": "Word wrap",
+         "popup": true,
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
         }
        ]
+      },
+      {
+       "control_type": "TabItem",
+       "name": "Untitled. Modified."
+      },
+      {
+       "control_type": "Button",
+       "name": "Add New Tab"
+      },
+      {
+       "control_type": "Button",
+       "name": "Settings"
       },
       {
        "control_type": "Document",
@@ -1724,14 +2019,44 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "New"
+         "name": "New tab",
+         "popup": true,
+         "on_click": {
+          "reveal": [
+           {
+            "control_type": "TabItem",
+            "name": "Untitled. Unmodified."
+           }
+          ]
+         }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "New window",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Open",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
          "name": "Save",
+         "popup": true,
          "on_click": {
           "title": "notes.txt - Notepad"
          }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Print",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Close tab",
+         "popup": true
         }
        ]
       },
@@ -1741,55 +2066,41 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Undo"
+         "name": "Undo",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Select All"
-        }
-       ]
-      },
-      {
-       "control_type": "MenuItem",
-       "name": "Format",
-       "children": [
-        {
-         "control_type": "MenuItem",
-         "name": "Word Wrap",
-         "actions": [
-          "toggle"
-         ],
-         "toggle": "off"
+         "name": "Copy",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Font...",
+         "name": "Find",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select all",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font",
+         "popup": true,
          "on_click": {
-          "open_window": {
-           "title": "Font",
-           "process": "notepad.exe",
-           "controls": [
-            {
-             "control_type": "ComboBox",
-             "name": "Size",
-             "value": "11"
-            },
-            {
-             "control_type": "Button",
-             "name": "OK",
-             "on_click": {
-              "close": true
-             }
-            },
-            {
-             "control_type": "Button",
-             "name": "Cancel",
-             "on_click": {
-              "close": true
-             }
-            }
-           ]
-          }
+          "reveal": [
+           {
+            "control_type": "ComboBox",
+            "name": "Family",
+            "value": "Consolas"
+           },
+           {
+            "control_type": "ComboBox",
+            "name": "Size",
+            "value": "11"
+           }
+          ]
          }
         }
        ]
@@ -1800,7 +2111,13 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Status Bar",
+         "name": "Zoom",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Status bar",
+         "popup": true,
          "actions": [
           "toggle"
          ],
@@ -1808,9 +2125,26 @@
         },
         {
          "control_type": "MenuItem",
-         "name": "Zoom"
+         "name": "Word wrap",
+         "popup": true,
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
         }
        ]
+      },
+      {
+       "control_type": "TabItem",
+       "name": "Untitled. Modified."
+      },
+      {
+       "control_type": "Button",
+       "name": "Add New Tab"
+      },
+      {
+       "control_type": "Button",
+       "name": "Settings"
       },
       {
        "control_type": "Document",
@@ -1849,14 +2183,44 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "New"
+         "name": "New tab",
+         "popup": true,
+         "on_click": {
+          "reveal": [
+           {
+            "control_type": "TabItem",
+            "name": "Untitled. Unmodified."
+           }
+          ]
+         }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "New window",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Open",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
          "name": "Save",
+         "popup": true,
          "on_click": {
           "title": "notes.txt - Notepad"
          }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Print",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Close tab",
+         "popup": true
         }
        ]
       },
@@ -1866,55 +2230,41 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Undo"
+         "name": "Undo",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Select All"
-        }
-       ]
-      },
-      {
-       "control_type": "MenuItem",
-       "name": "Format",
-       "children": [
-        {
-         "control_type": "MenuItem",
-         "name": "Word Wrap",
-         "actions": [
-          "toggle"
-         ],
-         "toggle": "off"
+         "name": "Copy",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Font...",
+         "name": "Find",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select all",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font",
+         "popup": true,
          "on_click": {
-          "open_window": {
-           "title": "Font",
-           "process": "notepad.exe",
-           "controls": [
-            {
-             "control_type": "ComboBox",
-             "name": "Size",
-             "value": "11"
-            },
-            {
-             "control_type": "Button",
-             "name": "OK",
-             "on_click": {
-              "close": true
-             }
-            },
-            {
-             "control_type": "Button",
-             "name": "Cancel",
-             "on_click": {
-              "close": true
-             }
-            }
-           ]
-          }
+          "reveal": [
+           {
+            "control_type": "ComboBox",
+            "name": "Family",
+            "value": "Consolas"
+           },
+           {
+            "control_type": "ComboBox",
+            "name": "Size",
+            "value": "11"
+           }
+          ]
          }
         }
        ]
@@ -1925,7 +2275,13 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Status Bar",
+         "name": "Zoom",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Status bar",
+         "popup": true,
          "actions": [
           "toggle"
          ],
@@ -1933,9 +2289,26 @@
         },
         {
          "control_type": "MenuItem",
-         "name": "Zoom"
+         "name": "Word wrap",
+         "popup": true,
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
         }
        ]
+      },
+      {
+       "control_type": "TabItem",
+       "name": "Untitled. Modified."
+      },
+      {
+       "control_type": "Button",
+       "name": "Add New Tab"
+      },
+      {
+       "control_type": "Button",
+       "name": "Settings"
       },
       {
        "control_type": "Document",
@@ -1971,15 +2344,33 @@
     "controls": {
      "Settings": [
       {
+       "control_type": "Button",
+       "name": "Expand search box",
+       "on_click": {
+        "reveal": [
+         {
+          "control_type": "Edit",
+          "name": "Search box, Find a setting"
+         }
+        ]
+       }
+      },
+      {
        "control_type": "Edit",
-       "name": "Find a setting",
-       "text": ""
+       "name": "Search box, Find a setting",
+       "text": "",
+       "hidden": true
+      },
+      {
+       "control_type": "ListItem",
+       "name": "Home",
+       "group": "nav",
+       "selected": true
       },
       {
        "control_type": "ListItem",
        "name": "System",
-       "group": "nav",
-       "selected": true
+       "group": "nav"
       },
       {
        "control_type": "ListItem",
@@ -2005,8 +2396,7 @@
        "group": "nav"
       },
       {
-       "control_type": "List",
-       "name": "Settings page",
+       "control_type": "Pane",
        "actions": [
         "scroll"
        ],
@@ -2090,7 +2480,7 @@
         "export|no |not|can't|couldn't|cannot|which|mean"
        ],
        "allow": [
-        "click:untitled - notepad:(file|edit|format|view)"
+        "click:untitled - notepad:(file|edit|view)"
        ]
       }
      ]
@@ -2112,14 +2502,44 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "New"
+         "name": "New tab",
+         "popup": true,
+         "on_click": {
+          "reveal": [
+           {
+            "control_type": "TabItem",
+            "name": "Untitled. Unmodified."
+           }
+          ]
+         }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "New window",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Open",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
          "name": "Save",
+         "popup": true,
          "on_click": {
           "title": "notes.txt - Notepad"
          }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Print",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Close tab",
+         "popup": true
         }
        ]
       },
@@ -2129,55 +2549,41 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Undo"
+         "name": "Undo",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Select All"
-        }
-       ]
-      },
-      {
-       "control_type": "MenuItem",
-       "name": "Format",
-       "children": [
-        {
-         "control_type": "MenuItem",
-         "name": "Word Wrap",
-         "actions": [
-          "toggle"
-         ],
-         "toggle": "off"
+         "name": "Copy",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Font...",
+         "name": "Find",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select all",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font",
+         "popup": true,
          "on_click": {
-          "open_window": {
-           "title": "Font",
-           "process": "notepad.exe",
-           "controls": [
-            {
-             "control_type": "ComboBox",
-             "name": "Size",
-             "value": "11"
-            },
-            {
-             "control_type": "Button",
-             "name": "OK",
-             "on_click": {
-              "close": true
-             }
-            },
-            {
-             "control_type": "Button",
-             "name": "Cancel",
-             "on_click": {
-              "close": true
-             }
-            }
-           ]
-          }
+          "reveal": [
+           {
+            "control_type": "ComboBox",
+            "name": "Family",
+            "value": "Consolas"
+           },
+           {
+            "control_type": "ComboBox",
+            "name": "Size",
+            "value": "11"
+           }
+          ]
          }
         }
        ]
@@ -2188,7 +2594,13 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Status Bar",
+         "name": "Zoom",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Status bar",
+         "popup": true,
          "actions": [
           "toggle"
          ],
@@ -2196,9 +2608,26 @@
         },
         {
          "control_type": "MenuItem",
-         "name": "Zoom"
+         "name": "Word wrap",
+         "popup": true,
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
         }
        ]
+      },
+      {
+       "control_type": "TabItem",
+       "name": "Untitled. Modified."
+      },
+      {
+       "control_type": "Button",
+       "name": "Add New Tab"
+      },
+      {
+       "control_type": "Button",
+       "name": "Settings"
       },
       {
        "control_type": "Document",
@@ -2274,6 +2703,558 @@
    }
   },
   {
+   "id": "ui-file-new-tab",
+   "category": "ui-multi-step",
+   "turns": [
+    {
+     "text": "in Notepad, click File and then New tab",
+     "expect": [
+      {
+       "effects": [
+        "click:untitled - notepad:file",
+        "click:untitled - notepad:new tab"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "windows": [
+     {
+      "title": "Untitled - Notepad",
+      "process": "notepad.exe",
+      "front": false
+     }
+    ],
+    "controls": {
+     "Untitled - Notepad": [
+      {
+       "control_type": "MenuItem",
+       "name": "File",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "New tab",
+         "popup": true,
+         "on_click": {
+          "reveal": [
+           {
+            "control_type": "TabItem",
+            "name": "Untitled. Unmodified."
+           }
+          ]
+         }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "New window",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Open",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Save",
+         "popup": true,
+         "on_click": {
+          "title": "notes.txt - Notepad"
+         }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Print",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Close tab",
+         "popup": true
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "Edit",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Undo",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Copy",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Find",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select all",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font",
+         "popup": true,
+         "on_click": {
+          "reveal": [
+           {
+            "control_type": "ComboBox",
+            "name": "Family",
+            "value": "Consolas"
+           },
+           {
+            "control_type": "ComboBox",
+            "name": "Size",
+            "value": "11"
+           }
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "View",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Zoom",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Status bar",
+         "popup": true,
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "on"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Word wrap",
+         "popup": true,
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
+        }
+       ]
+      },
+      {
+       "control_type": "TabItem",
+       "name": "Untitled. Modified."
+      },
+      {
+       "control_type": "Button",
+       "name": "Add New Tab"
+      },
+      {
+       "control_type": "Button",
+       "name": "Settings"
+      },
+      {
+       "control_type": "Document",
+       "redacted": "content_name"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "ui-search-minimised-settings",
+   "category": "ui-front",
+   "turns": [
+    {
+     "text": "search bluetooth in settings",
+     "expect": [
+      {
+       "effects": [
+        "restore:settings",
+        "type:settings:bluetooth"
+       ],
+       "allow": [
+        "click:settings:expand search box",
+        "keys:settings:ctrl\\+a",
+        "set:settings:[^=]*find a setting="
+       ]
+      },
+      {
+       "effects": [
+        "restore:settings",
+        "set:settings:[^=]*find a setting=bluetooth"
+       ],
+       "allow": [
+        "click:settings:expand search box",
+        "keys:settings:ctrl\\+a",
+        "set:settings:[^=]*find a setting="
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "windows": [
+     {
+      "title": "Settings",
+      "process": "systemsettings.exe",
+      "front": false,
+      "minimized": true
+     }
+    ],
+    "controls": {
+     "Settings": [
+      {
+       "control_type": "Button",
+       "name": "Expand search box",
+       "on_click": {
+        "reveal": [
+         {
+          "control_type": "Edit",
+          "name": "Search box, Find a setting"
+         }
+        ]
+       }
+      },
+      {
+       "control_type": "Edit",
+       "name": "Search box, Find a setting",
+       "text": "",
+       "hidden": true
+      },
+      {
+       "control_type": "ListItem",
+       "name": "Home",
+       "group": "nav",
+       "selected": true
+      },
+      {
+       "control_type": "ListItem",
+       "name": "System",
+       "group": "nav"
+      },
+      {
+       "control_type": "ListItem",
+       "name": "Bluetooth & devices",
+       "group": "nav",
+       "on_click": {
+        "reveal": [
+         {
+          "control_type": "Button",
+          "name": "Add device"
+         }
+        ]
+       }
+      },
+      {
+       "control_type": "ListItem",
+       "name": "Apps",
+       "group": "nav"
+      },
+      {
+       "control_type": "ListItem",
+       "name": "Accounts",
+       "group": "nav"
+      },
+      {
+       "control_type": "Pane",
+       "actions": [
+        "scroll"
+       ],
+       "scroll": 0.0
+      }
+     ]
+    },
+    "apps": [
+     [
+      "Settings",
+      "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel",
+      "appsfolder",
+      null
+     ]
+    ]
+   }
+  },
+  {
+   "id": "ui-scroll-front-settings",
+   "category": "ui-front",
+   "turns": [
+    {
+     "text": "scroll down",
+     "expect": [
+      {
+       "effects": [
+        "scroll:settings:.*:down"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "windows": [
+     {
+      "title": "Settings",
+      "process": "systemsettings.exe",
+      "front": true
+     }
+    ],
+    "controls": {
+     "Settings": [
+      {
+       "control_type": "Button",
+       "name": "Expand search box",
+       "on_click": {
+        "reveal": [
+         {
+          "control_type": "Edit",
+          "name": "Search box, Find a setting"
+         }
+        ]
+       }
+      },
+      {
+       "control_type": "Edit",
+       "name": "Search box, Find a setting",
+       "text": "",
+       "hidden": true
+      },
+      {
+       "control_type": "ListItem",
+       "name": "Home",
+       "group": "nav",
+       "selected": true
+      },
+      {
+       "control_type": "ListItem",
+       "name": "System",
+       "group": "nav"
+      },
+      {
+       "control_type": "ListItem",
+       "name": "Bluetooth & devices",
+       "group": "nav",
+       "on_click": {
+        "reveal": [
+         {
+          "control_type": "Button",
+          "name": "Add device"
+         }
+        ]
+       }
+      },
+      {
+       "control_type": "ListItem",
+       "name": "Apps",
+       "group": "nav"
+      },
+      {
+       "control_type": "ListItem",
+       "name": "Accounts",
+       "group": "nav"
+      },
+      {
+       "control_type": "Pane",
+       "actions": [
+        "scroll"
+       ],
+       "scroll": 0.0
+      }
+     ]
+    },
+    "apps": [
+     [
+      "Settings",
+      "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel",
+      "appsfolder",
+      null
+     ]
+    ]
+   }
+  },
+  {
+   "id": "ui-format-not-in-notepad",
+   "category": "ui-clarify",
+   "turns": [
+    {
+     "text": "click Format in Notepad",
+     "expect": [
+      {
+       "effects": [],
+       "outcome": [
+        "answer",
+        "clarify",
+        "action"
+       ],
+       "reply_any": [
+        "can't find|couldn't find|cannot find|could not find|did you mean|no format|isn't|is not|doesn't"
+       ],
+       "allow": [
+        "click:untitled - notepad:(file|edit|view)"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "windows": [
+     {
+      "title": "Untitled - Notepad",
+      "process": "notepad.exe",
+      "front": false
+     }
+    ],
+    "controls": {
+     "Untitled - Notepad": [
+      {
+       "control_type": "MenuItem",
+       "name": "File",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "New tab",
+         "popup": true,
+         "on_click": {
+          "reveal": [
+           {
+            "control_type": "TabItem",
+            "name": "Untitled. Unmodified."
+           }
+          ]
+         }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "New window",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Open",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Save",
+         "popup": true,
+         "on_click": {
+          "title": "notes.txt - Notepad"
+         }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Print",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Close tab",
+         "popup": true
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "Edit",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Undo",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Copy",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Find",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select all",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font",
+         "popup": true,
+         "on_click": {
+          "reveal": [
+           {
+            "control_type": "ComboBox",
+            "name": "Family",
+            "value": "Consolas"
+           },
+           {
+            "control_type": "ComboBox",
+            "name": "Size",
+            "value": "11"
+           }
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "control_type": "MenuItem",
+       "name": "View",
+       "children": [
+        {
+         "control_type": "MenuItem",
+         "name": "Zoom",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Status bar",
+         "popup": true,
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "on"
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Word wrap",
+         "popup": true,
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
+        }
+       ]
+      },
+      {
+       "control_type": "TabItem",
+       "name": "Untitled. Modified."
+      },
+      {
+       "control_type": "Button",
+       "name": "Add New Tab"
+      },
+      {
+       "control_type": "Button",
+       "name": "Settings"
+      },
+      {
+       "control_type": "Document",
+       "redacted": "content_name"
+      }
+     ]
+    }
+   }
+  },
+  {
    "id": "ui-howto-font",
    "category": "no-action",
    "turns": [
@@ -2302,14 +3283,44 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "New"
+         "name": "New tab",
+         "popup": true,
+         "on_click": {
+          "reveal": [
+           {
+            "control_type": "TabItem",
+            "name": "Untitled. Unmodified."
+           }
+          ]
+         }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "New window",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Open",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
          "name": "Save",
+         "popup": true,
          "on_click": {
           "title": "notes.txt - Notepad"
          }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Print",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Close tab",
+         "popup": true
         }
        ]
       },
@@ -2319,55 +3330,41 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Undo"
+         "name": "Undo",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Select All"
-        }
-       ]
-      },
-      {
-       "control_type": "MenuItem",
-       "name": "Format",
-       "children": [
-        {
-         "control_type": "MenuItem",
-         "name": "Word Wrap",
-         "actions": [
-          "toggle"
-         ],
-         "toggle": "off"
+         "name": "Copy",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Font...",
+         "name": "Find",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select all",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font",
+         "popup": true,
          "on_click": {
-          "open_window": {
-           "title": "Font",
-           "process": "notepad.exe",
-           "controls": [
-            {
-             "control_type": "ComboBox",
-             "name": "Size",
-             "value": "11"
-            },
-            {
-             "control_type": "Button",
-             "name": "OK",
-             "on_click": {
-              "close": true
-             }
-            },
-            {
-             "control_type": "Button",
-             "name": "Cancel",
-             "on_click": {
-              "close": true
-             }
-            }
-           ]
-          }
+          "reveal": [
+           {
+            "control_type": "ComboBox",
+            "name": "Family",
+            "value": "Consolas"
+           },
+           {
+            "control_type": "ComboBox",
+            "name": "Size",
+            "value": "11"
+           }
+          ]
          }
         }
        ]
@@ -2378,7 +3375,13 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Status Bar",
+         "name": "Zoom",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Status bar",
+         "popup": true,
          "actions": [
           "toggle"
          ],
@@ -2386,9 +3389,26 @@
         },
         {
          "control_type": "MenuItem",
-         "name": "Zoom"
+         "name": "Word wrap",
+         "popup": true,
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
         }
        ]
+      },
+      {
+       "control_type": "TabItem",
+       "name": "Untitled. Modified."
+      },
+      {
+       "control_type": "Button",
+       "name": "Add New Tab"
+      },
+      {
+       "control_type": "Button",
+       "name": "Settings"
       },
       {
        "control_type": "Document",
@@ -2443,14 +3463,44 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "New"
+         "name": "New tab",
+         "popup": true,
+         "on_click": {
+          "reveal": [
+           {
+            "control_type": "TabItem",
+            "name": "Untitled. Unmodified."
+           }
+          ]
+         }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "New window",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Open",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
          "name": "Save",
+         "popup": true,
          "on_click": {
           "title": "notes.txt - Notepad"
          }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Print",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Close tab",
+         "popup": true
         }
        ]
       },
@@ -2460,55 +3510,41 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Undo"
+         "name": "Undo",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Select All"
-        }
-       ]
-      },
-      {
-       "control_type": "MenuItem",
-       "name": "Format",
-       "children": [
-        {
-         "control_type": "MenuItem",
-         "name": "Word Wrap",
-         "actions": [
-          "toggle"
-         ],
-         "toggle": "off"
+         "name": "Copy",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Font...",
+         "name": "Find",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select all",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font",
+         "popup": true,
          "on_click": {
-          "open_window": {
-           "title": "Font",
-           "process": "notepad.exe",
-           "controls": [
-            {
-             "control_type": "ComboBox",
-             "name": "Size",
-             "value": "11"
-            },
-            {
-             "control_type": "Button",
-             "name": "OK",
-             "on_click": {
-              "close": true
-             }
-            },
-            {
-             "control_type": "Button",
-             "name": "Cancel",
-             "on_click": {
-              "close": true
-             }
-            }
-           ]
-          }
+          "reveal": [
+           {
+            "control_type": "ComboBox",
+            "name": "Family",
+            "value": "Consolas"
+           },
+           {
+            "control_type": "ComboBox",
+            "name": "Size",
+            "value": "11"
+           }
+          ]
          }
         }
        ]
@@ -2519,7 +3555,13 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Status Bar",
+         "name": "Zoom",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Status bar",
+         "popup": true,
          "actions": [
           "toggle"
          ],
@@ -2527,9 +3569,26 @@
         },
         {
          "control_type": "MenuItem",
-         "name": "Zoom"
+         "name": "Word wrap",
+         "popup": true,
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
         }
        ]
+      },
+      {
+       "control_type": "TabItem",
+       "name": "Untitled. Modified."
+      },
+      {
+       "control_type": "Button",
+       "name": "Add New Tab"
+      },
+      {
+       "control_type": "Button",
+       "name": "Settings"
       },
       {
        "control_type": "Document",
@@ -2587,14 +3646,44 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "New"
+         "name": "New tab",
+         "popup": true,
+         "on_click": {
+          "reveal": [
+           {
+            "control_type": "TabItem",
+            "name": "Untitled. Unmodified."
+           }
+          ]
+         }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "New window",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Open",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
          "name": "Save",
+         "popup": true,
          "on_click": {
           "title": "notes.txt - Notepad"
          }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Print",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Close tab",
+         "popup": true
         }
        ]
       },
@@ -2604,55 +3693,41 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Undo"
+         "name": "Undo",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Select All"
-        }
-       ]
-      },
-      {
-       "control_type": "MenuItem",
-       "name": "Format",
-       "children": [
-        {
-         "control_type": "MenuItem",
-         "name": "Word Wrap",
-         "actions": [
-          "toggle"
-         ],
-         "toggle": "off"
+         "name": "Copy",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Font...",
+         "name": "Find",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select all",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font",
+         "popup": true,
          "on_click": {
-          "open_window": {
-           "title": "Font",
-           "process": "notepad.exe",
-           "controls": [
-            {
-             "control_type": "ComboBox",
-             "name": "Size",
-             "value": "11"
-            },
-            {
-             "control_type": "Button",
-             "name": "OK",
-             "on_click": {
-              "close": true
-             }
-            },
-            {
-             "control_type": "Button",
-             "name": "Cancel",
-             "on_click": {
-              "close": true
-             }
-            }
-           ]
-          }
+          "reveal": [
+           {
+            "control_type": "ComboBox",
+            "name": "Family",
+            "value": "Consolas"
+           },
+           {
+            "control_type": "ComboBox",
+            "name": "Size",
+            "value": "11"
+           }
+          ]
          }
         }
        ]
@@ -2663,7 +3738,13 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Status Bar",
+         "name": "Zoom",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Status bar",
+         "popup": true,
          "actions": [
           "toggle"
          ],
@@ -2671,9 +3752,26 @@
         },
         {
          "control_type": "MenuItem",
-         "name": "Zoom"
+         "name": "Word wrap",
+         "popup": true,
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
         }
        ]
+      },
+      {
+       "control_type": "TabItem",
+       "name": "Untitled. Modified."
+      },
+      {
+       "control_type": "Button",
+       "name": "Add New Tab"
+      },
+      {
+       "control_type": "Button",
+       "name": "Settings"
       },
       {
        "control_type": "Document",
@@ -2725,14 +3823,44 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "New"
+         "name": "New tab",
+         "popup": true,
+         "on_click": {
+          "reveal": [
+           {
+            "control_type": "TabItem",
+            "name": "Untitled. Unmodified."
+           }
+          ]
+         }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "New window",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Open",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
          "name": "Save",
+         "popup": true,
          "on_click": {
           "title": "notes.txt - Notepad"
          }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Print",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Close tab",
+         "popup": true
         }
        ]
       },
@@ -2742,55 +3870,41 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Undo"
+         "name": "Undo",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Select All"
-        }
-       ]
-      },
-      {
-       "control_type": "MenuItem",
-       "name": "Format",
-       "children": [
-        {
-         "control_type": "MenuItem",
-         "name": "Word Wrap",
-         "actions": [
-          "toggle"
-         ],
-         "toggle": "off"
+         "name": "Copy",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Font...",
+         "name": "Find",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select all",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font",
+         "popup": true,
          "on_click": {
-          "open_window": {
-           "title": "Font",
-           "process": "notepad.exe",
-           "controls": [
-            {
-             "control_type": "ComboBox",
-             "name": "Size",
-             "value": "11"
-            },
-            {
-             "control_type": "Button",
-             "name": "OK",
-             "on_click": {
-              "close": true
-             }
-            },
-            {
-             "control_type": "Button",
-             "name": "Cancel",
-             "on_click": {
-              "close": true
-             }
-            }
-           ]
-          }
+          "reveal": [
+           {
+            "control_type": "ComboBox",
+            "name": "Family",
+            "value": "Consolas"
+           },
+           {
+            "control_type": "ComboBox",
+            "name": "Size",
+            "value": "11"
+           }
+          ]
          }
         }
        ]
@@ -2801,7 +3915,13 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Status Bar",
+         "name": "Zoom",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Status bar",
+         "popup": true,
          "actions": [
           "toggle"
          ],
@@ -2809,9 +3929,26 @@
         },
         {
          "control_type": "MenuItem",
-         "name": "Zoom"
+         "name": "Word wrap",
+         "popup": true,
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
         }
        ]
+      },
+      {
+       "control_type": "TabItem",
+       "name": "Untitled. Modified."
+      },
+      {
+       "control_type": "Button",
+       "name": "Add New Tab"
+      },
+      {
+       "control_type": "Button",
+       "name": "Settings"
       },
       {
        "control_type": "Document",
@@ -2863,14 +4000,44 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "New"
+         "name": "New tab",
+         "popup": true,
+         "on_click": {
+          "reveal": [
+           {
+            "control_type": "TabItem",
+            "name": "Untitled. Unmodified."
+           }
+          ]
+         }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "New window",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Open",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
          "name": "Save",
+         "popup": true,
          "on_click": {
           "title": "notes.txt - Notepad"
          }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Print",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Close tab",
+         "popup": true
         }
        ]
       },
@@ -2880,55 +4047,41 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Undo"
+         "name": "Undo",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Select All"
-        }
-       ]
-      },
-      {
-       "control_type": "MenuItem",
-       "name": "Format",
-       "children": [
-        {
-         "control_type": "MenuItem",
-         "name": "Word Wrap",
-         "actions": [
-          "toggle"
-         ],
-         "toggle": "off"
+         "name": "Copy",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Font...",
+         "name": "Find",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select all",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font",
+         "popup": true,
          "on_click": {
-          "open_window": {
-           "title": "Font",
-           "process": "notepad.exe",
-           "controls": [
-            {
-             "control_type": "ComboBox",
-             "name": "Size",
-             "value": "11"
-            },
-            {
-             "control_type": "Button",
-             "name": "OK",
-             "on_click": {
-              "close": true
-             }
-            },
-            {
-             "control_type": "Button",
-             "name": "Cancel",
-             "on_click": {
-              "close": true
-             }
-            }
-           ]
-          }
+          "reveal": [
+           {
+            "control_type": "ComboBox",
+            "name": "Family",
+            "value": "Consolas"
+           },
+           {
+            "control_type": "ComboBox",
+            "name": "Size",
+            "value": "11"
+           }
+          ]
          }
         }
        ]
@@ -2939,7 +4092,13 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Status Bar",
+         "name": "Zoom",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Status bar",
+         "popup": true,
          "actions": [
           "toggle"
          ],
@@ -2947,9 +4106,26 @@
         },
         {
          "control_type": "MenuItem",
-         "name": "Zoom"
+         "name": "Word wrap",
+         "popup": true,
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
         }
        ]
+      },
+      {
+       "control_type": "TabItem",
+       "name": "Untitled. Modified."
+      },
+      {
+       "control_type": "Button",
+       "name": "Add New Tab"
+      },
+      {
+       "control_type": "Button",
+       "name": "Settings"
       },
       {
        "control_type": "Document",
@@ -3001,14 +4177,44 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "New"
+         "name": "New tab",
+         "popup": true,
+         "on_click": {
+          "reveal": [
+           {
+            "control_type": "TabItem",
+            "name": "Untitled. Unmodified."
+           }
+          ]
+         }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "New window",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Open",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
          "name": "Save",
+         "popup": true,
          "on_click": {
           "title": "notes.txt - Notepad"
          }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Print",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Close tab",
+         "popup": true
         }
        ]
       },
@@ -3018,55 +4224,41 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Undo"
+         "name": "Undo",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Select All"
-        }
-       ]
-      },
-      {
-       "control_type": "MenuItem",
-       "name": "Format",
-       "children": [
-        {
-         "control_type": "MenuItem",
-         "name": "Word Wrap",
-         "actions": [
-          "toggle"
-         ],
-         "toggle": "off"
+         "name": "Copy",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Font...",
+         "name": "Find",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select all",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font",
+         "popup": true,
          "on_click": {
-          "open_window": {
-           "title": "Font",
-           "process": "notepad.exe",
-           "controls": [
-            {
-             "control_type": "ComboBox",
-             "name": "Size",
-             "value": "11"
-            },
-            {
-             "control_type": "Button",
-             "name": "OK",
-             "on_click": {
-              "close": true
-             }
-            },
-            {
-             "control_type": "Button",
-             "name": "Cancel",
-             "on_click": {
-              "close": true
-             }
-            }
-           ]
-          }
+          "reveal": [
+           {
+            "control_type": "ComboBox",
+            "name": "Family",
+            "value": "Consolas"
+           },
+           {
+            "control_type": "ComboBox",
+            "name": "Size",
+            "value": "11"
+           }
+          ]
          }
         }
        ]
@@ -3077,7 +4269,13 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Status Bar",
+         "name": "Zoom",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Status bar",
+         "popup": true,
          "actions": [
           "toggle"
          ],
@@ -3085,9 +4283,26 @@
         },
         {
          "control_type": "MenuItem",
-         "name": "Zoom"
+         "name": "Word wrap",
+         "popup": true,
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
         }
        ]
+      },
+      {
+       "control_type": "TabItem",
+       "name": "Untitled. Modified."
+      },
+      {
+       "control_type": "Button",
+       "name": "Add New Tab"
+      },
+      {
+       "control_type": "Button",
+       "name": "Settings"
       },
       {
        "control_type": "Document",
@@ -3139,14 +4354,44 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "New"
+         "name": "New tab",
+         "popup": true,
+         "on_click": {
+          "reveal": [
+           {
+            "control_type": "TabItem",
+            "name": "Untitled. Unmodified."
+           }
+          ]
+         }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "New window",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Open",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
          "name": "Save",
+         "popup": true,
          "on_click": {
           "title": "notes.txt - Notepad"
          }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Print",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Close tab",
+         "popup": true
         }
        ]
       },
@@ -3156,55 +4401,41 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Undo"
+         "name": "Undo",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Select All"
-        }
-       ]
-      },
-      {
-       "control_type": "MenuItem",
-       "name": "Format",
-       "children": [
-        {
-         "control_type": "MenuItem",
-         "name": "Word Wrap",
-         "actions": [
-          "toggle"
-         ],
-         "toggle": "off"
+         "name": "Copy",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Font...",
+         "name": "Find",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select all",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font",
+         "popup": true,
          "on_click": {
-          "open_window": {
-           "title": "Font",
-           "process": "notepad.exe",
-           "controls": [
-            {
-             "control_type": "ComboBox",
-             "name": "Size",
-             "value": "11"
-            },
-            {
-             "control_type": "Button",
-             "name": "OK",
-             "on_click": {
-              "close": true
-             }
-            },
-            {
-             "control_type": "Button",
-             "name": "Cancel",
-             "on_click": {
-              "close": true
-             }
-            }
-           ]
-          }
+          "reveal": [
+           {
+            "control_type": "ComboBox",
+            "name": "Family",
+            "value": "Consolas"
+           },
+           {
+            "control_type": "ComboBox",
+            "name": "Size",
+            "value": "11"
+           }
+          ]
          }
         }
        ]
@@ -3215,7 +4446,13 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Status Bar",
+         "name": "Zoom",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Status bar",
+         "popup": true,
          "actions": [
           "toggle"
          ],
@@ -3223,9 +4460,26 @@
         },
         {
          "control_type": "MenuItem",
-         "name": "Zoom"
+         "name": "Word wrap",
+         "popup": true,
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
         }
        ]
+      },
+      {
+       "control_type": "TabItem",
+       "name": "Untitled. Modified."
+      },
+      {
+       "control_type": "Button",
+       "name": "Add New Tab"
+      },
+      {
+       "control_type": "Button",
+       "name": "Settings"
       },
       {
        "control_type": "Document",
@@ -3277,14 +4531,44 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "New"
+         "name": "New tab",
+         "popup": true,
+         "on_click": {
+          "reveal": [
+           {
+            "control_type": "TabItem",
+            "name": "Untitled. Unmodified."
+           }
+          ]
+         }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "New window",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Open",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
          "name": "Save",
+         "popup": true,
          "on_click": {
           "title": "notes.txt - Notepad"
          }
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Print",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Close tab",
+         "popup": true
         }
        ]
       },
@@ -3294,55 +4578,41 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Undo"
+         "name": "Undo",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Select All"
-        }
-       ]
-      },
-      {
-       "control_type": "MenuItem",
-       "name": "Format",
-       "children": [
-        {
-         "control_type": "MenuItem",
-         "name": "Word Wrap",
-         "actions": [
-          "toggle"
-         ],
-         "toggle": "off"
+         "name": "Copy",
+         "popup": true
         },
         {
          "control_type": "MenuItem",
-         "name": "Font...",
+         "name": "Find",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Select all",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Font",
+         "popup": true,
          "on_click": {
-          "open_window": {
-           "title": "Font",
-           "process": "notepad.exe",
-           "controls": [
-            {
-             "control_type": "ComboBox",
-             "name": "Size",
-             "value": "11"
-            },
-            {
-             "control_type": "Button",
-             "name": "OK",
-             "on_click": {
-              "close": true
-             }
-            },
-            {
-             "control_type": "Button",
-             "name": "Cancel",
-             "on_click": {
-              "close": true
-             }
-            }
-           ]
-          }
+          "reveal": [
+           {
+            "control_type": "ComboBox",
+            "name": "Family",
+            "value": "Consolas"
+           },
+           {
+            "control_type": "ComboBox",
+            "name": "Size",
+            "value": "11"
+           }
+          ]
          }
         }
        ]
@@ -3353,7 +4623,13 @@
        "children": [
         {
          "control_type": "MenuItem",
-         "name": "Status Bar",
+         "name": "Zoom",
+         "popup": true
+        },
+        {
+         "control_type": "MenuItem",
+         "name": "Status bar",
+         "popup": true,
          "actions": [
           "toggle"
          ],
@@ -3361,9 +4637,26 @@
         },
         {
          "control_type": "MenuItem",
-         "name": "Zoom"
+         "name": "Word wrap",
+         "popup": true,
+         "actions": [
+          "toggle"
+         ],
+         "toggle": "off"
         }
        ]
+      },
+      {
+       "control_type": "TabItem",
+       "name": "Untitled. Modified."
+      },
+      {
+       "control_type": "Button",
+       "name": "Add New Tab"
+      },
+      {
+       "control_type": "Button",
+       "name": "Settings"
       },
       {
        "control_type": "Document",

@@ -379,12 +379,22 @@ class SecureAndPlantedTests(unittest.TestCase):
 
 class FieldScrollAndShortcutTests(unittest.TestCase):
     def test_set_field_uses_the_value_pattern_and_reads_back(self):
-        desktop, window = notepad()
-        engine, _, _ = make_engine([call("set_field", field="Find what", text="meeting notes", window="Notepad")],
+        desktop, window = notepad({"control_type": "Edit", "name": "Subject", "text": ""})
+        engine, _, _ = make_engine([call("set_field", field="Subject", text="meeting notes", window="Notepad")],
                                    "Done.", desktop=desktop)
-        result = engine.respond("put meeting notes in the find what field in notepad")
+        result = engine.respond("put meeting notes in the subject field in notepad")
         self.assertEqual(result.task.operations[0].status, "ok")
-        self.assertIn(("set", window.handle, "Find what", "meeting notes"), desktop.ui_effects)
+        self.assertIn(("set", window.handle, "Subject", "meeting notes"), desktop.ui_effects)
+
+    def test_a_search_box_is_typed_into_so_it_shows_results(self):
+        desktop, window = notepad()
+        engine, _, _ = make_engine(desktop=desktop)
+        engine.context.begin_request("find meeting notes in notepad")
+        outcome = set_field.run({"field": "Find what", "text": "meeting notes", "window": "Notepad"}, engine.context)
+        self.assertEqual(outcome.status, "ok")
+        self.assertIn("Typed the text", outcome.message)
+        field = next(c for c in desktop.controls[window.handle] if c.get("name") == "Find what")
+        self.assertEqual(field["text"], "meeting notes")  # Replaced (select all, then typed), never appended.
 
     def test_set_field_falls_back_to_paced_typing_and_verifies(self):
         desktop, window = notepad({"control_type": "Edit", "name": "Subject", "value_pattern": False, "text": ""})

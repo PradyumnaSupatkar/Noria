@@ -45,6 +45,7 @@ class ToolContext:
     # and the tool).
     ui_reads: dict = field(default_factory=dict)
     ui_last: int | None = None
+    ui_session: int | None = None   # The window last read or acted on in this conversation
     ui_memo: dict = field(default_factory=dict)
 
     def begin_request(self, request: str = "", earlier: tuple[str, ...] = ()) -> None:

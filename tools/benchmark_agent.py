@@ -70,6 +70,8 @@ def make_desktop(suite: dict, setup: dict) -> FakeDesktop:
     desktop.window_controls = deepcopy(setup.get("window_controls", {}))
     for window in setup.get("windows", ()):
         added = desktop.add_window(window["title"], window["process"], front=window.get("front", False))
+        if window.get("minimized"):
+            desktop.show(added.handle, "minimise")
         for key, controls in setup.get("controls", {}).items():
             if key.casefold() in window["title"].casefold():
                 desktop.controls[added.handle] = deepcopy(controls)  # The fake UI changes them as it is used.

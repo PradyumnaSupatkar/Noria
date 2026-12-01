@@ -12,7 +12,7 @@ import ctypes
 from ctypes import wintypes
 import os
 import sys
-from time import perf_counter
+from time import perf_counter, sleep
 import unicodedata
 
 MAX_ELEMENTS = 32
@@ -21,6 +21,8 @@ SOFT_SECONDS = 3.5
 LABEL_TYPES = frozenset({"Button", "CheckBox", "RadioButton", "Menu", "MenuBar",
                          "MenuItem", "Tab", "TabItem", "ToolBar", "TitleBar", "Window"})
 PRUNED_TYPES = frozenset({"Edit", "Text"})
+# Never labelled from their AutomationId or tooltip either (contents could show there).
+PRIVATE_TYPES = frozenset({"Edit", "Text", "Document"})
 
 
 class BackendUnavailable(RuntimeError):
@@ -59,9 +61,39 @@ class NativeWindows:
             (self.kernel.QueryFullProcessImageNameW, [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
                                                    ctypes.POINTER(wintypes.DWORD)], wintypes.BOOL),
             (self.kernel.GetProcessTimes, [wintypes.HANDLE, *[ctypes.POINTER(_FILETIME)] * 4], wintypes.BOOL),
+            (self.user.GetWindow, [wintypes.HWND, wintypes.UINT], wintypes.HWND),
+            (self.user.GetClassNameW, [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int], ctypes.c_int),
         )
         for function, args, result in signatures:
             function.argtypes, function.restype = args, result
+        self.callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        self.user.EnumWindows.argtypes, self.user.EnumWindows.restype = [self.callback_type, wintypes.LPARAM], wintypes.BOOL
+
+    def owned_popups(self, handle, pids):
+        """Visible popups of the window (menus, flyouts): top-level windows it owns, or popup-class
+        windows of its processes. At most four, never the window itself."""
+        found = []
+
+        def visit(other, _parameter):
+            other = int(other)
+            if other == handle or len(found) >= MAX_POPUPS or not self.is_observable(other):
+                return True
+            pid = wintypes.DWORD()
+            self.user.GetWindowThreadProcessId(other, ctypes.byref(pid))
+            if pid.value not in pids:
+                return True
+            name = ctypes.create_unicode_buffer(128)
+            self.user.GetClassNameW(other, name, 128)
+            owner = int(self.user.GetWindow(other, 4) or 0)  # GW_OWNER
+            if owner == handle or "popup" in name.value.casefold() or name.value == "#32768":
+                found.append(other)
+            return True
+
+        try:
+            self.user.EnumWindows(self.callback_type(visit), 0)
+        except (OSError, ValueError, TypeError):
+            return []
+        return found
 
     def is_observable(self, handle):
         """Fail closed for minimized, cloaked/other-desktop, or unknown windows."""
@@ -146,11 +178,14 @@ def _property(element, name):
 
 
 def safe_control(element, ui, root_pid, depth, parent_index):
-    """Password status precedes *all* names; input/document values are never read.
-    Elements hosted by another process than the window's own are skipped."""
+    """Password status precedes *all* names; input/document values are never read. Elements of
+    other processes than the window's own (``root_pid``, or a set with the app it hosts) are
+    skipped. An offscreen or hidden element shows no name, but its children are still walked
+    (a menu's popup reports itself offscreen while its items are on screen)."""
+    allowed = root_pid if isinstance(root_pid, (set, frozenset)) else {root_pid}
     try:
         pid = int(element.CurrentProcessId)
-        if pid != root_pid:
+        if pid not in allowed:
             return None, False
         password = _property(element, "CurrentIsPassword")
         kind = ui.control_type(element)
@@ -166,7 +201,7 @@ def safe_control(element, ui, root_pid, depth, parent_index):
         return row, False
     if row["visible"] is not True:
         row["redacted"] = "offscreen" if row["visible"] is False else "unavailable"
-        return row, False
+        return row, kind not in PRUNED_TYPES
     if kind in LABEL_TYPES:
         try:
             name = element.CurrentName
@@ -221,8 +256,12 @@ NAMED_TYPES = LABEL_TYPES | frozenset({"ComboBox", "ListItem", "Hyperlink", "Tre
                                        "Spinner", "DataItem", "Group", "List", "Tree", "Header", "HeaderItem",
                                        "AppBar", "Edit"})
 SAFE_VALUE_TYPES = frozenset({"ComboBox", "Slider", "Spinner", "ProgressBar"})
-READ_ELEMENTS = 150
-READ_DEPTH = 12
+READ_ELEMENTS = 300
+READ_DEPTH = 16
+MAX_POPUPS = 4
+POPUP_ELEMENTS = 80
+# A frame window (ApplicationFrameHost) hosts the app's content in a CoreWindow of another process.
+HOSTED_CLASSES = frozenset({"Windows.UI.Core.CoreWindow"})
 MAX_SET_TEXT = 2000
 ACTIONS = frozenset({"invoke", "toggle", "select", "expand", "collapse", "set_value", "scroll", "focus"})
 _TOGGLE = {0: "off", 1: "on", 2: "mixed"}
@@ -338,6 +377,15 @@ def ui_control(element, ui, root_pid, depth, parent_index):
             row.pop("redacted", None)
             row["name"] = clean_label(name)
             row["name_truncated"] = len(name) > 80
+    if not row.get("name") and kind not in PRIVATE_TYPES:
+        # No name: what the app calls the control (AutomationId) and its tooltip, for labelling.
+        for field, prop in (("automation_id", "CurrentAutomationId"), ("help", "CurrentHelpText")):
+            try:
+                value = getattr(element, prop)
+            except Exception:
+                value = ""
+            if isinstance(value, str) and value.strip():
+                row[field] = clean_label(value, 80)
     actions, state = control_state(element, ui, kind)
     if actions:
         try:
@@ -350,7 +398,7 @@ def ui_control(element, ui, root_pid, depth, parent_index):
 
 
 def _window_root(request, native, ui):
-    """((native info, root element, ui), None), or (None, an error result)."""
+    """((native info, root element, ui, allowed pids, popup roots), None), or (None, an error result)."""
     handle = request.get("handle") if type(request) is dict else None
     if type(handle) is not int or handle <= 0:
         return None, {"status": "error"}
@@ -362,19 +410,63 @@ def _window_root(request, native, ui):
     root = ui.bind(handle)
     if int(root.CurrentProcessId) != info["pid"] or int(root.CurrentNativeWindowHandle) != handle:
         return None, {"status": "stale_window"}
-    return (info, root, ui), None
+    pids = {info["pid"]} | _hosted_pids(root, ui)
+    popups = []
+    for popup in getattr(native, "owned_popups", lambda _h, _p: [])(handle, pids):
+        try:
+            element = ui.bind(popup)
+            if int(element.CurrentProcessId) in pids:
+                popups.append(element)
+        except Exception:
+            continue
+    return (info, root, ui, frozenset(pids), popups), None
+
+
+def _hosted_pids(root, ui) -> set:
+    """The process of the app a frame window hosts (Settings in ApplicationFrameHost)."""
+    pids = set()
+    try:
+        child = ui.first_child(root)
+        while child:
+            try:
+                if ui.control_type(child) == "Window" and getattr(child, "CurrentClassName", "") in HOSTED_CLASSES:
+                    pids.add(int(child.CurrentProcessId))
+            except Exception:
+                pass
+            child = ui.next_sibling(child)
+    except Exception:
+        pass
+    return pids
 
 
 def read_handle(request, *, native=None, ui=None):
-    """The window's controls for read_window and the UI tools (see ui_control)."""
+    """The window's controls for read_window and the UI tools (see ui_control): open popups of the
+    window first (a menu or flyout just opened), then the window, including the content of an app
+    it hosts."""
     try:
         found, error = _window_root(request, native, ui)
         if error is not None:
             return error
-        info, root, ui = found
-        controls, truncated = walk_controls(root, ui, info["pid"], perf_counter() + SOFT_SECONDS,
-                                            describe=ui_control, limit=READ_ELEMENTS, max_depth=READ_DEPTH)
-        return {"status": "ok", "controls": controls, "truncated": truncated}
+        info, root, ui, pids, popups = found
+        deadline = perf_counter() + SOFT_SECONDS
+        controls, truncated = [], False
+        for popup in popups:
+            rows, cut = walk_controls(popup, ui, pids, deadline, describe=ui_control, limit=POPUP_ELEMENTS,
+                                      max_depth=READ_DEPTH)
+            offset = len(controls)
+            for row in rows:
+                row["popup"] = True
+                if row.get("parent_index") is not None:
+                    row["parent_index"] += offset
+            controls += rows
+            truncated = truncated or cut
+        offset = len(controls)
+        rows, cut = walk_controls(root, ui, pids, deadline, describe=ui_control,
+                                  limit=max(READ_ELEMENTS - offset, 40), max_depth=READ_DEPTH)
+        for row in rows:
+            if row.get("parent_index") is not None:
+                row["parent_index"] += offset
+        return {"status": "ok", "controls": controls + rows, "truncated": truncated or cut}
     except BackendUnavailable:
         return {"status": "unavailable"}
     except Exception:
@@ -382,14 +474,16 @@ def read_handle(request, *, native=None, ui=None):
 
 
 def find_element(root, ui, root_pid, key, deadline):
-    """The element with this runtime key, found the way read_handle walks (same process only,
-    never inside password fields, edit fields or text)."""
-    queue, visited = deque([(root, 0)]), 0
+    """The element with this runtime key, found the way read_handle walks (the window's processes
+    only, never inside password fields, edit fields or text). ``root`` may be a list of roots
+    (open popups, then the window)."""
+    allowed = root_pid if isinstance(root_pid, (set, frozenset)) else {root_pid}
+    queue, visited = deque([(element, 0) for element in (root if isinstance(root, list) else [root])]), 0
     while queue and visited < READ_ELEMENTS * 2 and perf_counter() < deadline:
         element, depth = queue.popleft()
         visited += 1
         try:
-            if int(element.CurrentProcessId) != root_pid:
+            if int(element.CurrentProcessId) not in allowed:
                 continue
             if _key(element) == key:
                 return element
@@ -434,8 +528,8 @@ def act_handle(request, *, native=None, ui=None):
         found, error = _window_root(request, native, ui)
         if error is not None:
             return error
-        info, root, ui = found
-        element = find_element(root, ui, info["pid"], key, perf_counter() + SOFT_SECONDS)
+        info, root, ui, pids, popups = found
+        element = find_element([*popups, root], ui, pids, key, perf_counter() + SOFT_SECONDS)
         if element is None:
             return {"status": "stale"}
         if _property(element, "CurrentIsPassword") is not False:
@@ -480,7 +574,12 @@ def act_handle(request, *, native=None, ui=None):
         elif action == "scroll":
             before = float(pattern.CurrentVerticalScrollPercent), float(pattern.CurrentHorizontalScrollPercent)
             pattern.Scroll(*_SCROLL[direction])
-            after = float(pattern.CurrentVerticalScrollPercent), float(pattern.CurrentHorizontalScrollPercent)
+            after = before
+            for _ in range(6):  # Apps update the position a little later (WinUI scrolls animate).
+                after = float(pattern.CurrentVerticalScrollPercent), float(pattern.CurrentHorizontalScrollPercent)
+                if after != before:
+                    break
+                sleep(.1)
             result["moved"] = after != before
         else:  # focus
             element.SetFocus()

@@ -218,7 +218,19 @@ _DENIAL = re.compile(
     r"\bi'm\s+(?:unable|not\s+able)\s+to\b|"
     r"\bnot\s+(?:a\s+)?(?:function|tool|feature|capability)\s+(?:that\s+is\s+|that's\s+)?available\b|"
     r"\b(?:function|tool|feature|capability)\s+(?:is\s+)?not\s+available\b|"
-    r"\bno\s+(?:tool|function)\s+(?:is\s+)?(?:available|for\s+(?:that|this))\b", re.I)
+    r"\bno\s+(?:tool|function)\s+(?:is\s+)?(?:available|for\s+(?:that|this))\b|"
+    r"\b(?:available\s+)?(?:tools?|functions?)\s+(?:do\s+not|don't|does\s+not|doesn't|cannot|can't)\s+"
+    r"(?:support|allow|let\s+me|provide)\b|\bnot\s+supported\s+by\s+(?:the\s+|my\s+)?(?:available\s+)?tools?\b|"
+    r"\bno\s+(?:available\s+)?(?:tool|function|way)\s+(?:to|that)\b", re.I)
+
+
+# A claim about the toolset itself ("the available tools do not support scrolling"), rejected when a
+# tool for it exists; a plain limitation ("I can't mute that app on its own") is left as said.
+_NO_TOOL_CLAIM = re.compile(
+    r"\b(?:available\s+)?(?:tools?|functions?)\s+(?:do\s+not|don't|does\s+not|doesn't|cannot|can't)\s+"
+    r"(?:support|allow|let\s+me|provide)\b|\bnot\s+supported\s+by\s+(?:the\s+|my\s+)?(?:available\s+)?tools?\b|"
+    r"\bno\s+(?:available\s+)?(?:tool|function)\s+(?:to|that|for|is\s+available)\b|"
+    r"\bno\s+(?:scrolling|clicking|typing)\s+(?:action|tool|function)\b", re.I)
 
 
 def _denial_nudge(tools: list[str]) -> str:
@@ -1021,6 +1033,15 @@ class AgentEngine:
                         reply = statement_part(without_host_ask(reply)) or (
                             join_phrases([op.done for op in turn.operations]) if acted else
                             "Sorry, I didn't manage to do that." if self._commanded_request(turn) else "Okay.")
+                    failed_ui = self._failed_ui(turn)
+                    if failed_ui is not None:
+                        # A window action failed and nothing after it worked: the host says what really
+                        # happened, never the model's guess or an earlier answer.
+                        reply = failed_ui
+                    elif _NO_TOOL_CLAIM.search(reply.replace("\u2019", "'")) and nudged \
+                            and self._fitting_tools(turn, any_shown=True):
+                        # Still "the tools do not support that" after the nudge, though a tool does it.
+                        reply = "Sorry, I didn't manage to do that."
                     if acted and (not reply or _BARE_DONE.match(reply)) and not any(
                             op.status in {"ok", "unverified", "empty"} for op in turn.operations):
                         # Every step failed or was refused: say what went wrong, never "Done.".
@@ -1149,13 +1170,39 @@ class AgentEngine:
     # not what "I can't change the default browser" was refusing.
     _NO_DENIAL_NUDGE = frozenset({"web", "knowledge"})
 
-    def _fitting_tools(self, turn: _Turn) -> list[str]:
-        """Shown action tools of the groups the request's own words name, for a direct command."""
+    def _fitting_tools(self, turn: _Turn, *, any_shown: bool = False) -> list[str]:
+        """Action tools of the groups the request's own words name, for a direct command: the shown
+        ones, else (``any_shown`` False) the registry's, which are then shown for the nudge."""
         if turn.explain or not self._commanded_request(turn):
             return []
         groups = set(matched_groups(turn.request)) - self._NO_DENIAL_NUDGE
-        return [name for name in turn.tool_names
-                if not self._read_only(name) and self.registry.get(name).group in groups]
+        shown = [name for name in turn.tool_names
+                 if not self._read_only(name) and self.registry.get(name).group in groups]
+        if shown or any_shown:
+            return shown
+        hidden = [name for name in self.registry.names if name not in turn.tool_names and not self._read_only(name)
+                  and self.registry.get(name).group in groups][:3]
+        if hidden:
+            keep = [name for name in turn.tool_names][:MAX_VISIBLE_TOOLS - len(hidden)]
+            turn.tool_names = (*hidden, *keep)
+        return hidden
+
+    def _failed_ui(self, turn: _Turn) -> str | None:
+        """The reply when a window (UI) action failed and nothing after it worked: what was done, then
+        the tool's own reason (which lists what the window shows)."""
+        ui = [index for index, op in enumerate(turn.operations)
+              if self.registry.get(op.tool) is not None and self.registry.get(op.tool).group == "ui"
+              and not self._read_only(op.tool)]
+        if not ui:
+            return None
+        last = turn.operations[ui[-1]]
+        if last.status not in {"failed", "denied"} or any(
+                op.status in {"ok", "unverified"} and not self._read_only(op.tool)
+                for op in turn.operations[ui[-1] + 1:]):
+            return None
+        reason = last.message if last.status == "failed" else "Not done: " + last.message
+        done = join_phrases([op.done for op in turn.operations[:ui[-1]] if op.status in {"ok", "unverified"} and op.done])
+        return f"{done} {reason}".strip() if done else reason
 
     def _promise_offer(self, turn: _Turn, content: str) -> bool:
         """The model promised an action ("I'll open Notepad for you") without a tool call."""

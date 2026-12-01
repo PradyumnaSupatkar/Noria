@@ -308,7 +308,9 @@ class ReadWindowTests(unittest.TestCase):
         desktop = FakeDesktop()
         window = desktop.add_window("Untitled - Notepad", "notepad.exe")
         desktop.show(window.handle, "minimise")
-        self.assertIn("minimised", read_window.run({"window": "notepad"}, context(desktop)).message)
+        outcome = read_window.run({"window": "notepad"}, context(desktop))  # Restored first, then read.
+        self.assertFalse(desktop.window(window.handle).minimized)
+        self.assertIn("Notepad", outcome.message)
         desktop = FakeDesktop()
         desktop.add_window("Untitled - Notepad", "notepad.exe")
         desktop.read_controls = lambda handle: {"status": "timeout"}

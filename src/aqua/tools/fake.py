@@ -164,7 +164,7 @@ class FakeDesktop(Desktop):
             return 0
         field = self._focused_control()
         if field is not None:  # A focused edit field (set_field's typing fallback) takes the keys.
-            field["text"] = field.get("text", "") + text
+            field["text"] = text if field.pop("selected_all", False) else field.get("text", "") + text
         else:
             self.text[handle] = self.text.get(handle, "") + text
         self.typed.append((handle, text))
@@ -247,7 +247,8 @@ class FakeDesktop(Desktop):
                 "CheckBox": ["toggle"], "RadioButton": ["select"], "ListItem": ["select"], "TabItem": ["select"],
                 "TreeItem": ["select"], "Edit": ["set_value", "focus"], "ComboBox": ["expand"]}
     _SAFE_VALUES = frozenset({"ComboBox", "Slider", "Spinner", "ProgressBar"})
-    _PRIVATE = frozenset({"text", "on_click", "on_set", "children", "garble", "value_pattern", "hidden", "group"})
+    _PRIVATE = frozenset({"text", "on_click", "on_set", "children", "garble", "value_pattern", "hidden", "group",
+                          "selected_all"})
 
     def _template_controls(self, window: Window) -> None:
         for key, controls in self.window_controls.items():
@@ -289,8 +290,11 @@ class FakeDesktop(Desktop):
         if row.get("password") is not False:
             row.pop("name", None)  # As the worker: nothing of a password field is read.
             return row
-        if row.get("redacted") or row.get("visible") is not True:
+        if row.get("visible") is not True or row.get("redacted") not in (None, "content_name", "text_input",
+                                                                        "document_text"):
             return row
+        if row.get("redacted"):
+            row.pop("name", None)  # Its name is not read, but it can still be acted on (a document's scroll).
         if control.get("control_type") not in self._SAFE_VALUES:
             row.pop("value", None)
         actions = self._actions(control)
@@ -387,6 +391,9 @@ class FakeDesktop(Desktop):
             return False
         combo = "+".join(keys)
         self.ui_effects.append(("keys", handle, combo))
+        field = self._focused_control()
+        if combo == "ctrl+a" and field is not None:
+            field["selected_all"] = True  # The next typing replaces the field's text, as in a real text box.
         self._react(handle, self.key_reactions.get(handle, {}).get(combo))
         return True
 

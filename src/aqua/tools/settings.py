@@ -12,6 +12,7 @@ from aqua.agent.registry import SAFE, Tool, ToolOutcome
 
 # page key -> (ms-settings URI, name as said in replies)
 PAGES = {
+    "home": ("ms-settings:", "Settings"),  # No page named: the Settings home page.
     "default_apps": ("ms-settings:defaultapps", "Default apps"),
     "sound": ("ms-settings:sound", "Sound"),
     "display": ("ms-settings:display", "Display"),
@@ -33,28 +34,33 @@ _SPELLING = {"default_browser": "default_apps", "defaults": "default_apps", "aud
 
 
 def page_of(args: dict) -> str:
-    page = args["page"]
+    page = args.get("page") or "home"
     return _SPELLING.get(page, page)
 
 
+def _where(page: str) -> str:
+    return "Settings" if page == "home" else f"{PAGES[page][1]} in Settings"
+
+
 def _run(args: dict, context: ToolContext) -> ToolOutcome:
-    uri, label = PAGES[page_of(args)]
+    page = page_of(args)
+    uri, label = PAGES[page]
     try:
         context.desktop.open_settings(uri)
     except (OSError, NotImplementedError):
-        return ToolOutcome("failed", f"Windows did not open {label} in Settings.")
-    return ToolOutcome("ok", f"Opened {label} in Settings.", done=f"opened {label} in Settings",
-                       data={"page": label})
+        return ToolOutcome("failed", f"Windows did not open {_where(page)}.")
+    return ToolOutcome("ok", f"Opened {_where(page)}.", done=f"opened {_where(page)}", data={"page": label})
 
 
 open_settings = Tool(
     name="open_settings", group="settings", tier=SAFE,
-    description=("Open a page of Windows Settings so the user can change it there: default_apps (default browser "
-                 "and other default apps, which only the user may change), sound, display, bluetooth, wifi, "
-                 "network, notifications, power (power & battery), apps (installed apps), about, windows_update."),
+    description=("Open Windows Settings, or one of its pages so the user can change it there: default_apps "
+                 "(default browser and other default apps, which only the user may change), sound, display, "
+                 "bluetooth, wifi, network, notifications, power (power & battery), apps (installed apps), about, "
+                 "windows_update. Leave page out when the user names no page: Settings opens at its home."),
     parameters={"type": "object", "properties": {
-        "page": {"type": "string", "enum": [*PAGES, *_SPELLING]}}, "required": ["page"]},
-    run=_run, describe=lambda args: f"open {PAGES[page_of(args)][1]} in Settings")
+        "page": {"type": "string", "enum": [*PAGES, *_SPELLING]}}},
+    run=_run, describe=lambda args: f"open {_where(page_of(args))}")
 
 
 # "make Brave my default browser", "set Chrome as the default browser", "change my default browser to Firefox".

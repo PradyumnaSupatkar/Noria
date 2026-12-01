@@ -205,7 +205,7 @@ class OpenSettingsTests(unittest.TestCase):
     def test_only_the_allowlisted_pages_exist_and_it_is_tier_one(self):
         tool = build_registry().get("open_settings")
         self.assertEqual(tool.tier, 1)
-        self.assertEqual(set(PAGES), {"default_apps", "sound", "display", "bluetooth", "wifi", "network",
+        self.assertEqual(set(PAGES), {"home", "default_apps", "sound", "display", "bluetooth", "wifi", "network",
                                       "notifications", "power", "apps", "about", "windows_update"})
         self.assertTrue(all(uri.startswith("ms-settings:") for uri, _ in PAGES.values()))
 
