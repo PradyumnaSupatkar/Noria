@@ -268,11 +268,15 @@ class TwoStepTests(unittest.TestCase):
         self.assertEqual(engine.respond("yes, delete it").text, "Cancelled. Nothing was uninstalled.")
         self.assertEqual(clicks(desktop), [])
 
-    def test_empty_recycle_bin_names_what_it_removes(self):
+    def test_empty_recycle_bin_is_refused_and_never_clicked(self):
+        # Emptying the Recycle Bin is the one way to delete files for good: refused outright (ability 1b).
         desktop, _ = notepad({"control_type": "Button", "name": "Empty Recycle Bin", "on_click": {"title": "Empty"}})
-        engine, _, _ = make_engine([call("click", control="Empty Recycle Bin", window="Notepad")], desktop=desktop)
-        self.assertEqual(engine.respond("click empty recycle bin").text,
-                         "Delete everything in the Recycle Bin? Yes or no.")
+        engine, _, _ = make_engine([call("click", control="Empty Recycle Bin", window="Notepad")], "Done.",
+                                   desktop=desktop)
+        result = engine.respond("click empty recycle bin")
+        self.assertIn("never empty the Recycle Bin", result.text)
+        self.assertIsNone(engine.pending)
+        self.assertEqual(clicks(desktop), [])
 
     def test_any_other_request_cancels_step_two(self):
         self.step_one()

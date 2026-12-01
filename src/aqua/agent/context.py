@@ -47,11 +47,19 @@ class ToolContext:
     ui_last: int | None = None
     ui_session: int | None = None   # The window last read or acted on in this conversation
     ui_memo: dict = field(default_factory=dict)
+    # Files (aqua.files.disk.Files, or None when file actions are not set up): the items the last
+    # file tool found or changed ("open it"), the choices Aqua last asked between ("the second
+    # one"), and this request's resolved targets (shared by the policy check and the tool).
+    files: object = None
+    file_last: list = field(default_factory=list)
+    file_choices: list = field(default_factory=list)
+    file_memo: dict = field(default_factory=dict)
 
     def begin_request(self, request: str = "", earlier: tuple[str, ...] = ()) -> None:
         self.launches.clear()
         self.searches.clear()
         self.ui_memo.clear()
+        self.file_memo.clear()
         self.ui_last = None
         self.request = request
         self.earlier = tuple(earlier)

@@ -754,6 +754,25 @@ class AgentEngine:
                 # "open youtube": a website, never an app the PC does not have or the YouTube
                 # control tool (live: three wrong routes). The browser preference applies.
                 return self._host_call(text, "open_url", {"url": site[1], "request": "asked"}, ("web",), emit, result)
+        if "youtube_latest" in self.registry.names and not wants_no_action(text) and not wants_explanation(text):
+            from aqua.tools.youtube import latest_request
+            latest = latest_request(text)
+            if latest is not None:
+                # "play the latest sidemen sunday": the newest upload, found by upload age (live: the
+                # first search result played instead, a year old).
+                return self._host_call(text, "youtube_latest", {"query": latest, "request": "asked"}, ("latest",),
+                                       emit, result)
+        if "delete_file" in self.registry.names and re.search(
+                r"\bempty\b[^.?!]*\b(?:recycle\s*bin|trash|bin)\b", text, re.I) and not wants_explanation(text):
+            from aqua.tools.files import EMPTY_BIN
+            return self._host_answer(text, EMPTY_BIN, emit, result)  # Never: it deletes files for good.
+        if "delete_file" in self.registry.names and not wants_no_action(text) and not wants_explanation(text):
+            from aqua.tools.files import selection_route
+            selected = selection_route(text)
+            if selected is not None:
+                # "delete these files": File Explorer's selection; the policy still asks (twice to delete).
+                tool_name, args = selected
+                return self._host_call(text, tool_name, {**args, "request": "asked"}, ("files",), emit, result)
         if "set_field" in self.registry.names and not wants_no_action(text) and not wants_explanation(text):
             from aqua.tools.ui import window_route
             window_command = window_route(text)
@@ -763,7 +782,11 @@ class AgentEngine:
                 # or opened the Bluetooth page instead of searching).
                 tool_name, args = window_command
                 return self._host_call(text, tool_name, {**args, "request": "asked"}, ("ui",), emit, result)
-        names = select_tools(text, self.registry, negation_guard=self.guards.negation_guard,
+        selection_text = text
+        if self._asked_after and "files" in self._last_groups and getattr(self.context, "file_choices", None):
+            # "the one in documents" answers "Which one should I open: ...?": select as for the question.
+            selection_text = f"{self._asked_after[-1]} {text}"
+        names = select_tools(selection_text, self.registry, negation_guard=self.guards.negation_guard,
                              question_guard=self.guards.question_guard, previous=self._last_groups,
                              video_active=self._video_active())
         bare = classify_reply(text)
@@ -1200,8 +1223,8 @@ class AgentEngine:
         """The reply when a window (UI) action failed and nothing after it worked: what was done, then
         the tool's own reason (which lists what the window shows)."""
         ui = [index for index, op in enumerate(turn.operations)
-              if self.registry.get(op.tool) is not None and self.registry.get(op.tool).group == "ui"
-              and not self._read_only(op.tool)]
+              if self.registry.get(op.tool) is not None and self.registry.get(op.tool).group in {"ui", "files"}
+              and (not self._read_only(op.tool) or self.registry.get(op.tool).group == "files")]
         if not ui:
             return None
         last = turn.operations[ui[-1]]
@@ -1845,7 +1868,8 @@ class AgentEngine:
 
 def build_engine(client, *, model: str, settings: GenerationSettings, max_turns: int = 8,
                  max_chars: int = 12000, desktop=None, policy: Policy | None = None,
-                 lookup: bool = True, browser=None, memory: bool = True, memory_store=None) -> AgentEngine:
+                 lookup: bool = True, browser=None, memory: bool = True, memory_store=None,
+                 files=None) -> AgentEngine:
     """The real session engine: Windows adapter, app index, all tools (look_up unless disabled),
     the browser bridge (real sessions only; tests pass a desktop and get none) and the local memory
     (``memory=False``: --no-memory, no memory tools and nothing read or saved)."""
@@ -1864,6 +1888,13 @@ def build_engine(client, *, model: str, settings: GenerationSettings, max_turns:
     context = ToolContext(desktop=desktop, apps=apps,
                           policy=policy if policy is not None else Policy.from_user_config(),
                           preferred_browser=read_preferred_browser(), browser=browser)
+    if files is None and real_desktop:
+        # The user's own places only (aqua.files.scope); the Recycle Bin and Explorer through the shell.
+        from aqua.files.disk import Files
+        from aqua.files.scope import FileScope
+        from aqua.files.shell import WindowsShell
+        files = Files(FileScope.for_user(), WindowsShell())
+    context.files = files
     if memory:
         from aqua.memory.store import MemoryError_, MemoryStore
         try:

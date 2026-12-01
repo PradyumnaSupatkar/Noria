@@ -16,6 +16,7 @@ def effect(browser: str, action: str, args: dict, result: dict) -> str:
     detail = {
         "seek": result.get("position"), "speed": f"{result.get('rate', 0):g}", "quality": result.get("quality"),
         "volume": result.get("level"), "search": result.get("query"), "play_result": result.get("n"),
+        "play_latest": result.get("query"),
         "fullscreen": "on" if result.get("on") else "off", "captions": "on" if result.get("on") else "off",
         "mute": "on" if result.get("on") else "off",
     }.get(action)
@@ -42,6 +43,8 @@ class FakeTab:
     skip_button: bool = False
     results: list = field(default_factory=list)  # (title, channel) on a results page
     query: str = ""
+    # What YouTube lists for "play the latest ...": (title, channel, age text, age in seconds).
+    uploads: list = field(default_factory=list)
 
 
 class FakeBrowserBridge:
@@ -52,6 +55,7 @@ class FakeBrowserBridge:
         self.calls: list[tuple[str, str, dict]] = []   # (browser, action, args)
         self.effects: list[str] = []                    # "youtube:pause", ... (actions that changed something)
         self.error: str | None = None
+        self.uploads: list = []                         # Uploads YouTube lists when no tab has its own
 
     @property
     def connected(self) -> tuple[str, ...]:
@@ -71,23 +75,45 @@ class FakeBrowserBridge:
         if not self.is_connected:
             raise BridgeUnavailable("not connected")
         tab = self._newest()
-        if action == "search" and prefer and prefer in self.connected and (tab is None or tab.browser != prefer):
+        if action in ("search", "play_latest") and prefer and prefer in self.connected and (
+                tab is None or tab.browser != prefer):
             # Like the extension in the preferred browser: the search opens there.
             tab = self.add_tab(prefer, max((t.last_accessed for t in self.tabs), default=0) + 1)
         browser = tab.browser if tab is not None else "chrome"
         self.calls.append((browser, action, dict(args)))
         result = self._run(tab, action, args)
-        if tab is None and action == "search":
+        if tab is None and action in ("search", "play_latest"):
             tab = self._newest()
         if "done" in result and action != "now_playing":
             self.effects.append(effect(tab.browser if tab is not None else browser, action, args, result))
         return {**result, "browser": tab.browser if tab is not None else None}
+
+    def _latest(self, tab: FakeTab | None, query: str) -> dict:
+        """Like the extension: the youngest upload whose title or channel fits the words (by age, never
+        by list order)."""
+        if tab is None:
+            tab = self.add_tab(self.connected[0] if self.connected else "chrome", 1000)
+        words = [w for w in query.casefold().split() if w not in {"the", "a", "video", "videos", "new"}]
+        uploads = tab.uploads or self.uploads
+        # The channel whose whole name the user said ("Sidemen" for "sidemen sunday") wins, as in the extension.
+        pool, source = [item for item in uploads if words and set(item[1].casefold().split()) <= set(words)], "channel"
+        if not pool:
+            pool = [item for item in uploads if words and all(w in f"{item[0]} {item[1]}".casefold() for w in words)]
+            source = "upload_date"
+        if not pool:
+            return {"error": "no_result", "count": 0}
+        title, channel, age, seconds = min(pool, key=lambda item: item[3])
+        tab.page, tab.title, tab.channel, tab.position, tab.playing = "watch", title, channel, 0, True
+        return {"done": "play_latest", "query": query, "title": title, "channel": channel, "age": age,
+                "age_seconds": seconds, "source": source}
 
     def _now(self, tab: FakeTab) -> dict:
         return {"title": tab.title, "channel": tab.channel, "position": round(tab.position),
                 "duration": round(tab.duration), "playing": tab.playing}
 
     def _run(self, tab: FakeTab | None, action: str, args: dict) -> dict:
+        if action == "play_latest":
+            return self._latest(tab, str(args.get("query", "")))
         if action == "search":
             if tab is None:
                 tab = self.add_tab(self.connected[0] if self.connected else "chrome", 1000)

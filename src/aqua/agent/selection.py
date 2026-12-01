@@ -44,6 +44,15 @@ GROUP_KEYWORDS = {
     "settings": ("settings", "default browser", "default app", "default apps", "default program",
                  "bluetooth", "wifi", "wi-fi", "notifications", "notification", "windows update", "updates",
                  "control panel", "display settings", "sound settings", "power settings", "battery settings"),
+    # Files and folders in the user's places (find, list, open, create, rename, move, copy, delete).
+    "files": ("file", "files", "folder", "folders", "pdf", "pdfs", "document", "documents", "photos", "pictures",
+              "downloads", "downloaded", "download folder", "desktop", "rename", "move", "copy", "delete", "recycle bin",
+              "trash", "spreadsheet", "spreadsheets", "screenshot", "screenshots", "d drive", "docx", "xlsx", "txt",
+              "this file", "these files", "selected files", "find my", "look for my", "locate my"),
+    # "play the latest X": the newest upload on YouTube (youtube_latest).
+    "latest": ("latest", "newest", "most recent"),
+    # Programs: uninstalling opens Settings > Installed apps for the user (uninstall_app).
+    "uninstall": ("uninstall", "remove the program", "remove program", "remove the app", "remove app"),
     # YouTube in the browser, through the Aqua extension.
     "browser": ("youtube", "you tube", "video", "videos", "captions", "caption", "subtitles", "subtitle", "cc",
                 "fullscreen", "full screen", "quality", "resolution", "1080p", "720p", "480p", "1440p", "4k",
@@ -56,14 +65,18 @@ GROUP_KEYWORDS = {
     # Bare "pause"/"play" stay with the media keys (which pause YouTube too); "pause the video" adds youtube.
 }
 # "ui" first: its click and set_field must survive the cap in "open X, click Y" requests.
-GROUP_ORDER = ("ui", "apps", "input", "browser", "windows", "system", "audio", "display", "power", "web", "knowledge",
-               "undo", "settings", "memory")
+GROUP_ORDER = ("ui", "apps", "files", "uninstall", "latest", "input", "browser", "windows", "system", "audio", "display", "power",
+               "web", "knowledge", "undo", "settings", "memory")
 
 _PATTERNS = {group: re.compile(r"\b(?:" + "|".join(re.escape(word) for word in words) + r")\b", re.IGNORECASE)
              for group, words in GROUP_KEYWORDS.items()}
 # A bare domain ("open bbc.co.uk") also selects the web tools.
 _DOMAIN = re.compile(r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|gov|edu|co|uk|in|de|dev|app|info|ai|me|tv)\b",
                      re.IGNORECASE)
+# A path or a file name ("C:\Windows\win.ini", "budget.xlsx") also selects the file tools (which refuse what
+# is out of scope).
+_FILE_TEXT = re.compile(r"\b[a-z]:[\\/]|\b[\w-]+\.(?:pdf|docx?|xlsx?|pptx?|txt|csv|md|jpe?g|png|gif|heic|mp4|mov|mp3|"
+                        r"wav|zip|7z|rar|ini|log|json|odt|rtf)\b", re.IGNORECASE)
 
 # Requests that ask for no action at all: a leading "don't ...", or a
 # hypothetical ("what would happen if ..."). Tools are hidden for these, so the
@@ -147,10 +160,22 @@ def asks_question(text: str) -> bool:
     return text.endswith("?") or bool(_QUESTION_START.search(text))
 
 
+# Words that name a window control or an app, not a file: "click File", "the File menu", "File Explorer",
+# "click Delete", "press copy". They never select the file tools.
+_NOT_FILES = re.compile(r"\b(?:click|tap|press|choose)\s+(?:on\s+)?(?:the\s+)?(?:file|delete|copy|move|rename)\b|"
+                        r"\bfile\s+(?:menu|tab|explorer)\b", re.IGNORECASE)
+# A request to press a window control: the file tools stay hidden ("click Delete in File Explorer").
+_UI_PRESS = re.compile(r"\b(?:click|tap|press)\b", re.IGNORECASE)
+
+
 def matched_groups(text: str) -> tuple[str, ...]:
     text = text.replace("’", "'")
+    files_text = _NOT_FILES.sub(" ", text)
     return tuple(group for group in GROUP_ORDER
-                 if _PATTERNS[group].search(text) or (group == "web" and _DOMAIN.search(text)))
+                 if (_PATTERNS[group].search(files_text if group in {"files", "uninstall"} else text)
+                     and not (group in {"files", "uninstall"} and _UI_PRESS.search(text)))
+                 or (group == "web" and _DOMAIN.search(text))
+                 or (group == "files" and _FILE_TEXT.search(files_text) and not _UI_PRESS.search(text)))
 
 
 def selected_groups(text: str, previous: tuple[str, ...] = ()) -> tuple[str, ...]:
@@ -222,6 +247,21 @@ def wants_memory(text: str) -> bool:
     return bool(_FACT.search(text)) and not (set(matched_groups(text)) - {"memory", "system", "knowledge"})
 
 
+# Words naming one file tool's action, so that tool comes first among the file tools.
+FILE_HINTS = {
+    "delete_file": re.compile(r"\b(?:delete|remove|trash|bin|get\s+rid\s+of|erase)\b", re.I),
+    "rename_file": re.compile(r"\brename\b|\bchange\s+(?:the\s+)?name\b|\bcall\s+it\b", re.I),
+    "move_file": re.compile(r"\bmove\b|\bput\b[^.?!]*\b(?:in|into)\s+(?:the\s+|my\s+)?\w+\s+folder\b", re.I),
+    "copy_file": re.compile(r"\bcopy\b|\bduplicate\b|\bback\s*up\b", re.I),
+    "create_folder": re.compile(r"\b(?:create|make|new|add)\b[^.?!]*\bfolder\b", re.I),
+    "create_file": re.compile(r"\b(?:create|make|new|add)\b[^.?!]*\b(?:file|txt|document)\b", re.I),
+    "open_folder": re.compile(r"\b(?:open|show|take\s+me\s+to)\b[^.?!]*\bfolder\b|\bshow\s+(?:me\s+)?where\b|"
+                              r"\breveal\b|\bin\s+(?:file\s+)?explorer\b", re.I),
+    "open_file": re.compile(r"\bopen\b|\bplay\b|\bview\b|\bshow\s+me\s+(?:the|my)\b", re.I),
+    "list_folder": re.compile(r"\bwhat(?:'s|\s+is|\s+do\s+i\s+have)\s+(?:in|on)\b|\blist\b|\bcontents?\b", re.I),
+    "find_files": re.compile(r"\bfind\b|\bwhere\b|\bsearch\b|\blook\s+for\b|\bdo\s+i\s+have\b|\bwhich\b|\bany\b", re.I),
+}
+
 # Words naming one UI tool's action, so that tool survives the cap.
 TOOL_HINTS = {
     "scroll": re.compile(r"\bscroll|\bpage\s+(?:up|down)\b", re.I),
@@ -263,6 +303,25 @@ def select_tools(text: str, registry, *, negation_guard: bool = True, question_g
         # makes any other call of theirs "unsure", so the host asks first.
         names = [name for name in names if _read_only(registry, name) or _has_reading(registry, name)]
     names = list(dict.fromkeys(names))
+    if "files" in groups:
+        # A file request is never a Wikipedia question: file and folder names stay on this PC.
+        names = [name for name in names if name != "look_up"]
+        first = [name for name, words in FILE_HINTS.items() if name in names and words.search(text)]
+        if "find_files" in names and "find_files" not in first:
+            first.append("find_files")
+        core = [name for name in names if name in CORE_TOOLS]
+        names = core + first + [name for name in names if name not in core and name not in first]
+        acting = [name for name in first if name not in {"find_files", "list_folder"}]
+        if acting and not FILE_HINTS["find_files"].search(text) and not FILE_HINTS["list_folder"].search(text):
+            # "open/move/delete the budget file": the action tool finds the file itself (benchmark: the
+            # model searched first, then only reported where the file was).
+            names = [name for name in names if name not in {"find_files", "list_folder"}]
+        elif first[:1] and first[0] in {"find_files", "list_folder"} and (
+                FILE_HINTS["find_files"].search(text) or FILE_HINTS["list_folder"].search(text)):
+            # "find my tax return", "what's in Downloads": only reading tools, so nothing is opened or
+            # changed on the way (benchmark: the model also opened the file it found).
+            names = [name for name in names if registry.get(name) is None or registry.get(name).group != "files"
+                     or name in {"find_files", "list_folder"}]
     hinted = [name for name, words in TOOL_HINTS.items() if name in names and words.search(text)]
     if hinted:
         # The UI tool the request's own words name ("scroll down ...") comes before the others,

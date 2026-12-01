@@ -39,13 +39,19 @@ class RegistryTests(unittest.TestCase):
                                                "click", "set_field", "press_shortcut", "scroll",
                                                "brightness", "power", "open_url", "web_search", "look_up",
                                                "device_status", "youtube", "open_settings", "remember", "forget",
-                                               "recall"})
-        disruptive = {"force_quit_app", "power"}  # forget is tier 2 only for target "all".
+                                               "recall", "find_files", "list_folder", "open_file", "open_folder",
+                                               "create_folder", "create_file", "rename_file", "move_file", "copy_file",
+                                               "delete_file", "uninstall_app", "youtube_latest"})
+        disruptive = {"force_quit_app", "power", "delete_file"}  # forget is tier 2 only for target "all".
         for name in registry.names:
             self.assertEqual(registry.get(name).tier_for({"action": "sleep"}, None) > SAFE, name in disruptive, name)
             self.assertIn(registry.get(name).group, GROUP_KEYWORDS, name)
         self.assertNotIn("look_up", build_registry(lookup=False).names)
-        for group in GROUP_KEYWORDS:  # Every group fits beside the core tools.
+        from aqua.agent.selection import FILE_HINTS
+        for group in GROUP_KEYWORDS:  # Every group fits beside the core tools...
+            if group == "files":  # ...or orders its tools by the request's words, so the one asked for comes first.
+                self.assertEqual(set(registry.in_group(group)), set(FILE_HINTS))
+                continue
             self.assertLessEqual(len(set(CORE_TOOLS) | set(registry.in_group(group))), 8, group)
         self.assertTrue(set(CORE_TOOLS) <= set(registry.names))
         # The largest selection (eight tools) must fit Ollama's definition size limit.

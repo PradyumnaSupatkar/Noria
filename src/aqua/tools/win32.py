@@ -84,6 +84,11 @@ class SYSTEM_POWER_STATUS(ctypes.Structure):
                 ("BatteryLifeTime", wintypes.DWORD), ("BatteryFullLifeTime", wintypes.DWORD)]
 
 
+# Processes that start terminals but are never Aqua's own window: the Windows shell and the system.
+SHELL_PROCESSES = frozenset({"explorer.exe", "svchost.exe", "services.exe", "winlogon.exe", "userinit.exe",
+                             "sihost.exe", "runtimebroker.exe"})
+
+
 class PROCESSENTRY32W(ctypes.Structure):
     _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
                 ("th32DefaultHeapID", ULONG_PTR), ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
@@ -296,8 +301,11 @@ class Win32Desktop(Desktop):
     # -- processes ------------------------------------------------------------
 
     def _ancestor_pids(self) -> frozenset[int]:
-        """Aqua's own process and its parents (the terminal or editor it runs in)."""
-        parents = {}
+        """Aqua's own process and its parents (the terminal or editor it runs in), up to but not
+        including the Windows shell: explorer.exe starts the terminal, but its windows are File
+        Explorer, which Aqua must be able to use (live: every File Explorer window counted as Aqua's
+        own terminal, so "this file" and clicks in File Explorer were refused)."""
+        parents, names = {}, {}
         snapshot = self.kernel.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
         if snapshot and snapshot != wintypes.HANDLE(-1).value:
             try:
@@ -306,11 +314,12 @@ class Win32Desktop(Desktop):
                 ok = self.kernel.Process32FirstW(snapshot, ctypes.byref(entry))
                 while ok:
                     parents[entry.th32ProcessID] = entry.th32ParentProcessID
+                    names[entry.th32ProcessID] = entry.szExeFile.casefold()
                     ok = self.kernel.Process32NextW(snapshot, ctypes.byref(entry))
             finally:
                 self.kernel.CloseHandle(snapshot)
         pid, chain = self.kernel.GetCurrentProcessId(), set()
-        while pid and pid not in chain and len(chain) < 32:
+        while pid and pid not in chain and len(chain) < 32 and names.get(pid) not in SHELL_PROCESSES:
             chain.add(pid)
             pid = parents.get(pid, 0)
         return frozenset(chain)

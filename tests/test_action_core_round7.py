@@ -90,7 +90,7 @@ class CapabilityDenialTests(unittest.TestCase):
         self.assertFalse(desktop.muted)
 
     def test_no_nudge_without_a_fitting_tool_or_for_questions_and_negations(self):
-        for request in ("delete the files on my desktop", "how do I mute the sound?", "don't mute the sound",
+        for request in ("send an email to my boss", "how do I mute the sound?", "don't mute the sound",
                         "search my emails for the invoice"):
             engine, _desktop, model = make_engine("I can't do that.", "I can't do that.")
             engine.respond(request)

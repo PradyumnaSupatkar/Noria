@@ -708,6 +708,9 @@ def _click_check(args: dict, context: ToolContext):
         return Decision(RUN)  # Opening or closing a menu changes nothing, so it is never asked about.
     tier, verb = _click_risk(target, args)
     name, window = target.row["name"], label(target.window)
+    if re.search(r"\bempty\b.*\b(?:bin|trash)\b", control_words(name)):
+        from .files import EMPTY_BIN
+        return deny(EMPTY_BIN)  # The one way to delete files for good: never clicked.
     if tier == DESTRUCTIVE:
         return ask_twice(verb, _twice_target(target.row, target.window))
     if tier == DISRUPTIVE:

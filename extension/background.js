@@ -8,7 +8,7 @@ const HOST = "com.aqua.browser_bridge";
 const YOUTUBE = "https://www.youtube.com/*";
 const ACTIONS = new Set([
   "play", "pause", "seek", "next", "previous", "fullscreen", "captions", "speed", "quality",
-  "volume", "mute", "search", "play_result", "now_playing", "skip_ad",
+  "volume", "mute", "search", "play_result", "now_playing", "skip_ad", "play_latest",
 ]);
 const MAX_TEXT = 200;
 
@@ -110,13 +110,96 @@ function describe(best) {
   return {id: best.tab.id, lastAccessed: best.used, title: String(best.tab.title || "").slice(0, MAX_TEXT)};
 }
 
-function searchUrl(query) {
-  return "https://www.youtube.com/results?search_query=" + encodeURIComponent(String(query).slice(0, 300));
+function searchUrl(query, byDate) {
+  // sp=CAI%3D is YouTube's "sort by upload date" filter.
+  return "https://www.youtube.com/results?search_query=" + encodeURIComponent(String(query).slice(0, 300)) +
+    (byDate ? "&sp=CAI%253D" : "");
+}
+
+function waitForLoad(tabId, timeout) {
+  return new Promise((resolve) => {
+    const finish = () => { chrome.tabs.onUpdated.removeListener(listener); clearTimeout(timer); resolve(); };
+    const listener = (id, info) => { if (id === tabId && info.status === "complete") finish(); };
+    chrome.tabs.onUpdated.addListener(listener);
+    const timer = setTimeout(finish, timeout || 15000);
+  });
+}
+
+async function openAndRead(tabId, url) {
+  await chrome.tabs.update(tabId, {url, active: true});
+  await waitForLoad(tabId);
+  const [injection] = await chrome.scripting.executeScript({target: {tabId}, world: "MAIN", func: readVideos});
+  return injection && injection.result ? injection.result : {videos: [], channels: []};
+}
+
+// "Play the latest X": find X's channel from a normal search and read the upload ages on its Videos
+// tab; with no clear channel, search sorted by upload date and keep the videos whose title or channel
+// fits X. Either way the youngest upload is played, so the page's order is never trusted on its own.
+async function playLatest(best, query) {
+  const words = significant(query);
+  if (!words.length) return {error: "no_result", count: 0};
+  let tab = best ? best.tab : null;
+  if (!tab) {
+    tab = await chrome.tabs.create({url: "https://www.youtube.com/", active: true});
+    await waitForLoad(tab.id);
+  }
+  const found = await openAndRead(tab.id, searchUrl(query, false));
+  const channel = pickChannel(found, words);
+  let pool = [], source = "upload_date";
+  if (channel) {
+    const base = channel.href.replace(/\/(videos|featured|shorts|streams)\/?$/, "");
+    const page = await openAndRead(tab.id, new URL(base + "/videos", "https://www.youtube.com").href);
+    pool = page.videos.map((video) => ({...video, channel: video.channel || channel.name}));
+    source = "channel";
+  }
+  if (!pool.some((video) => video.seconds !== null)) {
+    const sorted = await openAndRead(tab.id, searchUrl(query, true));
+    pool = sorted.videos.filter((video) => fits(video, words));
+    source = "upload_date";
+  }
+  const dated = pool.filter((video) => video.seconds !== null);
+  if (!dated.length) return {error: pool.length ? "no_age" : "no_result", count: pool.length};
+  const newest = dated.reduce((a, b) => (b.seconds < a.seconds ? b : a));
+  await chrome.tabs.update(tab.id, {url: "https://www.youtube.com/watch?v=" + newest.id});
+  return {done: "play_latest", query: String(query).slice(0, 300), title: newest.title, channel: newest.channel,
+          age: newest.age, age_seconds: newest.seconds, source};
+}
+
+function significant(text) {
+  const skip = new Set(["the", "a", "an", "of", "on", "by", "from", "video", "videos", "episode", "new", "youtube"]);
+  return String(text).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word && !skip.has(word));
+}
+
+function fits(video, words) {
+  const text = (video.title + " " + video.channel).toLowerCase();
+  return words.every((word) => text.includes(word));
+}
+
+// A channel whose whole name is made of words the user said ("Sidemen" for "sidemen sunday"): a channel
+// card in the results, or the channel of at least two of the top videos.
+function pickChannel(found, words) {
+  const named = (name) => {
+    const parts = significant(String(name).replace(/^@/, ""));
+    return parts.length > 0 && parts.every((part) => words.includes(part));
+  };
+  const card = found.channels.find((channel) => named(channel.name));
+  if (card) return card;
+  const counts = new Map();
+  for (const video of found.videos.slice(0, 8)) {
+    if (video.channelHref && named(video.channel)) {
+      const entry = counts.get(video.channelHref) || {name: video.channel, href: video.channelHref, count: 0};
+      entry.count += 1;
+      counts.set(video.channelHref, entry);
+    }
+  }
+  const top = [...counts.values()].sort((a, b) => b.count - a.count)[0];
+  return top && top.count >= 2 ? top : null;
 }
 
 async function youtube(action, args) {
   if (!ACTIONS.has(action)) throw new Error("unknown action");
   const best = await newestYouTubeTab();
+  if (action === "play_latest") return playLatest(best, args.query || "");
   if (action === "search") {
     const url = searchUrl(args.query || "");
     if (best) await chrome.tabs.update(best.tab.id, {url, active: true});
@@ -136,6 +219,51 @@ async function youtube(action, args) {
     if (win.state === "fullscreen") await chrome.windows.update(best.tab.windowId, {state: "maximized"});
   }
   return result || {error: "no_result"};
+}
+
+// Runs inside a YouTube results or channel page: the videos listed, with their upload age. Self-contained:
+// it cannot use anything defined outside this function.
+async function readVideos() {
+  const LIMIT = 200;
+  const text = (value) => String(value == null ? "" : value).replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, LIMIT);
+  const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+  const UNITS = {second: 1, minute: 60, hour: 3600, day: 86400, week: 604800, month: 2592000, year: 31536000};
+  const header = document.querySelector("ytd-channel-name#channel-name #text, yt-dynamic-text-view-model h1, " +
+                                        "#channel-header #channel-name");
+  const pageChannel = text(header ? header.textContent : "");
+  const read = () => {
+    const videos = [], seen = new Set();
+    for (const link of document.querySelectorAll('a[href*="/watch?v="]')) {
+      const id = ((link.getAttribute("href") || "").match(/[?&]v=([\w-]{11})/) || [])[1];
+      if (!id || seen.has(id)) continue;
+      const box = link.closest("ytd-video-renderer, ytd-rich-item-renderer, ytd-grid-video-renderer, " +
+                               "yt-lockup-view-model, ytd-compact-video-renderer");
+      if (!box || box.closest("ytd-reel-shelf-renderer, ytd-rich-shelf-renderer")) continue;  // Shorts shelves
+      const titleNode = box.querySelector("#video-title, a#video-title-link, h3 a, h3");
+      const title = text((titleNode && (titleNode.getAttribute("title") || titleNode.textContent)) ||
+                         link.getAttribute("title"));
+      if (!title) continue;
+      const age = (box.innerText.match(/(?:streamed\s+)?\d+\s+(?:second|minute|hour|day|week|month|year)s?\s+ago/i) || [""])[0];
+      const unit = age.match(/(\d+)\s+(second|minute|hour|day|week|month|year)/i);
+      const channelLink = box.querySelector('a[href^="/@"], a[href^="/channel/"], a[href^="/c/"], a[href^="/user/"]');
+      seen.add(id);
+      videos.push({id, title, age: text(age), seconds: unit ? Number(unit[1]) * UNITS[unit[2].toLowerCase()] : null,
+                   channel: text(channelLink ? channelLink.textContent : pageChannel),
+                   channelHref: channelLink ? channelLink.getAttribute("href") : ""});
+    }
+    const channels = [...document.querySelectorAll("ytd-channel-renderer")].map((card) => {
+      const link = card.querySelector('a[href^="/@"], a[href^="/channel/"], a[href^="/c/"], a[href^="/user/"]');
+      const name = card.querySelector("#channel-title #text, #channel-title, ytd-channel-name #text");
+      return {name: text(name ? name.textContent : ""), href: link ? link.getAttribute("href") : ""};
+    }).filter((channel) => channel.name && channel.href);
+    return {videos: videos.slice(0, 30), channels: channels.slice(0, 5)};
+  };
+  let found = read();
+  for (let i = 0; i < 30 && !found.videos.length; i++) {  // Results render a moment after loading.
+    await sleep(250);
+    found = read();
+  }
+  return found;
 }
 
 // Runs inside the YouTube page (MAIN world) and uses the page's own player API.

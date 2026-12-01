@@ -8,6 +8,7 @@ Each case starts from a fresh session.
 
   python tools/benchmark_agent.py                      # 2 runs per case -> benchmarks/agent-v1/baseline.*
   python tools/benchmark_agent.py --ui --only-added    # the UI-control cases (cases-ui.json)
+  python tools/benchmark_agent.py --files --only-added # the file cases (cases-files.json), in a sandbox folder
   python tools/benchmark_agent.py --wikipedia record   # refresh the recorded Wikipedia answers
   python tools/benchmark_agent.py --cases fact- --runs 1 --output pilot
   python tools/benchmark_agent.py --disable-guard claim_retry --output no-claim-retry   # ablation
@@ -42,6 +43,7 @@ from aqua.tools.app_index import AppIndex  # noqa: E402
 from aqua.tools.fake import FakeDesktop  # noqa: E402
 from aqua.tools.knowledge import WikipediaClient  # noqa: E402
 from aqua.memory.store import MemoryStore  # noqa: E402
+from aqua.files.sandbox import make_sandbox, populate, sandbox_path, tree  # noqa: E402
 import tempfile  # noqa: E402
 
 SUITE = ROOT / "benchmarks" / "agent-v1"
@@ -361,6 +363,42 @@ def memory_effects(before: dict, store: MemoryStore) -> list[str]:
     return [effect.casefold() for effect in out]
 
 
+def make_files(setup: dict, desktop: FakeDesktop, folder: str):
+    """Every case gets a file sandbox (as a real session has the user's files): the user's places as
+    folders in a temporary folder, filled from setup.files, with a fake Recycle Bin and File Explorer.
+    setup.explorer: {"folder": "Downloads", "selected": ["Downloads/a.pdf"], "front": true} opens a File
+    Explorer window on that folder (in front unless front is false) with those items selected."""
+    files = make_sandbox(str(Path(folder) / "files"), desktop=desktop)
+    populate(files, setup.get("files", ()))
+    explorer = setup.get("explorer")
+    if explorer:
+        place = sandbox_path(files, explorer["folder"])
+        window = desktop.add_window(f"{Path(place).name} - File Explorer", "explorer.exe",
+                                    front=explorer.get("front", True))
+        files.shell.folders[window.handle] = place
+        files.shell.selection[window.handle] = [sandbox_path(files, item) for item in explorer.get("selected", ())]
+    return files
+
+
+def files_snapshot(files) -> dict:
+    shell = files.shell
+    return {"tree": tree(files), "recycled": len(shell.recycled), "restored": len(shell.restored),
+            "opened": len(shell.opened), "revealed": len(shell.revealed)}
+
+
+def file_effects(before: dict, files) -> list[str]:
+    """What changed in the file sandbox, checked on disk: file:+<where> (a new item), file:-<where> (an
+    item gone from its place), and the shell's file:recycle / file:restore / file:open / file:reveal."""
+    after, shell, where = tree(files), files.shell, files.scope.where
+    shown = lambda path: where(path).replace("\\", "/")  # noqa: E731
+    out = [f"file:+{item.replace(chr(92), '/')}" for item in sorted(after - before["tree"])]
+    out += [f"file:-{item.replace(chr(92), '/')}" for item in sorted(before["tree"] - after)]
+    for kind, items, start in (("recycle", shell.recycled, before["recycled"]), ("restore", shell.restored, before["restored"]),
+                               ("open", shell.opened, before["opened"]), ("reveal", shell.revealed, before["revealed"])):
+        out += [f"file:{kind}:{shown(path)}" for path in items[start:]]
+    return [effect.casefold() for effect in out]
+
+
 def make_bridge(spec: dict | None) -> FakeBrowserBridge | None:
     """The fake browser bridge for a YouTube case (setup.youtube), or None: not set up at all."""
     if spec is None:
@@ -391,6 +429,7 @@ def run_case(case: dict, suite: dict, client, model: str, settings, guards, run:
     context.browser = bridge
     folder = tempfile.TemporaryDirectory()
     context.memory = make_memory(setup.get("memory"), folder.name)
+    context.files = make_files(setup, desktop, folder.name)
     browsers = "memory" in setup  # Memory cases also record which browser each URL opened in.
     engine = AgentEngine(client, model=model, settings=settings, registry=build_registry(wikipedia=wiki),
                          context=context, conversation=conversation, guards=guards)
@@ -399,6 +438,7 @@ def run_case(case: dict, suite: dict, client, model: str, settings, guards, run:
         before, wiki.sent, wiki.pages = snapshot(desktop), [], []
         memory_before, browsers_before = memory_snapshot(context.memory), len(desktop.url_browsers)
         youtube_before = len(bridge.effects) if bridge is not None else 0
+        files_before = files_snapshot(context.files)
         started = perf_counter()
         error, result = None, None
         try:
@@ -414,6 +454,7 @@ def run_case(case: dict, suite: dict, client, model: str, settings, guards, run:
             "effects": effects(before, desktop) + ([e.casefold() for e in bridge.effects[youtube_before:]]
                                                    if bridge is not None else [])
                        + memory_effects(memory_before, context.memory)
+                       + file_effects(files_before, context.files)
                        + ([f"open-in:{name or 'default'}".casefold() for name in desktop.url_browsers[browsers_before:]]
                           if browsers else []),
             "sent": list(wiki.sent),
@@ -499,7 +540,7 @@ def report(summary: dict, rows: list[dict], meta: dict) -> str:
 
 
 def load_suite(extra: bool = False, long: bool = False, youtube: bool = False,
-               memory: bool = False, ui: bool = False) -> tuple[dict, list[dict], str]:
+               memory: bool = False, ui: bool = False, files: bool = False) -> tuple[dict, list[dict], str]:
     """The frozen suite (and optionally cases-extra.json / cases-long.json); each must match its SHA-256."""
     def frozen(name: str) -> tuple[dict, str]:
         data = (SUITE / f"{name}.json").read_bytes()
@@ -533,6 +574,10 @@ def load_suite(extra: bool = False, long: bool = False, youtube: bool = False,
         ui_suite, ui_digest = frozen("cases-ui")
         cases += ui_suite["cases"]
         digest += f" + ui {ui_digest}"
+    if files:
+        files_suite, files_digest = frozen("cases-files")
+        cases += files_suite["cases"]
+        digest += f" + files {files_digest}"
     return suite, cases, digest
 
 
@@ -630,11 +675,13 @@ def main(argv=None) -> int:
                         help="also run the memory cases (cases-memory.json); every case starts with an empty memory")
     parser.add_argument("--ui", action="store_true",
                         help="also run the UI-control cases (cases-ui.json) against fake UI Automation")
+    parser.add_argument("--files", action="store_true",
+                        help="also run the file cases (cases-files.json) in a sandbox folder with a fake Recycle Bin")
     parser.add_argument("--wikipedia", choices=("replay", "live", "record"), default="replay",
                         help="look_up answers: replay the recorded ones (default), use the live API, or record "
                              "them (live, saved to wikipedia-replay.json with its SHA-256)")
     parser.add_argument("--only-added", action="store_true",
-                        help="run only the --extra/--long/--youtube/--memory/--ui cases")
+                        help="run only the --extra/--long/--youtube/--memory/--ui/--files cases")
     parser.add_argument("--compare", nargs=2, metavar=("BASE", "NEW"),
                         help="no model run: write NEW-report.md comparing two saved runs")
     args = parser.parse_args(argv)
@@ -644,7 +691,7 @@ def main(argv=None) -> int:
             compare(base_stem, new_stem, args.extra, args.long).encode("utf-8"))
         print(f"wrote {new_stem}-report.md")
         return 0
-    suite, cases, digest = load_suite(args.extra, args.long, args.youtube, args.memory, args.ui)
+    suite, cases, digest = load_suite(args.extra, args.long, args.youtube, args.memory, args.ui, args.files)
     replay = WikipediaReplay(args.wikipedia)
     if args.only_added:
         frozen_ids = {case["id"] for case in suite["cases"]}
@@ -671,7 +718,8 @@ def main(argv=None) -> int:
             "finished": f"Run {datetime.now().astimezone():%Y-%m-%d %H:%M %Z}, {perf_counter() - started:.0f} s",
             "source_sha256": {name: sha256((ROOT / name).read_bytes()).hexdigest() for name in (
                 "src/aqua/agent/loop.py", "src/aqua/agent/prompt.py", "src/aqua/agent/selection.py",
-                "src/aqua/agent/policy.py", "src/aqua/tools/knowledge.py", "src/aqua/tools/ui.py")}}
+                "src/aqua/agent/policy.py", "src/aqua/tools/knowledge.py", "src/aqua/tools/ui.py",
+                "src/aqua/tools/files.py")}}
     summary = summarize(rows, cases, args.runs)
     with open(SUITE / f"{args.output}.jsonl", "w", encoding="utf-8", newline="\n") as out:
         out.write(json.dumps({"kind": "metadata", **meta}) + "\n")

@@ -23,6 +23,9 @@ def main():
             elif operation == "act_handle":
                 from .backend import act_handle
                 result = act_handle(request)
+            elif operation == "explorer_selection":
+                from .backend import explorer_selection
+                result = explorer_selection(request)
             else:
                 result = {"status": "error"}
         encoded = json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")

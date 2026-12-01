@@ -593,3 +593,35 @@ def act_handle(request, *, native=None, ui=None):
         return {"status": "unavailable"}
     except Exception:
         return {"status": "error"}
+
+
+MAX_SELECTED = 100
+
+
+def explorer_selection(request):
+    """The folder and selected items of each tab of one File Explorer window (Shell.Application).
+    Paths only; nothing inside the files is read."""
+    handle = request.get("handle") if type(request) is dict else None
+    if type(handle) is not int or handle <= 0:
+        return {"status": "error"}
+    import pythoncom
+    import win32com.client
+    pythoncom.CoInitialize()
+    try:
+        tabs = []
+        title = ctypes.create_unicode_buffer(512)
+        ctypes.windll.user32.GetWindowTextW(handle, title, 512)
+        for window in win32com.client.Dispatch("Shell.Application").Windows():
+            try:
+                if int(window.HWND) != handle:
+                    continue
+                document = window.Document
+                selected = [str(item.Path) for item in document.SelectedItems()]
+                tabs.append({"name": clean_label(str(window.LocationName), 200),
+                             "folder": str(document.Folder.Self.Path),
+                             "paths": selected[:MAX_SELECTED], "count": len(selected)})
+            except Exception:  # noqa: BLE001 - a tab that is not a folder view (Home, a web view)
+                continue
+        return {"status": "ok", "title": clean_label(title.value, 200), "tabs": tabs}
+    finally:
+        pythoncom.CoUninitialize()
