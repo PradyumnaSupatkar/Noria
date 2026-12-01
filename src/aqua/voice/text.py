@@ -50,9 +50,9 @@ def _is_break(word: str) -> bool:
 
 
 def _is_hey(word: str) -> bool:
-    # Never separate "Hey" from "Aqua": speakable() removes the phrase only
-    # when both words are in the same chunk.
-    return word.strip(",.;:!?\"'\u2013\u2014-").casefold() == "hey"
+    # Never separate "Hey" from "Aqua" (the wake phrase's first word from the next): speakable() removes the
+    # phrase only when both words are in the same chunk.
+    return word.strip(",.;:!?\"'\u2013\u2014-").casefold() in _WAKE_LEADS
 
 
 def _token_before(text: str, end: int) -> str:
@@ -254,6 +254,17 @@ _EMOJI = re.compile(
     "\U0001F1E6-\U0001F1FF︎️‍⃣]"
 )
 _WAKE = re.compile(r"\bhey\W{0,3}aqua\b", re.IGNORECASE)
+_WAKE_LEADS = {"hey"}  # First words of the wake phrases, kept in the same chunk as the next word.
+
+
+def set_wake_phrases(phrases) -> None:
+    """The user's wake phrase (and its accepted variants): never spoken, so Aqua cannot wake itself."""
+    global _WAKE, _WAKE_LEADS
+    from aqua.wake.phrase import spoken_pattern, words
+    phrases = [phrase for phrase in phrases if words(phrase)]
+    if phrases:
+        _WAKE = spoken_pattern(phrases)
+        _WAKE_LEADS = {words(phrase)[0].casefold() for phrase in phrases if len(words(phrase)) > 1}
 _LINE_PREFIX = re.compile(r"^\s*(?:#{1,6}\s*|>+\s*|(?:[-*+•]|\d{1,3}[.)])\s+)+", re.MULTILINE)
 
 

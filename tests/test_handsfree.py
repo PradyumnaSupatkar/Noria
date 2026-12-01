@@ -278,7 +278,7 @@ class HandsfreeSessionTests(NoExternalEffects):
         self.assertEqual(status, 0)
         self.assertEqual(errors, "")
         self.microphone_factory.assert_called_once_with(device=None, sample_rate=None)
-        self.wake_factory.assert_called_once_with(None, threshold=.25, score=1)
+        self.wake_factory.assert_called_once_with(None, threshold=.25, score=1, phrase="Hey Aqua", variants=[], trailing_blanks=1)
         self.vad_factory.assert_called_once()
         self.speech_factory.assert_called_once_with()
         self.client.check_model.assert_called_once_with(DEFAULT_CHAT_MODEL)

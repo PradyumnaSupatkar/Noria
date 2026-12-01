@@ -50,8 +50,11 @@ class HandsfreeCliTests(unittest.TestCase):
         self.assertIsNone(options["hotwords"])
         self.assertEqual(options["gain_db"], 0)
         self.assertIsNone(options["wake_model_dir"])
-        self.assertEqual(options["wake_threshold"], .25)
-        self.assertEqual(options["wake_score"], 1)
+        # Not given: the saved calibration (wake_calibration) decides, else the built-in 0.25 and 1.
+        self.assertIsNone(options["wake_threshold"])
+        self.assertIsNone(options["wake_score"])
+        self.assertIsNone(options["wake_phrase"])
+        self.assertTrue(options["wake_calibration"])
         self.assertEqual(options["wake_cooldown"], 2)
         self.assertEqual(options["end_silence"], .8)
         self.assertEqual(options["initial_timeout"], 5)

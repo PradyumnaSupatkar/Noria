@@ -127,6 +127,34 @@ def setup_wake_model(model_dir: Path | None = None, *, download: bool = False) -
     return setup(model_dir=model_dir, download=download)
 
 
+def calibrate_wake(args) -> int:
+    """``aqua calibrate-wake``: record, sweep and save; or --show, --reset, --check, --from."""
+    from aqua.wake import calibrate, settings
+    from aqua.wake.models import WakeError
+    try:
+        if args.show:
+            calibrate.show(settings.load())
+            return 0
+        if args.reset:
+            path = settings.settings_path()
+            if path.exists():
+                path.unlink()
+            print("Wake calibration forgotten; hands-free mode uses the built-in defaults.")
+            return 0
+        if args.check:
+            return calibrate.live_check(device=args.device, attempts=args.attempts, background=args.check_seconds,
+                                        model_dir=args.wake_model_dir)
+        return calibrate.calibrate(device=args.device, phrase=args.phrase, takes=args.takes,
+                                   background=args.background_seconds, model_dir=args.wake_model_dir,
+                                   source=args.source, keep=True if args.keep else None)
+    except (WakeError, AudioError) as exc:
+        print(f"Wake calibration error: {exc}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("\nCalibration cancelled; nothing was changed and no recordings were kept.", file=sys.stderr)
+        return 130
+
+
 def _keep_alive(value: str) -> str:
     try:
         return parse_keep_alive(value)
@@ -300,7 +328,21 @@ def _parser() -> argparse.ArgumentParser:
                             "parakeet (Parakeet TDT 0.6B v3 int8, about 671 MB; the default recogniser); default: base")
     setup.add_argument("--model-dir", type=Path, metavar="PATH", help="directory to verify or install into; default: the model's own directory")
     setup.add_argument("--download", action="store_true", help="explicitly permit the one-time pinned model download if files are missing")
-    wake_setup = commands.add_parser("setup-wake", help="verify local Hey Aqua assets; download only with --download")
+    calibrate = commands.add_parser(
+        "calibrate-wake", help="tune the wake phrase to your voice and microphone (about 3 minutes; all local)")
+    calibrate.add_argument("--device", type=_device_index, metavar="ID", help="input ID; default: ask (Enter = Windows default)")
+    calibrate.add_argument("--phrase", metavar="TEXT", help='the wake phrase to calibrate (and use from now on); default: the current one, "Hey Aqua"')
+    calibrate.add_argument("--takes", type=int, choices=range(5, 13), default=8, metavar="N", help="recordings of the phrase, 5 to 12; default: 8")
+    calibrate.add_argument("--background-seconds", type=_finite_range(15, 120), default=30.0, metavar="S", help="background recording; default: 30")
+    calibrate.add_argument("--keep", action="store_true", help="keep the recordings (16 kHz WAV, this PC only) without asking")
+    calibrate.add_argument("--from", dest="source", type=Path, metavar="DIR", help="sweep recordings kept earlier instead of recording")
+    calibrate.add_argument("--check", action="store_true", help="live check of the saved settings: 10 wake attempts, then 2 minutes of background")
+    calibrate.add_argument("--attempts", type=int, choices=range(1, 31), default=10, metavar="N", help="wake attempts for --check; default: 10")
+    calibrate.add_argument("--check-seconds", type=_finite_range(10, 1800), default=120.0, metavar="S", help="background for --check; default: 120")
+    calibrate.add_argument("--show", action="store_true", help="show the saved wake settings and results")
+    calibrate.add_argument("--reset", action="store_true", help="forget the calibration (back to the built-in defaults)")
+    calibrate.add_argument("--wake-model-dir", type=Path, metavar="PATH", help="complete local sherpa keyword-spotting directory")
+    wake_setup = commands.add_parser("setup-wake", help="verify local wake-phrase assets; download only with --download")
     wake_setup.add_argument("--model-dir", type=Path, metavar="PATH", help="local sherpa keyword-spotting model directory")
     wake_setup.add_argument("--download", action="store_true", help="explicitly permit downloading the configured wake assets")
     voice_setup = commands.add_parser("setup-voice", help="verify local text-to-speech voices; download only with --download")
@@ -335,8 +377,9 @@ def _parser() -> argparse.ArgumentParser:
     _speech_options(handsfree)
     _voice_options(handsfree, speak_default=True)
     handsfree.add_argument("--wake-model-dir", type=Path, metavar="PATH", help="complete local sherpa keyword-spotting directory")
-    handsfree.add_argument("--wake-threshold", type=_finite_range(0, 1), default=.25, help="keyword detection threshold, 0 to 1; default: 0.25")
-    handsfree.add_argument("--wake-score", type=_finite_range(0, 10, include_minimum=False), default=1.0, help="keyword boost, greater than 0 to 10; default: 1")
+    handsfree.add_argument("--wake-phrase", metavar="TEXT", help='what to say to wake Aqua; default: the calibrated phrase, else "Hey Aqua"')
+    handsfree.add_argument("--wake-threshold", type=_finite_range(0, 1), help="keyword detection threshold, 0 to 1; default: from 'aqua calibrate-wake', else 0.25")
+    handsfree.add_argument("--wake-score", type=_finite_range(0, 10, include_minimum=False), help="keyword boost, greater than 0 to 10; default: from 'aqua calibrate-wake', else 1")
     handsfree.add_argument("--wake-cooldown", type=_finite_range(0, 30), default=2.0, metavar="SECONDS", help="minimum interval between wake activations; default: 2")
     handsfree.add_argument("--end-silence", type=_finite_range(.1, 3), default=.8, metavar="SECONDS", help="sustained silence before ending a turn; default: 0.8")
     handsfree.add_argument("--initial-timeout", type=_finite_range(.5, 15), default=5.0, metavar="SECONDS", help="wait for speech after wake; default: 5")
@@ -540,6 +583,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return run_handsfree(
                 **speech_options, wake_model_dir=args.wake_model_dir,
                 wake_threshold=args.wake_threshold, wake_score=args.wake_score,
+                wake_phrase=args.wake_phrase, wake_calibration=True,
                 wake_cooldown=args.wake_cooldown, end_silence=args.end_silence,
                 initial_timeout=args.initial_timeout, max_utterance=args.max_utterance,
                 pre_roll=args.pre_roll, vad_threshold=args.vad_threshold,
@@ -562,6 +606,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             for path in paths:
                 print(f"Offline voice ready: {path}")
             return 0
+        if args.command == "calibrate-wake":
+            return calibrate_wake(args)
         if args.command == "setup-wake":
             from aqua.wake.models import WakeError
             try:
@@ -569,7 +615,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             except WakeError as exc:
                 print(f"Wake setup error: {exc}", file=sys.stderr)
                 return 1
-            print(f"Offline Hey Aqua wake assets ready: {path}")
+            print(f"Offline Hey Aqua wake assets ready: {path}")  # The model spells any wake phrase.
             return 0
         if args.command == "setup-model" and args.model == "parakeet":
             from aqua.speech import parakeet

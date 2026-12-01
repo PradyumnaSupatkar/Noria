@@ -4,7 +4,6 @@ from collections import deque
 from dataclasses import dataclass, replace
 from math import ceil, isfinite
 from pathlib import Path
-import re
 import sys
 import time
 from time import perf_counter
@@ -21,7 +20,9 @@ from aqua.speech.models import SpeechError
 from aqua.speech.parakeet import ParakeetRecognizer
 from aqua.speech.recognizer import OfflineRecognizer
 from aqua.speech.reliability import transcript_rejection_reason
-from aqua.wake.keyword import SherpaWakeDetector
+from aqua.wake.keyword import WAKE_PHRASE, SherpaWakeDetector
+from aqua.wake.phrase import leading_pattern
+from aqua.wake.settings import WakeSettings
 from aqua.wake.models import WakeError
 
 # After Aqua asks a question, listen this long for an answer without the wake
@@ -60,9 +61,9 @@ def _where(speaking: bool, capturing: bool) -> str:
     return "while Aqua was speaking" if speaking else "while listening for the wake word"
 
 
-def command_text(text: str) -> str:
-    """Remove only a leading fixed wake greeting, never interpret an action."""
-    return re.sub(r"^(?:hey[\s,]+)?aqua\b[\s,.!?:;-]*", "", text.strip(), count=1, flags=re.IGNORECASE).strip()
+def command_text(text: str, phrases=(WAKE_PHRASE,)) -> str:
+    """Remove only a leading wake phrase ("Hey Aqua," or "Aqua,"), never interpret an action."""
+    return leading_pattern(phrases).sub("", text.strip(), count=1).strip()
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,7 +148,8 @@ class HandsfreeFrontend:
         elapsed = perf_counter() - started
         if detection is None or now < self._next_wake:
             return None
-        if detection.keyword.replace("_", " ").casefold() != "hey aqua":
+        expected = getattr(self.detector, "phrase", WAKE_PHRASE)
+        if not isinstance(expected, str) or detection.keyword.replace("_", " ").casefold() != expected.casefold():
             raise WakeError("The wake detector returned an unexpected keyword; no turn was activated.")
         self._next_wake = now + self.cooldown
         self.start_capture(keep_context=keep_context)
@@ -161,8 +163,12 @@ def _recording(samples, device_info) -> Recording:
     return Recording(pcm, SAMPLE_RATE, measure_levels(pcm), 0, device_info)
 
 
-def _help() -> None:
-    print('Say "Hey Aqua", followed by a command or question. No Enter is needed.')
+def detector_threshold(wake, explicit):
+    return wake.threshold if explicit is None else explicit
+
+
+def _help(phrase: str = WAKE_PHRASE) -> None:
+    print(f'Say "{phrase}", followed by a command or question. No Enter is needed.')
     print("Type /clear, /help, or /quit then Enter; Ctrl+C stops speech, cancels a capture, or exits while idle.")
 
 
@@ -213,8 +219,9 @@ def run_handsfree(
     speech_model_dir: Path | None = None, device: int | None = None,
     sample_rate: int | None = None, gain_db: float = 0.0, language: str | None = "en",
     hotwords: str | None = None, diagnostics: bool = False, asr: str = "whisper",
-    wake_model_dir: Path | None = None, wake_threshold: float = .25,
-    wake_score: float = 1.0, wake_cooldown: float = 2.0,
+    wake_model_dir: Path | None = None, wake_threshold: float | None = None,
+    wake_score: float | None = None, wake_cooldown: float = 2.0,
+    wake_phrase: str | None = None, wake_calibration: bool = False,
     end_silence: float = .8, initial_timeout: float = 5.0,
     max_utterance: float = 15.0, pre_roll: float = 0.0, vad_threshold: float = .5,
     speak: bool = False, tts_engine: str = "kokoro", voice: str | None = None,
@@ -253,7 +260,32 @@ def run_handsfree(
             short_end_silence=None if short_end_silence is None else min(short_end_silence, end_silence),
         )
         generation = settings if settings is not None else GenerationSettings()
-        detector = SherpaWakeDetector(wake_model_dir, threshold=wake_threshold, score=wake_score)
+        # The wake phrase and what `aqua calibrate-wake` chose for this user (the CLI loads it); explicit options win.
+        wake = WakeSettings()
+        if wake_calibration:
+            from aqua.wake import settings as wake_settings
+            wake = wake_settings.load()
+        phrase = " ".join((wake_phrase or wake.phrase).split()) or WAKE_PHRASE
+        variants = wake.variants if phrase.casefold() == wake.phrase.casefold() else []
+        detector = SherpaWakeDetector(
+            wake_model_dir, threshold=wake.threshold if wake_threshold is None else wake_threshold,
+            score=wake.score if wake_score is None else wake_score, phrase=phrase, variants=variants,
+            trailing_blanks=wake.trailing_blanks)
+        phrase = getattr(detector, "phrase", phrase)
+        phrases = [phrase, *variants]
+        from aqua.voice.text import set_wake_phrases
+        set_wake_phrases(phrases)
+        listening = f'Listening for "{phrase}"...'
+        if wake_calibration:
+            if wake.calibrated:
+                print(f'Wake phrase: "{phrase}" (calibrated {wake.calibrated[:10]}; threshold {detector_threshold(wake, wake_threshold):g}, '
+                      f'boost {wake.score if wake_score is None else wake_score:g}'
+                      + (f"; also {', '.join(repr(v) for v in variants)}" if variants else "") + ").")
+            else:
+                print(f'Wake phrase: "{phrase}" (not calibrated; run "aqua calibrate-wake" to tune it to your voice).')
+            if device is None and wake.device_name:
+                from aqua.audio.devices import list_devices
+                device = next((item.index for item in list_devices() if item.name == wake.device_name), None)
         frontend = HandsfreeFrontend(detector, StreamingVad(), config, cooldown=wake_cooldown)
         started = perf_counter()
         recognizer = chat.load_recognizer(asr, speech_model_dir, whisper=OfflineRecognizer,
@@ -309,8 +341,8 @@ def run_handsfree(
             try:
                 with MicrophoneStream(device=device, sample_rate=sample_rate) as microphone:
                     if not reopened:
-                        _help()
-                    print('Listening for "Hey Aqua"...', flush=True)
+                        _help(phrase)
+                    print(listening, flush=True)
                     while True:
                         try:
                             control = commands.poll()
@@ -320,7 +352,7 @@ def run_handsfree(
                                 microphone.pause()
                                 frontend.reset()
                                 if control == "/help":
-                                    _help()
+                                    _help(phrase)
                                     command = "continue"
                                 else:
                                     command = chat._control_command(control, agent, voice=False)
@@ -329,7 +361,7 @@ def run_handsfree(
                                 if command is None:
                                     print("Use /clear, /help, or /quit; spoken turns require the wake phrase.")
                                 microphone.resume()
-                                print('Listening for "Hey Aqua"...', flush=True)
+                                print(listening, flush=True)
                                 continue
                             if hotkey is not None and hotkey.pressed() and not frontend.active:
                                 # Push-to-talk: exactly like the wake word, without it.
@@ -395,7 +427,7 @@ def run_handsfree(
                             if speaking() and not frontend.active:
                                 # Ctrl+C while Aqua talks silences it; pending consent is untouched.
                                 silence("\nSpeech stopped.")
-                                print('Listening for "Hey Aqua"...', flush=True)
+                                print(listening, flush=True)
                                 continue
                             clear_consent()
                             follow_up_due = False
@@ -406,7 +438,7 @@ def run_handsfree(
                             microphone.pause()
                             frontend.reset()
                             microphone.resume()
-                            print('Listening for "Hey Aqua"...', flush=True)
+                            print(listening, flush=True)
                             continue
                         if event is None:
                             if diagnostics and frontend.active and not vad_started and frontend.collector.speech_seconds >= config.min_speech:
@@ -431,10 +463,10 @@ def run_handsfree(
                                 if speaker is not None:
                                     speaker.feed(note)
                                     speaker.finish_turn()
-                                print('Listening for "Hey Aqua"...', flush=True)
+                                print(listening, flush=True)
                                 continue
                             # Silence after a question is not a cancelled turn; consent stays as it was.
-                            print('No answer heard. Listening for "Hey Aqua"...', flush=True)
+                            print("No answer heard. " + listening, flush=True)
                             continue
                         capture_seconds = perf_counter() - wake_started
                         microphone.pause()  # Never queue speech or detect wakes during processing.
@@ -452,7 +484,7 @@ def run_handsfree(
                             transcript = chat._transcribe_recording(
                                 recognizer, recording, capture_seconds=capture_seconds,
                                 gain_db=gain_db, language=language, hotwords=hotwords,
-                                diagnostics=diagnostics, text_transform=command_text,
+                                diagnostics=diagnostics, text_transform=lambda text: command_text(text, phrases),
                             )
                             turn = {"end_of_speech": event.end_silence, "asr": perf_counter() - asr_started}
                             reason = transcript_rejection_reason(recording, transcript)
@@ -495,7 +527,7 @@ def run_handsfree(
                                 print(f"Total interaction since wake detection: {perf_counter() - wake_started:.3f}s")
                             frontend.reset()
                             microphone.resume()
-                            print('Listening for "Hey Aqua"...', flush=True)
+                            print(listening, flush=True)
             except MicrophoneFailure as exc:
                 # The input stream failed (no audio for 2 s, device stopped, bad blocks). Discard
                 # whatever was being captured, reopen the input and keep listening.

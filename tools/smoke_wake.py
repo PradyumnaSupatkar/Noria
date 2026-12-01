@@ -145,7 +145,7 @@ def _synthetic(detector) -> int:
         for offset in range(0, audio.size, FRAME_SAMPLES):
             event = detector.feed(audio[offset:offset + FRAME_SAMPLES])
             if event is not None:
-                if event.keyword.replace("_", " ").casefold() != "hey aqua":
+                if event.keyword.casefold() != detector.phrase.casefold():
                     raise WakeError("The configured detector returned a different keyword.")
                 detections.append((offset + FRAME_SAMPLES) / SAMPLE_RATE)
         wall, cpu = perf_counter() - wall_started, process_time() - cpu_started
@@ -178,7 +178,7 @@ def _microphone(detector, args) -> int:
             detector_wall += perf_counter() - started
             frames += 1
             if event is not None:
-                if event.keyword.replace("_", " ").casefold() != "hey aqua":
+                if event.keyword.casefold() != detector.phrase.casefold():
                     raise WakeError("The configured detector returned a different keyword.")
                 hits += 1
                 print(f"Wake event {hits} at {perf_counter() - wall_started:.3f}s; no action executed.")
