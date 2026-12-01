@@ -689,6 +689,8 @@ def compare(base_stem: str, new_stem: str, extra: bool, long: bool = False) -> s
 
 
 def main(argv=None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # A reply in any script never stops a run.
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--runs", type=int, default=2)
     parser.add_argument("--cases", help="only cases whose id contains this text")
