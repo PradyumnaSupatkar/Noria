@@ -3,12 +3,12 @@ launching an unnamed app only to type into it asks first."""
 
 import unittest
 
-from aqua.agent.context import ToolContext
-from aqua.agent.policy import CONFIRM, RUN, Policy
-from aqua.tools import build_registry
-from aqua.tools.app_index import AppIndex
-from aqua.tools.fake import FakeDesktop
-from aqua.tools.input import dictated, readback
+from noria.agent.context import ToolContext
+from noria.agent.policy import CONFIRM, RUN, Policy
+from noria.tools import build_registry
+from noria.tools.app_index import AppIndex
+from noria.tools.fake import FakeDesktop
+from noria.tools.input import dictated, readback
 
 from action_core_helpers import call, make_engine
 
@@ -23,8 +23,8 @@ def notepad_desktop():
 
 class DictationTests(unittest.TestCase):
     def test_users_own_words_count_as_dictation(self):
-        for text, request in (("Hello I am Aqua", "Open Notepad and write Hello I am Aqua"),
-                              ("Hello, I am Aqua.", "right hello I am aqua into the notepad"),
+        for text, request in (("Hello I am Noria", "Open Notepad and write Hello I am Noria"),
+                              ("Hello, I am Noria.", "right hello I am noria into the notepad"),
                               ("Don't open Chrome.", 'Type "Don\'t open Chrome." into Notepad'),
                               ("shopping list", "Open Notepad, write shopping list, then minimise it")):
             self.assertTrue(dictated(text, request), text)
@@ -87,7 +87,7 @@ class LaunchToTypeTests(unittest.TestCase):
 
     def test_unnamed_app_for_typing_is_confirmed(self):
         launch = build_registry().get("launch_app")
-        ctx = self.context(FakeDesktop(), "Please type Hello from Aqua.")
+        ctx = self.context(FakeDesktop(), "Please type Hello from Noria.")
         decision = ctx.policy.decide(launch, {"app": "Notepad", "request": "asked"}, ctx)
         self.assertEqual((decision.action, decision.question), (CONFIRM, "Open Notepad to type into it? Say yes or no."))
 
@@ -105,19 +105,19 @@ class LaunchToTypeTests(unittest.TestCase):
     def test_already_open_app_is_not_a_guess(self):
         desktop, _ = notepad_desktop()
         launch = build_registry().get("launch_app")
-        ctx = self.context(desktop, "Please type Hello from Aqua.")
+        ctx = self.context(desktop, "Please type Hello from Noria.")
         self.assertEqual(ctx.policy.decide(launch, {"app": "Notepad", "request": "asked"}, ctx).action, RUN)
 
     def test_launch_then_type_after_yes(self):
-        engine, desktop, _ = make_engine([call("launch_app", app="Notepad")], [call("type_text", text="Hello from Aqua")],
+        engine, desktop, _ = make_engine([call("launch_app", app="Notepad")], [call("type_text", text="Hello from Noria")],
                                          "Opened Notepad and typed your text.")
-        asked = engine.respond("Please type Hello from Aqua.")
+        asked = engine.respond("Please type Hello from Noria.")
         # Round 4: nowhere to type, so the host asks where (the model's guess at Notepad is never needed).
         self.assertEqual(asked.text, "Which app should I type that into?")
         self.assertEqual(desktop.launched, [])
         engine.respond("Notepad")
         self.assertEqual(desktop.launched, ["Notepad"])
-        self.assertEqual(list(desktop.text.values()), ["Hello from Aqua"])
+        self.assertEqual(list(desktop.text.values()), ["Hello from Noria"])
 
 
 
@@ -217,7 +217,7 @@ class ReferenceOnlyTextTests(unittest.TestCase):
                 self.assertEqual((model.requests, desktop.typed), ([], []))
 
     def test_placeholders_are_asked_about_never_typed(self):
-        from aqua.tools.input import placeholder_only
+        from noria.tools.input import placeholder_only
         for text in ("something", "Something.", "some text", "anything", "whatever"):
             self.assertTrue(placeholder_only(text), text)
         for text in ("something nice about rain", "Something happened today."):
@@ -233,7 +233,7 @@ class ReferenceOnlyTextTests(unittest.TestCase):
                 self.assertEqual(desktop.typed, [])
 
     def test_vague_payloads_are_never_typed_and_real_content_is(self):
-        from aqua.tools.input import referring_payload, vague_payload
+        from noria.tools.input import referring_payload, vague_payload
         for text in ("that", "It.", "the answer", "the same thing again", "the above", "the result", "what you said",
                      "something", "some text", "my name", "the usual", "my address", "what I said"):
             self.assertTrue(vague_payload(text), text)
@@ -287,7 +287,7 @@ class ReferenceOnlyTextTests(unittest.TestCase):
                 self.assertEqual(desktop.text[notepad.handle], text)  # The words, never the poem.
 
     def test_a_claim_that_the_text_is_in_an_app_needs_typing(self):
-        from aqua.agent.loop import unsupported_claim
+        from noria.agent.loop import unsupported_claim
         self.assertTrue(unsupported_claim("The text is now in Notepad.", set()))
         self.assertFalse(unsupported_claim("The text is now in Notepad.", {"type_text"}))
 

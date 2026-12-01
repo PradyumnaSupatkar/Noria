@@ -3,9 +3,9 @@
     .\\.venv\\Scripts\\python.exe tools\\tts_samples.py
     .\\.venv\\Scripts\\python.exe tools\\tts_samples.py --text "..." --voices kokoro:af_heart kokoro:am_puck --out DIR
 
-Writes D:\\Aqua\\.cache\\tts-samples\\<engine>\\<voice>.wav (16-bit mono, the
-engine's native rate) and an index.md. Synthesis goes through Aqua's own
-aqua.voice.engines with 2 threads. Nothing is played and nothing is uploaded.
+Writes the checkout's .cache\\tts-samples\\<engine>\\<voice>.wav (16-bit mono, the
+engine's native rate) and an index.md. Synthesis goes through Noria's own
+noria.voice.engines with 2 threads. Nothing is played and nothing is uploaded.
 """
 
 from pathlib import Path
@@ -22,7 +22,7 @@ TEXT = ("Okay, Notepad is open and ready for you. "
 
 def voices():
     """(engine folder, engine, model dir, voice, gender, accent) for every English voice installed."""
-    from aqua.voice.engines import KOKORO_ENGLISH_VOICES, engine_dir
+    from noria.voice.engines import KOKORO_ENGLISH_VOICES, engine_dir
 
     for name, (gender, accent) in KOKORO_ENGLISH_VOICES.items():
         yield "kokoro-fp32", "kokoro", engine_dir("kokoro"), name, gender, accent
@@ -41,16 +41,16 @@ def write_wav(path: Path, samples, rate: int) -> None:
 
 
 def custom(text: str, voices: list[str], output: Path) -> int:
-    """Selected voices, one WAV each, through Aqua's own splitter and speakable()."""
+    """Selected voices, one WAV each, through Noria's own splitter and speakable()."""
     import numpy as np
-    from aqua.voice.engines import load_engine
-    from aqua.voice.phonemes import _TOKEN
-    from aqua.voice.text import SentenceSplitter, speakable
+    from noria.voice.engines import load_engine
+    from noria.voice.phonemes import _TOKEN
+    from noria.voice.text import SentenceSplitter, speakable
 
     splitter = SentenceSplitter()
     sentences = [spoken for part in splitter.feed(text) + splitter.flush() if (spoken := speakable(part))]
-    lines = ["# Aqua fallback samples", "", f"Text: “{text}”", "",
-             "Each file is the sentences Aqua would speak, synthesized one by one and joined back to back "
+    lines = ["# Noria fallback samples", "", f"Text: “{text}”", "",
+             "Each file is the sentences Noria would speak, synthesized one by one and joined back to back "
              "(as the persistent output stream plays them). Default thread counts.", "",
              "| Engine | Voice | File | Audio s | RTF |", "| --- | --- | --- | --- | --- |"]
     details = []
@@ -98,7 +98,7 @@ def main() -> int:
         if not (args.text and args.voices):
             parser.error("--text and --voices go together")
         return custom(args.text, args.voices, args.out)
-    from aqua.voice.engines import load_engine
+    from noria.voice.engines import load_engine
 
     rows, engines = [], {}
     for folder, engine, directory, voice, gender, accent in voices():
@@ -121,9 +121,9 @@ def main() -> int:
         audio = len(samples) / loaded.sample_rate
         rows.append((folder, voice, gender, accent, path, path.stat().st_size, audio, seconds / audio))
         print(f"{folder}/{voice}: {audio:.2f}s audio, RTF {seconds / audio:.3f}", flush=True)
-    lines = ["# Aqua voice samples", "",
+    lines = ["# Noria voice samples", "",
              f"Every sample says: \u201c{TEXT}\u201d", "",
-             "Generated with Aqua's engines (CPU, 2 threads, speed 1.0). RTF = synthesis time / audio length "
+             "Generated with Noria's engines (CPU, 2 threads, speed 1.0). RTF = synthesis time / audio length "
              "for this sample (lower is faster). Open a file to listen.", "",
              "| Engine | Voice | Gender | Accent | File | Size KB | Audio s | RTF |",
              "| --- | --- | --- | --- | --- | --- | --- | --- |"]

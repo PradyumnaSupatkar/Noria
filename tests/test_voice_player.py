@@ -6,9 +6,9 @@ import unittest
 
 import numpy as np
 
-from aqua.voice.engines import FakeEngine
-from aqua.voice.output import SpeechOutput
-from aqua.voice.player import SoundDevicePlayer
+from noria.voice.engines import FakeEngine
+from noria.voice.output import SpeechOutput
+from noria.voice.player import SoundDevicePlayer
 
 
 class FakeStream:

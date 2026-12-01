@@ -6,10 +6,10 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from aqua.audio.backend import AudioError
-from aqua.audio.devices import DeviceInfo
-from aqua.audio.processing import to_16khz
-from aqua.audio.streaming import FRAME_SAMPLES, MicrophoneStream, StreamingResampler
+from noria.audio.backend import AudioError
+from noria.audio.devices import DeviceInfo
+from noria.audio.processing import to_16khz
+from noria.audio.streaming import FRAME_SAMPLES, MicrophoneStream, StreamingResampler
 
 
 class StreamingResamplerTests(unittest.TestCase):
@@ -107,12 +107,12 @@ class StreamingResamplerTests(unittest.TestCase):
 class MicrophoneStreamTests(unittest.TestCase):
     def setUp(self):
         self.selected = DeviceInfo(7, "Synthetic input", "Mock API", 1, 0, 16000, True)
-        self.device_patch = patch("aqua.audio.streaming.resolve_input_device", return_value=self.selected)
+        self.device_patch = patch("noria.audio.streaming.resolve_input_device", return_value=self.selected)
         self.resolve = self.device_patch.start()
         self.addCleanup(self.device_patch.stop)
         self.native = Mock(active=True)
         self.backend = SimpleNamespace(check_input_settings=Mock(), RawInputStream=Mock(return_value=self.native))
-        self.backend_patch = patch("aqua.audio.streaming.get_backend", return_value=self.backend)
+        self.backend_patch = patch("noria.audio.streaming.get_backend", return_value=self.backend)
         self.backend_patch.start()
         self.addCleanup(self.backend_patch.stop)
 
@@ -225,12 +225,12 @@ class MicrophoneStreamTests(unittest.TestCase):
             self.assertEqual(stream._pcm.qsize(), 2)
 
     def test_input_overflow_is_a_gap_and_incomplete_audio_is_a_failure(self):
-        from aqua.audio.streaming import MicrophoneFailure
+        from noria.audio.streaming import MicrophoneFailure
         with MicrophoneStream() as stream:
             self.feed(stream, status=True)
             self.assertEqual(stream.gaps["input_overflow"], 1)
             # Audio before the late block was lost; the block itself is good and is kept (live: an answer
-            # spoken just after Aqua's question was lost with it).
+            # spoken just after Noria's question was lost with it).
             self.assertEqual(stream._pcm.qsize(), 1)
             self.assertEqual(stream.take_gap(), "input_overflow")
             self.assertIsNone(stream.take_gap_seconds())  # No timestamps here: the loss is unknown.
@@ -255,7 +255,7 @@ class MicrophoneStreamTests(unittest.TestCase):
 
     def test_active_but_stalled_driver_fails_by_wall_time_without_waiting(self):
         clock = [0.0]
-        with patch("aqua.audio.streaming.monotonic", side_effect=lambda: clock[0]):
+        with patch("noria.audio.streaming.monotonic", side_effect=lambda: clock[0]):
             with MicrophoneStream() as stream:
                 clock[0] = 2.1
                 with self.assertRaisesRegex(AudioError, "no audio for 2 s") as caught:
@@ -264,7 +264,7 @@ class MicrophoneStreamTests(unittest.TestCase):
 
     def test_resume_resets_stall_deadline_after_long_model_processing(self):
         clock = [0.0]
-        with patch("aqua.audio.streaming.monotonic", side_effect=lambda: clock[0]):
+        with patch("noria.audio.streaming.monotonic", side_effect=lambda: clock[0]):
             with MicrophoneStream() as stream:
                 stream.pause()
                 clock[0] = 10.0

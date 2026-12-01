@@ -3,9 +3,9 @@ request, and the prompt asks the model to name the part of a request it could no
 
 import unittest
 
-from aqua.agent.confirm import ConfirmationGate, PendingAction
-from aqua.agent.prompt import SYSTEM_PROMPT, request_context
-from aqua.tools.fake import FakeDesktop
+from noria.agent.confirm import ConfirmationGate, PendingAction
+from noria.agent.prompt import SYSTEM_PROMPT, request_context
+from noria.tools.fake import FakeDesktop
 
 from action_core_helpers import FIXED_NOW, Clock, call, make_engine
 

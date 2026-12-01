@@ -7,13 +7,13 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from aqua import chat
-from aqua.audio.backend import AudioError
-from aqua.audio.levels import AudioLevels
-from aqua.audio.recording import Recording
-from aqua.brain.ollama import DEFAULT_CHAT_MODEL, ChatEvent, GenerationSettings, ModelInfo, OllamaError
-from aqua.speech.models import SpeechError
-from aqua.speech.recognizer import Transcript
+from noria import chat
+from noria.audio.backend import AudioError
+from noria.audio.levels import AudioLevels
+from noria.audio.recording import Recording
+from noria.brain.ollama import DEFAULT_CHAT_MODEL, ChatEvent, GenerationSettings, ModelInfo, OllamaError
+from noria.speech.models import SpeechError
+from noria.speech.recognizer import Transcript
 
 from offline_engine import isolate
 
@@ -42,14 +42,14 @@ def reply(text="Hello."):
 
 def said(message):
     """What the user said, without the host's trailing time context on the newest request."""
-    return message["content"].split("\n\n[Aqua host context", 1)[0]
+    return message["content"].split("\n\n[Noria host context", 1)[0]
 
 
 def recording():
     return Recording(bytes(1000), 100, AudioLevels(0.1, 0.05, 0), 0)
 
 
-def transcript(text="Hello Aqua."):
+def transcript(text="Hello Noria."):
     return Transcript(text, "en", 0.95, 2.0, -12.0, -24.0, 0)
 
 
@@ -63,7 +63,7 @@ class _SessionHarness(unittest.TestCase):
         self.client = Mock()
         self.client.check_model.return_value = ModelInfo(DEFAULT_CHAT_MODEL, "local-test", "qwen3", "non_thinking")
         self.client.stream_chat.side_effect = lambda *_args, **_kwargs: reply()
-        client_patch = patch("aqua.chat.session.OllamaClient", return_value=self.client)
+        client_patch = patch("noria.chat.session.OllamaClient", return_value=self.client)
         self.factory = client_patch.start()
         self.addCleanup(client_patch.stop)
         isolate(self)
@@ -90,7 +90,7 @@ class SessionTests(_SessionHarness):
             ("user", "My name is Sam."), ("assistant", "I remember."),
             ("user", "What is my name?"),
         ])
-        self.assertIn("Aqua: I remember.", output)
+        self.assertIn("Noria: I remember.", output)
         self.assertIn("Your name is Sam.", output)
         self.assertTrue(all(stream.closed for stream in streams))
 
@@ -160,7 +160,7 @@ class SessionTests(_SessionHarness):
         self.client.stream_chat.side_effect = [Stream(ChatEvent(done=True)), reply()]
         status, output, _errors = self.invoke(["First", "Second", "/quit"], diagnostics=True)
         self.assertEqual(status, 0)
-        self.assertIn("Aqua: Sorry, I didn't get a reply. Please try again.", output)
+        self.assertIn("Noria: Sorry, I didn't get a reply. Please try again.", output)
         messages = self.client.stream_chat.call_args.args[0]
         self.assertTrue(all(m["content"].strip() for m in messages if m["role"] == "assistant"))
 
@@ -203,7 +203,7 @@ class SessionTests(_SessionHarness):
     def test_oversized_typed_request_is_not_sent(self):
         status, output, errors = self.invoke(["a" * 13000, "Hello", "/quit"])
         self.assertEqual((status, errors), (0, ""))
-        self.assertIn("Aqua: That's too long for me. Try a shorter request.", output)
+        self.assertIn("Noria: That's too long for me. Try a shorter request.", output)
         self.assertEqual(self.client.stream_chat.call_count, 1)  # Only "Hello" reached the model.
         self.assertNotIn("a" * 100, str(self.client.stream_chat.call_args.args[0]))
 
@@ -225,13 +225,13 @@ class VoiceSessionTests(_SessionHarness):
         super().setUp()
         self.recognizer = Mock()
         self.recognizer.transcribe.return_value = transcript()
-        recognizer_patch = patch("aqua.chat.OfflineRecognizer", return_value=self.recognizer)
+        recognizer_patch = patch("noria.chat.OfflineRecognizer", return_value=self.recognizer)
         self.recognizer_class = recognizer_patch.start()
         self.addCleanup(recognizer_patch.stop)
-        capture_patch = patch("aqua.chat.record_test", return_value=recording())
+        capture_patch = patch("noria.chat.record_test", return_value=recording())
         self.capture = capture_patch.start()
         self.addCleanup(capture_patch.stop)
-        reliability_patch = patch("aqua.chat.transcript_rejection_reason", return_value=None)
+        reliability_patch = patch("noria.chat.transcript_rejection_reason", return_value=None)
         self.reliable = reliability_patch.start()
         self.addCleanup(reliability_patch.stop)
 
@@ -245,7 +245,7 @@ class VoiceSessionTests(_SessionHarness):
         self.capture.assert_called_with(device=None, sample_rate=None)
         self.recognizer.transcribe.assert_called_with(self.capture.return_value.pcm, 100, gain_db=0.0, language="en")
         self.assertEqual(len(self.client.stream_chat.call_args.args[0]), 4)
-        self.assertIn("Recognized text: Hello Aqua.", output)
+        self.assertIn("Recognized text: Hello Noria.", output)
 
     def test_ordinary_voice_conversation_preserves_formula_one_context(self):
         requests = [
@@ -270,10 +270,10 @@ class VoiceSessionTests(_SessionHarness):
         self.assertIn("Carlos Sainz and Max Verstappen", output)
 
     def test_oversized_transcript_is_not_sent(self):
-        self.recognizer.transcribe.side_effect = [transcript("word " * 3000), transcript("Hello Aqua.")]
+        self.recognizer.transcribe.side_effect = [transcript("word " * 3000), transcript("Hello Noria.")]
         status, output, errors = self.invoke(["", "", "/quit"], voice=True)
         self.assertEqual((status, errors), (0, ""))
-        self.assertIn("Aqua: That's too long for me. Try a shorter request.", output)
+        self.assertIn("Noria: That's too long for me. Try a shorter request.", output)
         self.assertEqual(self.client.stream_chat.call_count, 1)  # Only the second recording reached the model.
 
     def test_empty_and_unreliable_transcripts_never_reach_llm(self):
@@ -327,19 +327,19 @@ class VoiceSessionTests(_SessionHarness):
         self.client.stream_chat.assert_called_once()
 
     def test_voice_settings_hints_and_separate_latencies_are_reported(self):
-        with patch("aqua.chat.perf_counter", side_effect=[0, 2, 10, 15.1]), \
-                patch("aqua.chat.speech.perf_counter", side_effect=[20, 21.5]):
+        with patch("noria.chat.perf_counter", side_effect=[0, 2, 10, 15.1]), \
+                patch("noria.chat.speech.perf_counter", side_effect=[20, 21.5]):
             status, output, errors = self.invoke(
                 ["", "/quit"], voice=True, speech_model_dir=Path("local/small"),
                 device=7, sample_rate=44100, gain_db=-3, language="en",
-                hotwords="Aqua, Python", diagnostics=True,
+                hotwords="Noria, Python", diagnostics=True,
             )
         self.assertEqual(status, 0)
         self.assertEqual(errors, "")
         self.recognizer_class.assert_called_once_with(Path("local/small"))
         self.capture.assert_called_once_with(device=7, sample_rate=44100)
         self.recognizer.transcribe.assert_called_once_with(
-            self.capture.return_value.pcm, 100, gain_db=-3, language="en", hotwords="Aqua, Python",
+            self.capture.return_value.pcm, 100, gain_db=-3, language="en", hotwords="Noria, Python",
         )
         self.assertIn("Speech model loading: 2.000s", output)
         self.assertIn("Audio capture: 5.100s wall", output)

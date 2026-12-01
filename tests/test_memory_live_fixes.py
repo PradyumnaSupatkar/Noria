@@ -4,10 +4,10 @@ overrides a local reading, and CLI lines typed into chat get a host reply."""
 
 import unittest
 
-from aqua import chat
-from aqua.browser.fake import FakeBrowserBridge
-from aqua.tools.adapter import AppEntry
-from aqua.tools.fake import DEFAULT_APPS, FakeDesktop
+from noria import chat
+from noria.browser.fake import FakeBrowserBridge
+from noria.tools.adapter import AppEntry
+from noria.tools.fake import DEFAULT_APPS, FakeDesktop
 
 from action_core_helpers import call, make_engine
 from test_action_core_round4 import BRAVE
@@ -45,7 +45,7 @@ class SecretsLeaveTheSessionTests(unittest.TestCase):
         self.assertEqual(engine.context.memory.entries(), [])
         self.assertNotIn("test123", self.history_text(engine))
         self.assertIn("[sensitive detail not kept]", self.history_text(engine))
-        listed = engine.respond("aqua memory list")
+        listed = engine.respond("noria memory list")
         self.assertEqual(listed.text, "I don't remember anything about you yet.")
         self.assertEqual(len(model.requests), 2)  # The list needed no model call.
         echo = engine.respond("what's my wifi password?")
@@ -79,7 +79,7 @@ class DeterministicRecallTests(unittest.TestCase):
         wanted = ("I remember: your projects are in D:\\Projects (f1); open YouTube in Brave (p2); "
                   "use Chrome for other websites (p3).")
         for text in ("what do you remember", "What do you remember about me?", "what do you know about me",
-                     "list memories", "show my memories", "memory list", "/memory", "Hey Aqua, what do you remember?"):
+                     "list memories", "show my memories", "memory list", "/memory", "Hey Noria, what do you remember?"):
             self.assertEqual(engine.respond(text).text, wanted, text)
         self.assertEqual(model.requests, [])
 
@@ -89,7 +89,7 @@ class DeterministicRecallTests(unittest.TestCase):
                          "I don't remember anything about you yet.")
 
     def test_memory_off(self):
-        from aqua.tools import build_registry
+        from noria.tools import build_registry
         engine, _, model = make_engine("I don't keep memories.", registry=build_registry(memory=False))
         engine.respond("what do you remember about me?")
         self.assertEqual(len(model.requests), 1)  # No memory tools: the model answers as before.
@@ -166,26 +166,26 @@ class CliLineTests(unittest.TestCase):
     def test_startup_flags(self):
         engine, _desktop, model = engine_with()
         self.assertEqual(engine.respond("--no-memory").text,
-                         "That's a startup option. Restart with: python -m aqua chat --engine new --no-memory")
+                         "That's a startup option. Restart with: python -m noria chat --engine new --no-memory")
         self.assertEqual(engine.respond("--no-lookup").text,
-                         "That's a startup option. Restart with: python -m aqua chat --engine new --no-lookup")
+                         "That's a startup option. Restart with: python -m noria chat --engine new --no-lookup")
         self.assertEqual(model.requests, [])
 
     def test_memory_command_lines(self):
         store = temp_store()
         store.add_fact("I live in Pune")
         engine, _desktop, model = engine_with(store=store, routes=False)
-        self.assertEqual(engine.respond("aqua memory forget f1").text, "Forgot that you live in Pune.")
+        self.assertEqual(engine.respond("noria memory forget f1").text, "Forgot that you live in Pune.")
         store.add_fact("My dog is called Max")
-        self.assertEqual(engine.respond("python -m aqua memory clear").outcome, "confirm")
+        self.assertEqual(engine.respond("python -m noria memory clear").outcome, "confirm")
         engine.respond("yes")
         self.assertEqual(store.entries(), [])
-        self.assertIn("aqua memory forget f1", engine.respond("aqua memory forget").text)
+        self.assertIn("noria memory forget f1", engine.respond("noria memory forget").text)
 
     def test_slash_commands(self):
-        self.assertEqual(chat.memory_slash("/memory"), "aqua memory list")
-        self.assertEqual(chat.memory_slash("/memory forget f2"), "aqua memory forget f2")
-        self.assertEqual(chat.memory_slash("/memory clear"), "aqua memory clear")
+        self.assertEqual(chat.memory_slash("/memory"), "noria memory list")
+        self.assertEqual(chat.memory_slash("/memory forget f2"), "noria memory forget f2")
+        self.assertEqual(chat.memory_slash("/memory clear"), "noria memory clear")
         self.assertIsNone(chat.memory_slash("/clear"))
 
 

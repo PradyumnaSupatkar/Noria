@@ -10,10 +10,10 @@ import unittest
 import uuid
 from pathlib import Path
 
-from aqua.browser import protocol
-from aqua.browser.bridge import BridgeError, BridgeUnavailable, BrowserBridge, BrowserConnection
-from aqua.browser.host import Relay, main as host_main
-from aqua.browser.setup import install, installed_browsers, launcher_text, load_steps, run, uninstall
+from noria.browser import protocol
+from noria.browser.bridge import BridgeError, BridgeUnavailable, BrowserBridge, BrowserConnection
+from noria.browser.host import Relay, main as host_main
+from noria.browser.setup import install, installed_browsers, launcher_text, load_steps, run, uninstall
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -57,7 +57,7 @@ class MemoryPipe:
 
 def fake_extension(pipe: MemoryPipe, browser: str, tab, results=None):
     """Plays a native host + extension on the far end of ``pipe``."""
-    pipe.write(protocol.encode({"hello": "aqua-browser-host", "version": 1, "browser": browser,
+    pipe.write(protocol.encode({"hello": "noria-browser-host", "version": 1, "browser": browser,
                                 "origin": protocol.ORIGIN}))
     seen = []
 
@@ -113,7 +113,7 @@ class ProtocolTests(unittest.TestCase):
     def test_pipe_name_is_per_user(self):
         a, b = protocol.pipe_name("S-1-5-21-1-2-3-1001"), protocol.pipe_name("S-1-5-21-1-2-3-1002")
         self.assertNotEqual(a, b)
-        self.assertTrue(a.startswith(r"\\.\pipe\aqua-browser-bridge-"))
+        self.assertTrue(a.startswith(r"\\.\pipe\noria-browser-bridge-"))
 
 
 class HostTests(unittest.TestCase):
@@ -127,19 +127,19 @@ class HostTests(unittest.TestCase):
             self.assertTrue(logged[0].startswith("refused"), argv)
 
     def test_relays_commands_in_and_replies_out_only(self):
-        aqua_end, host_end = MemoryPipe.pair()
+        noria_end, host_end = MemoryPipe.pair()
         reply = protocol.encode({"id": 1, "ok": True, "result": {"tab": None}})
         junk = protocol.encode({"cmd": "youtube"})  # No id: not a reply.
         stdout = _Out()
         relay = Relay("chrome", protocol.ORIGIN, stdin=_AfterForward(junk + reply, stdout), stdout=stdout,
                       connect_pipe=lambda: host_end, sleep=lambda _s: None)
-        aqua_end.write(protocol.encode({"id": 1, "cmd": "status"}))
-        aqua_end.write(protocol.encode({"id": 2, "cmd": "run_program", "path": "calc"}))  # Not a command.
+        noria_end.write(protocol.encode({"id": 1, "cmd": "status"}))
+        noria_end.write(protocol.encode({"id": 2, "cmd": "run_program", "path": "calc"}))  # Not a command.
         thread = threading.Thread(target=relay.run, daemon=True)
         thread.start()
-        hello = protocol.read_message(aqua_end.read)
+        hello = protocol.read_message(noria_end.read)
         self.assertEqual((hello["browser"], hello["origin"]), ("chrome", protocol.ORIGIN))
-        self.assertEqual(protocol.read_message(aqua_end.read), {"id": 1, "ok": True, "result": {"tab": None}})
+        self.assertEqual(protocol.read_message(noria_end.read), {"id": 1, "ok": True, "result": {"tab": None}})
         thread.join(2)
         out = io.BytesIO(stdout.getvalue())
         self.assertEqual(protocol.read_message(out.read), {"id": 1, "cmd": "status"})
@@ -159,7 +159,7 @@ class _Out(io.BytesIO):
 
 
 class _AfterForward:
-    """stdin from the browser: its messages arrive only after the host forwarded Aqua's command
+    """stdin from the browser: its messages arrive only after the host forwarded Noria's command
     (so the pipe is up), and its end comes after a short grace for the dropped message."""
 
     def __init__(self, data: bytes, stdout: _Out) -> None:
@@ -177,9 +177,9 @@ class BridgeTests(unittest.TestCase):
     def _bridge(self, tabs, results=None):
         bridge, seen = BrowserBridge(), {}
         for browser, tab in tabs.items():
-            aqua_end, host_end = MemoryPipe.pair()
+            noria_end, host_end = MemoryPipe.pair()
             seen[browser] = fake_extension(host_end, browser, tab, (results or {}).get(browser))
-            connection = BrowserConnection(aqua_end)
+            connection = BrowserConnection(noria_end)
             self.assertTrue(connection.handshake())
             bridge.add_connection(connection)
         return bridge, seen
@@ -199,16 +199,16 @@ class BridgeTests(unittest.TestCase):
     def test_not_connected_and_bad_handshakes(self):
         with self.assertRaises(BridgeUnavailable):
             BrowserBridge().youtube("pause", {})
-        for hello in ({"hello": "aqua-browser-host", "browser": "chrome", "origin": "chrome-extension://evil/"},
-                      {"hello": "aqua-browser-host", "browser": "firefox", "origin": protocol.ORIGIN}, {"x": 1}):
-            aqua_end, host_end = MemoryPipe.pair()
+        for hello in ({"hello": "noria-browser-host", "browser": "chrome", "origin": "chrome-extension://evil/"},
+                      {"hello": "noria-browser-host", "browser": "firefox", "origin": protocol.ORIGIN}, {"x": 1}):
+            noria_end, host_end = MemoryPipe.pair()
             host_end.write(protocol.encode(hello))
-            self.assertFalse(BrowserConnection(aqua_end).handshake(timeout=1), hello)
+            self.assertFalse(BrowserConnection(noria_end).handshake(timeout=1), hello)
 
     def test_extension_errors_are_raised(self):
-        aqua_end, host_end = MemoryPipe.pair()
-        host_end.write(protocol.encode({"hello": "aqua-browser-host", "browser": "chrome", "origin": protocol.ORIGIN}))
-        connection = BrowserConnection(aqua_end)
+        noria_end, host_end = MemoryPipe.pair()
+        host_end.write(protocol.encode({"hello": "noria-browser-host", "browser": "chrome", "origin": protocol.ORIGIN}))
+        connection = BrowserConnection(noria_end)
         connection.handshake()
 
         def answer():
@@ -240,9 +240,9 @@ class FakeRegistry:
         return self.values.pop(path, None) is not None
 
 
-SHARED = r"Software\Google\Chrome\NativeMessagingHosts\com.aqua.browser_bridge"
-BRAVE_OWN = r"Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\com.aqua.browser_bridge"
-PYTHON = r"D:\Aqua\.venv\Scripts\python.exe"
+SHARED = r"Software\Google\Chrome\NativeMessagingHosts\com.noria.browser_bridge"
+BRAVE_OWN = r"Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\com.noria.browser_bridge"
+PYTHON = r"D:\Noria\.venv\Scripts\python.exe"
 
 
 class SetupTests(unittest.TestCase):
@@ -258,15 +258,15 @@ class SetupTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp) / "browser-bridge"
             folder.mkdir()
-            (folder / "aqua-browser-host-brave.cmd").write_text("old")  # First-version files are cleaned up.
+            (folder / "noria-browser-host-brave.cmd").write_text("old")  # First-version files are cleaned up.
             install("brave", registry=registry, folder=folder, python=PYTHON)
             manifest = install("chrome", registry=registry, folder=folder, python=PYTHON)
-            self.assertFalse((folder / "aqua-browser-host-brave.cmd").exists())
+            self.assertFalse((folder / "noria-browser-host-brave.cmd").exists())
             self.assertEqual(installed_browsers(folder), ["brave", "chrome"])
             data = json.loads(manifest.read_text(encoding="utf-8"))
             self.assertEqual(data["allowed_origins"], [protocol.ORIGIN])
-            self.assertEqual((data["name"], data["type"]), ("com.aqua.browser_bridge", "stdio"))
-            self.assertTrue(Path(data["path"]).read_bytes().endswith(b"-I -m aqua.browser.host %*\r\n"))
+            self.assertEqual((data["name"], data["type"]), ("com.noria.browser_bridge", "stdio"))
+            self.assertTrue(Path(data["path"]).read_bytes().endswith(b"-I -m noria.browser.host %*\r\n"))
             self.assertTrue(uninstall("brave", registry=registry, folder=folder))
             self.assertEqual(registry.values, {SHARED: str(manifest)})  # Chrome still uses the shared key.
             self.assertTrue(manifest.exists())
@@ -286,16 +286,16 @@ class SetupTests(unittest.TestCase):
 
     def test_launcher_quotes_the_interpreter(self):
         self.assertEqual(launcher_text(r"C:\Program Files\Py\python.exe"),
-                         '@echo off\r\n"C:\\Program Files\\Py\\python.exe" -I -m aqua.browser.host %*\r\n')
+                         '@echo off\r\n"C:\\Program Files\\Py\\python.exe" -I -m noria.browser.host %*\r\n')
 
     def test_cli_command(self):
-        from aqua.cli import _parser
+        from noria.cli import _parser
         args = _parser().parse_args(["setup-browser", "--browser", "chrome", "--uninstall"])
         self.assertEqual((args.command, args.browser, args.uninstall, args.check), ("setup-browser", "chrome", True, False))
         self.assertTrue(_parser().parse_args(["setup-browser", "--check", "--browser", "brave"]).check)
 
     def test_check_reports_each_part(self):
-        from aqua.browser.setup import check
+        from noria.browser.setup import check
         registry = FakeRegistry()
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
@@ -304,20 +304,20 @@ class SetupTests(unittest.TestCase):
             self.assertEqual([ok for _item, ok, _detail in items], [False, False, False, False, False])
             install("brave", registry=registry, folder=folder, python=PYTHON)
             (folder / "host-brave.log").write_text("2026-11-24T16:00:00+0530 started by the extension (pid 1)\n"
-                                                   "2026-11-24T16:00:01+0530 connected to Aqua\n")
+                                                   "2026-11-24T16:00:01+0530 connected to Noria\n")
             items = dict((item, (ok, detail)) for item, ok, detail in check(
-                "brave", registry=registry, folder=folder, launcher_check=lambda _p: (True, "aqua browser host: ok"),
-                pipe_check=lambda: (True, "Aqua is running")))
+                "brave", registry=registry, folder=folder, launcher_check=lambda _p: (True, "noria browser host: ok"),
+                pipe_check=lambda: (True, "Noria is running")))
             self.assertTrue(all(ok for ok, _detail in items.values()), items)
-            self.assertIn("last reached Aqua 2026-11-24T16:00:01+0530", items["extension last seen"][1])
+            self.assertIn("last reached Noria 2026-11-24T16:00:01+0530", items["extension last seen"][1])
 
     def test_host_check_mode_and_browser_detection(self):
-        from aqua.browser.host import detect_browser
+        from noria.browser.host import detect_browser
         out = io.StringIO()
         import contextlib
         with contextlib.redirect_stdout(out):
             self.assertEqual(host_main(["--check"], write_log=lambda *a: self.fail("logged")), 0)
-        self.assertIn("aqua browser host: ok", out.getvalue())
+        self.assertIn("noria browser host: ok", out.getvalue())
         # python (30) <- venv launcher (20) <- cmd.exe (10) <- brave.exe (5)
         table = {30: (20, "python.exe"), 20: (10, "python.exe"), 10: (5, "cmd.exe"), 5: (1, "brave.exe"),
                  1: (0, "explorer.exe")}
@@ -333,8 +333,8 @@ class RealPipeTests(unittest.TestCase):
     """A real local pipe in this process (no browser, no registry)."""
 
     def test_round_trip_and_first_instance_rule(self):
-        from aqua.browser import winpipe
-        name = r"\\.\pipe\aqua-test-" + uuid.uuid4().hex
+        from noria.browser import winpipe
+        name = r"\\.\pipe\noria-test-" + uuid.uuid4().hex
         server = winpipe.PipeServer(name)
         accepted = {}
         thread = threading.Thread(target=lambda: accepted.setdefault("c", server.accept()), daemon=True)
@@ -361,8 +361,8 @@ class RealPipeTests(unittest.TestCase):
 
     def test_reads_and_writes_at_the_same_time(self):
         """The live bug: a synchronous pipe handle blocked every write while a read was pending."""
-        from aqua.browser import winpipe
-        name = r"\\.\pipe\aqua-test-" + uuid.uuid4().hex
+        from noria.browser import winpipe
+        name = r"\\.\pipe\noria-test-" + uuid.uuid4().hex
         server = winpipe.PipeServer(name)
         accepted = {}
         thread = threading.Thread(target=lambda: accepted.setdefault("c", server.accept()), daemon=True)
@@ -395,7 +395,7 @@ class RealPipeTests(unittest.TestCase):
         server.close()
 
     def test_sddl_is_owner_only(self):
-        from aqua.browser import winpipe
+        from noria.browser import winpipe
         sid = winpipe.current_user_sid()
         self.assertTrue(sid.startswith("S-1-"))
         self.assertEqual(winpipe.owner_only_sddl(sid), f"D:P(A;;GA;;;{sid})")

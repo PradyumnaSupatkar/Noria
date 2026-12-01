@@ -5,13 +5,13 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from aqua.agent.confirm import ConfirmationGate, PendingAction, classify_reply
-from aqua.agent.policy import CLARIFY, CONFIRM, DENY, RUN, Policy, clarify, deny, read_user_blocklist
-from aqua.agent.prompt import SYSTEM_PROMPT, request_context, user_message
-from aqua.agent.registry import (DESTRUCTIVE, DISRUPTIVE, READ, SAFE, Registry, SchemaError, Tool,
+from noria.agent.confirm import ConfirmationGate, PendingAction, classify_reply
+from noria.agent.policy import CLARIFY, CONFIRM, DENY, RUN, Policy, clarify, deny, read_user_blocklist
+from noria.agent.prompt import SYSTEM_PROMPT, request_context, user_message
+from noria.agent.registry import (DESTRUCTIVE, DISRUPTIVE, READ, SAFE, Registry, SchemaError, Tool,
                                  ToolOutcome, UndoRecord, validate_arguments)
-from aqua.agent.selection import CORE_TOOLS, MAX_VISIBLE_TOOLS, matched_groups, select_tools, wants_no_action
-from aqua.agent.undo import UndoStack
+from noria.agent.selection import CORE_TOOLS, MAX_VISIBLE_TOOLS, matched_groups, select_tools, wants_no_action
+from noria.agent.undo import UndoStack
 
 from action_core_helpers import call, make_engine
 
@@ -23,7 +23,7 @@ def tool(name="thing", tier=SAFE, **options):
 
 
 def milestone_one_shaped_registry():
-    """Stub tools with the M1 names and groups, so selection is tested without aqua.tools."""
+    """Stub tools with the M1 names and groups, so selection is tested without noria.tools."""
     groups = {"launch_app": "apps", "type_text": "input", "undo_last": "undo", "list_windows": "windows",
               "window_action": "windows", "get_time": "system", "get_battery": "system", "volume": "audio",
               "media": "audio", "lock_screen": "power", "look_up": "knowledge", "web_search": "web",
@@ -136,7 +136,7 @@ class PolicyTests(unittest.TestCase):
 class ConfirmationTests(unittest.TestCase):
     def test_natural_affirmatives_and_negatives(self):
         for text in ("yes", "Yeah.", "yep", "yup", "Sure!", "ok", "Okay", "go ahead", "do it", "confirm",
-                     "please do", "yes please", "affirmative", "Yes, go ahead.", "Aqua, yes", "yeah do it"):
+                     "please do", "yes please", "affirmative", "Yes, go ahead.", "Noria, yes", "yeah do it"):
             self.assertEqual(classify_reply(text), "yes", text)
         for text in ("no", "Nope.", "don't", "cancel", "stop", "never mind", "No thanks", "no, don't do it"):
             self.assertEqual(classify_reply(text), "no", text)
@@ -177,7 +177,7 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(select_tools("turn the volume down", self.registry)[:3], CORE_TOOLS)
 
     def test_keyword_groups_add_their_tools(self):
-        self.assertEqual(matched_groups("Open Notepad and write Hello I am Aqua"), ("apps", "input"))
+        self.assertEqual(matched_groups("Open Notepad and write Hello I am Noria"), ("apps", "input"))
         self.assertIn("volume", select_tools("Turn the volume down", self.registry))
         self.assertIn("media", select_tools("pause the music", self.registry))
         self.assertIn("lock_screen", select_tools("lock my screen", self.registry))
@@ -193,7 +193,7 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(names[:3], CORE_TOOLS)
 
     def test_negations_and_hypotheticals_hide_every_tool(self):
-        for text in ("Don't open Chrome", "do not open chrome", "Never launch Spotify", "Aqua, don't mute",
+        for text in ("Don't open Chrome", "do not open chrome", "Never launch Spotify", "Noria, don't mute",
                      "What would happen if I opened Chrome?", "what if I said open notepad",
                      "If I asked you to lock the screen, what would you do?", "Hypothetically, open Chrome"):
             self.assertTrue(wants_no_action(text), text)
@@ -203,7 +203,7 @@ class SelectionTests(unittest.TestCase):
             self.assertFalse(wants_no_action(text), text)
 
     def test_words_asked_only_to_be_said_never_act(self):
-        for text in ('say "open Chrome"', 'Say "open Notepad" in French', "Aqua, say shut down the computer",
+        for text in ('say "open Chrome"', 'Say "open Notepad" in French', "Noria, say shut down the computer",
                      "repeat after me: lock the screen", 'Please spell "restart"', 'translate "open the door"',
                      'Can you say "force quit Spotify"?'):
             self.assertTrue(wants_no_action(text), text)
@@ -223,7 +223,7 @@ class SelectionTests(unittest.TestCase):
     def test_polite_requests_keep_their_tools(self):
         for text in ("would you be able to open Chrome?", "Would you ever open Chrome for me?",
                      "never mind that, open Calculator", "Never mind. Open Calculator",
-                     "don't forget to open Notepad", "Aqua, do not forget to open Notepad"):
+                     "don't forget to open Notepad", "Noria, do not forget to open Notepad"):
             self.assertFalse(wants_no_action(text), text)
             self.assertIn("launch_app", select_tools(text, self.registry), text)
 

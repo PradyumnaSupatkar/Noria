@@ -6,8 +6,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from aqua.memory.safety import grounded, refusal
-from aqua.memory.store import MAX_FACT_CHARS, MAX_FACTS, MemoryError_, MemoryStore, normalize_site
+from noria.memory.safety import grounded, refusal
+from noria.memory.store import MAX_FACT_CHARS, MAX_FACTS, MemoryError_, MemoryStore, normalize_site
 
 
 class FakeProtector:
@@ -56,7 +56,7 @@ class StoreTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "nt", "Windows DPAPI")
     def test_real_dpapi_round_trip(self):
-        from aqua.memory.store import DpapiProtector
+        from noria.memory.store import DpapiProtector
         protector = DpapiProtector()
         sealed = protector.protect(b"projects in D:\\Projects")
         self.assertNotIn(b"Projects", sealed)

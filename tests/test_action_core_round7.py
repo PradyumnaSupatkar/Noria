@@ -6,13 +6,13 @@ from io import StringIO
 import unittest
 from unittest.mock import patch
 
-from aqua import chat
-from aqua.browser.fake import FakeBrowserBridge
-from aqua.agent.selection import replay_groups, replay_request, select_tools
-from aqua.speech.postprocess import prepare_typed
-from aqua.tools import build_registry
-from aqua.tools.settings import PAGES, default_browser_request
-from aqua.tools.youtube import seek_from_request
+from noria import chat
+from noria.browser.fake import FakeBrowserBridge
+from noria.agent.selection import replay_groups, replay_request, select_tools
+from noria.speech.postprocess import prepare_typed
+from noria.tools import build_registry
+from noria.tools.settings import PAGES, default_browser_request
+from noria.tools.youtube import seek_from_request
 
 from action_core_helpers import call, make_engine
 from test_action_core_wiring import Offline
@@ -148,7 +148,7 @@ class DeadConfirmationTests(unittest.TestCase):
     def test_an_ambiguous_question_is_not_guessed(self):
         engine, _desktop, _model = make_engine([call("power", action="sleep")], "Okay.")
         turn_tools = ("launch_app", "type_text", "undo_last", "lock_screen", "power")
-        from aqua.agent.loop import _Turn
+        from noria.agent.loop import _Turn
         turn = _Turn("do it", turn_tools, [])
         self.assertIsNone(engine._host_ask_call(turn, "Lock the screen or restart the computer? Say yes or no."))
         mapped = engine._host_ask_call(turn, "Lock the screen? Say yes or no.")

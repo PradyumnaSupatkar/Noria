@@ -2,7 +2,7 @@
 
 import unittest
 
-from aqua.voice.text import (
+from noria.voice.text import (
     CODE_NOTICE, REST_NOTICE, SentenceSplitter, SpokenBudget, is_question, speakable, spoken_sentences,
 )
 
@@ -28,7 +28,7 @@ class SentenceSplitterTests(unittest.TestCase):
             "Use a fruit, e.g. an apple, today.": ["Use a fruit, e.g. an apple, today."],
             "That is, i.e. the same thing.": ["That is, i.e. the same thing."],
             "It costs 3.5 dollars.": ["It costs 3.5 dollars."],
-            "Aqua v0.8 is out.": ["Aqua v0.8 is out."],
+            "Noria v0.8 is out.": ["Noria v0.8 is out."],
             r"Open C:\Users\me\notes.txt now.": [r"Open C:\Users\me\notes.txt now."],
             "See https://example.com/a.b?x=1 for more.": ["See https://example.com/a.b?x=1 for more."],
             "Ask Dr. Smith first.": ["Ask Dr. Smith first."],
@@ -40,7 +40,7 @@ class SentenceSplitterTests(unittest.TestCase):
 
     def test_streamed_chunk_boundaries_give_identical_sentences(self):
         text = ("Version v0.8 costs 3.5 units, e.g. here. Visit www.example.com/x.y today! "
-                "Is it ready?\nYes. Path D:\\Aqua\\src\\aqua\\chat.py works.")
+                "Is it ready?\nYes. Path D:\\Noria\\src\\noria\\chat.py works.")
         expected = split(text)
         self.assertEqual(len(expected), 5)
         for size in range(1, 12):
@@ -101,12 +101,12 @@ class SpeakableTests(unittest.TestCase):
         self.assertEqual(speakable("Open https://example.com/page?q=1 now."), "Open a link now.")
         self.assertEqual(speakable("Visit www.example.org."), "Visit a link.")
         self.assertEqual(speakable("Great job 🎉👍!"), "Great job!")
-        self.assertEqual(speakable("Say Hey Aqua to start."), "Say to start.")
-        self.assertEqual(speakable("Hey, Aqua is ready."), "is ready.")
-        self.assertNotIn("aqua", speakable("HEY AQUA hello").casefold())
+        self.assertEqual(speakable("Say Hey Noria to start."), "Say to start.")
+        self.assertEqual(speakable("Hey, Noria is ready."), "is ready.")
+        self.assertNotIn("noria", speakable("HEY NORIA hello").casefold())
 
     def test_nothing_speakable_returns_empty(self):
-        for raw in ("", "   ", "---", "🎉", "**", "> ", "Hey Aqua.", None):
+        for raw in ("", "   ", "---", "🎉", "**", "> ", "Hey Noria.", None):
             with self.subTest(raw=raw):
                 self.assertEqual(speakable(raw), "")
 

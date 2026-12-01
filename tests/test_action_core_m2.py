@@ -7,18 +7,18 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 
-from aqua import handsfree
-from aqua.agent.context import ToolContext
-from aqua.agent.countdown import Countdown, is_cancel
-from aqua.agent.policy import CLARIFY, CONFIRM, DENY, Policy
-from aqua.desktop import backend
-from aqua.tools.app_index import AppIndex
-from aqua.tools.apps import close_app, force_quit_app
-from aqua.tools.fake import FakeDesktop
-from aqua.tools.power import power
-from aqua.tools.system import brightness, media
-from aqua.tools.web import SEARCH_URL, normalize_url, open_url, web_search
-from aqua.tools.ui import read_window
+from noria import handsfree
+from noria.agent.context import ToolContext
+from noria.agent.countdown import Countdown, is_cancel
+from noria.agent.policy import CLARIFY, CONFIRM, DENY, Policy
+from noria.desktop import backend
+from noria.tools.app_index import AppIndex
+from noria.tools.apps import close_app, force_quit_app
+from noria.tools.fake import FakeDesktop
+from noria.tools.power import power
+from noria.tools.system import brightness, media
+from noria.tools.web import SEARCH_URL, normalize_url, open_url, web_search
+from noria.tools.ui import read_window
 
 from action_core_helpers import call, make_engine
 
@@ -71,7 +71,7 @@ class CloseAndForceQuitTests(unittest.TestCase):
         self.assertEqual((outcome.status, desktop.terminated), ("ok", [4242]))
         self.assertIsNone(desktop.window(window.handle))
 
-    def test_force_quit_never_targets_windows_or_aqua(self):
+    def test_force_quit_never_targets_windows_or_noria(self):
         desktop = FakeDesktop()
         desktop.add_window("Downloads - File Explorer", "explorer.exe")
         desktop.add_window("Calculator", "applicationframehost.exe")
@@ -334,8 +334,8 @@ class ReadWindowTests(unittest.TestCase):
 
 class SelectionTests(unittest.TestCase):
     def test_new_groups_fit_and_are_selected(self):
-        from aqua.agent.selection import select_tools
-        from aqua.tools import build_registry
+        from noria.agent.selection import select_tools
+        from noria.tools import build_registry
         registry = build_registry()
         for text, tool in (("close notepad", "close_app"), ("force quit chrome", "force_quit_app"),
                            ("restart the computer", "power"), ("turn the brightness down", "brightness"),
@@ -349,8 +349,8 @@ class SelectionTests(unittest.TestCase):
 class HandsfreeCountdownTests(unittest.TestCase):
     def test_reminders_are_spoken_and_cancel_works_without_the_wake_word(self):
         from test_voice_handsfree import TAIL, Detector, Microphone, Vad, frame, utterance
-        from aqua.brain.ollama import DEFAULT_CHAT_MODEL, ModelInfo
-        from aqua.speech.recognizer import Transcript
+        from noria.brain.ollama import DEFAULT_CHAT_MODEL, ModelInfo
+        from noria.speech.recognizer import Transcript
         engine, desktop, _ = make_engine()
         desktop.clock = 0.0
         engine.context.countdown = Countdown("restart", 15.0, fresh=False)  # 15 s left: "10 seconds" is due soon.
@@ -365,26 +365,26 @@ class HandsfreeCountdownTests(unittest.TestCase):
         from test_voice_handsfree import wake_turn
         items = [*wake_turn(), tick, frame(), *[frame(TAIL) for _ in range(handsfree.FOLLOW_UP_TAIL_FRAMES)],
                  *utterance()]
-        heard = iter([Transcript("Hey Aqua, what's happening?", "en", .99, .32, -10, -20, 0, -.1, .01, 1),
+        heard = iter([Transcript("Hey Noria, what's happening?", "en", .99, .32, -10, -20, 0, -.1, .01, 1),
                       Transcript("Cancel.", "en", .99, .32, -10, -20, 0, -.1, .01, 1)])
         recognizer.transcribe.side_effect = lambda *_a, **_k: next(heard)
         engine.client.rounds.append("A restart is scheduled.")
         output = StringIO()
-        with patch("aqua.handsfree.SherpaWakeDetector", return_value=Detector()), \
-                patch("aqua.handsfree.StreamingVad", return_value=Vad()), \
-                patch("aqua.handsfree.OfflineRecognizer", return_value=recognizer), \
-                patch("aqua.handsfree.ConsoleCommands", return_value=console), \
-                patch("aqua.chat.session.OllamaClient", return_value=client), \
-                patch("aqua.agent.loop.build_engine", return_value=engine), \
-                patch("aqua.handsfree.MicrophoneStream", return_value=Microphone(items)), \
-                patch("aqua.chat._open_speaker", return_value=None), \
+        with patch("noria.handsfree.SherpaWakeDetector", return_value=Detector()), \
+                patch("noria.handsfree.StreamingVad", return_value=Vad()), \
+                patch("noria.handsfree.OfflineRecognizer", return_value=recognizer), \
+                patch("noria.handsfree.ConsoleCommands", return_value=console), \
+                patch("noria.chat.session.OllamaClient", return_value=client), \
+                patch("noria.agent.loop.build_engine", return_value=engine), \
+                patch("noria.handsfree.MicrophoneStream", return_value=Microphone(items)), \
+                patch("noria.chat._open_speaker", return_value=None), \
                 patch("socket.create_connection", side_effect=AssertionError("offline")), \
                 redirect_stdout(output), redirect_stderr(StringIO()):
             status = handsfree.run_handsfree(end_silence=.128, initial_timeout=.512, max_utterance=1.024,
                                              pre_roll=.064, wake_cooldown=0, speak=False, engine="new")
         text = output.getvalue()
         self.assertEqual(status, 0)
-        self.assertIn("Aqua: Restart in 10 seconds. Say cancel to stop it.", text)
+        self.assertIn("Noria: Restart in 10 seconds. Say cancel to stop it.", text)
         self.assertIn("Listening for your answer...", text)
         self.assertIn("Cancelled the restart.", text)
         self.assertIn(("abort", 0), desktop.power)

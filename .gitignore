@@ -50,8 +50,8 @@ recordings/
 data/
 local_memory/
 memory/
-!src/aqua/memory/
-!src/aqua/memory/**
+!src/noria/memory/
+!src/noria/memory/**
 *.db
 *.db-*
 *.sqlite
@@ -68,7 +68,7 @@ Thumbs.db
 Desktop.ini
 .DS_Store
 
-# Re-apply cache ignores last, so folders re-included above (src/aqua/memory)
+# Re-apply cache ignores last, so folders re-included above (src/noria/memory)
 # still never commit bytecode.
 **/__pycache__/
 *.py[cod]

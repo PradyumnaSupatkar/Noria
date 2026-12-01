@@ -3,8 +3,8 @@ mode follows the user's words (absolute "jump to 1:30" vs relative "skip ahead 3
 
 import unittest
 
-from aqua.browser.fake import FakeBrowserBridge
-from aqua.tools.fake import FakeDesktop
+from noria.browser.fake import FakeBrowserBridge
+from noria.tools.fake import FakeDesktop
 
 from action_core_helpers import call, make_engine
 
@@ -49,13 +49,13 @@ class EarlierActionRecapTests(unittest.TestCase):
         self.assertEqual(result.text, "I didn't type anything this time.")
 
     def test_prompt_limits_claims_to_this_request(self):
-        from aqua.agent.prompt import SYSTEM_PROMPT
+        from noria.agent.prompt import SYSTEM_PROMPT
         self.assertIn("tool result of THIS request", SYSTEM_PROMPT)
 
 
 class SeekModeTests(unittest.TestCase):
     def test_words_decide_absolute_or_relative(self):
-        from aqua.tools.youtube import seek_from_request
+        from noria.tools.youtube import seek_from_request
         cases = {
             "jump to 1:30": {"to": "1:30"}, "go to 2:05 in the video": {"to": "2:05"},
             "skip to 1:02:03": {"to": "1:02:03"}, "go to the 2 minute mark": {"to": "2:00"},

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from aqua.speech.models import (
+from noria.speech.models import (
     BASE_MODEL_DIR,
     DEFAULT_MODEL_DIR,
     HF_CACHE_DIR,
@@ -36,9 +36,11 @@ class ModelSetupTests(unittest.TestCase):
             (self.path / name).write_bytes(b"synthetic test asset")
 
     def test_default_model_and_caches_are_on_requested_drive(self):
-        self.assertEqual(str(DEFAULT_MODEL_DIR), r"D:\Aqua\models\faster-whisper-small")
-        self.assertEqual(str(BASE_MODEL_DIR), r"D:\Aqua\models\faster-whisper-base")
-        self.assertEqual(str(HF_CACHE_DIR), r"D:\Aqua\.cache\huggingface")
+        from noria.paths import PROJECT_ROOT
+        self.assertEqual(DEFAULT_MODEL_DIR, PROJECT_ROOT / "models" / "faster-whisper-small")
+        self.assertEqual(BASE_MODEL_DIR, PROJECT_ROOT / "models" / "faster-whisper-base")
+        self.assertEqual(HF_CACHE_DIR, PROJECT_ROOT / ".cache" / "huggingface")
+        self.assertTrue((PROJECT_ROOT / "src" / "noria" / "paths.py").exists())
 
     def test_runtime_configuration_disables_network_and_telemetry(self):
         configure_runtime()

@@ -5,11 +5,11 @@ from io import StringIO
 import unittest
 from unittest.mock import patch
 
-from aqua.audio.backend import AudioError
-from aqua.audio.devices import DeviceInfo
-from aqua.audio.levels import AudioLevels
-from aqua.audio.recording import Recording
-from aqua.cli import main
+from noria.audio.backend import AudioError
+from noria.audio.devices import DeviceInfo
+from noria.audio.levels import AudioLevels
+from noria.audio.recording import Recording
+from noria.cli import main
 
 
 class TerminalBuffer(StringIO):
@@ -40,7 +40,7 @@ class CliTests(unittest.TestCase):
         def listing(*, include_output):
             return [microphone, speakers] if include_output else [microphone]
 
-        with patch("aqua.cli.list_devices", side_effect=listing) as devices:
+        with patch("noria.cli.list_devices", side_effect=listing) as devices:
             status, output, errors = self.invoke(["devices"])
             self.assertEqual(status, 0)
             self.assertEqual(errors, "")
@@ -61,7 +61,7 @@ class CliTests(unittest.TestCase):
             devices.assert_called_once_with(include_output=True)
 
     def test_empty_device_list_returns_nonzero_with_guidance(self):
-        with patch("aqua.cli.list_devices", return_value=[]):
+        with patch("noria.cli.list_devices", return_value=[]):
             status, _output, errors = self.invoke(["devices"])
         self.assertEqual(status, 1)
         self.assertIn("No audio inputs", errors)
@@ -71,7 +71,7 @@ class CliTests(unittest.TestCase):
         cases = [("devices", "list_devices"), ("mic-test", "record_test")]
         for command, function in cases:
             with self.subTest(command=command):
-                with patch(f"aqua.cli.{function}", side_effect=AudioError("Microphone access denied")):
+                with patch(f"noria.cli.{function}", side_effect=AudioError("Microphone access denied")):
                     status, output, errors = self.invoke([command])
                 self.assertEqual(status, 1)
                 self.assertIn("Audio error", errors)
@@ -84,7 +84,7 @@ class CliTests(unittest.TestCase):
             ["--sample-rate", "0"], ["--sample-rate", "-16000"],
             ["--sample-rate", "44100.5"], ["--sample-rate", "fast"],
         ]
-        with patch("aqua.cli.record_test") as record, patch("aqua.cli.list_devices") as devices:
+        with patch("noria.cli.record_test") as record, patch("noria.cli.list_devices") as devices:
             for options in invalid_options:
                 with self.subTest(options=options):
                     output, errors = StringIO(), StringIO()
@@ -97,7 +97,7 @@ class CliTests(unittest.TestCase):
             devices.assert_not_called()
 
     def test_successful_mic_test_displays_duration_peak_rms_and_privacy(self):
-        with patch("aqua.cli.record_test", return_value=self.recording()) as record:
+        with patch("noria.cli.record_test", return_value=self.recording()) as record:
             status, output, errors = self.invoke(["mic-test", "--device", "2", "--sample-rate", "48000"])
         self.assertEqual(status, 0)
         self.assertEqual(errors, "")
@@ -115,14 +115,14 @@ class CliTests(unittest.TestCase):
         self.assertTrue(callable(record.call_args.kwargs["on_progress"]))
 
     def test_silence_warning(self):
-        with patch("aqua.cli.record_test", return_value=self.recording(peak=0, rms=0)):
+        with patch("noria.cli.record_test", return_value=self.recording(peak=0, rms=0)):
             status, output, _errors = self.invoke(["mic-test"])
         self.assertEqual(status, 0)
         self.assertIn("no signal detected", output)
         self.assertIn("-inf", output)
 
     def test_clipping_and_overflow_warnings(self):
-        with patch("aqua.cli.record_test", return_value=self.recording(peak=1, clipped=3, overflows=2)):
+        with patch("noria.cli.record_test", return_value=self.recording(peak=1, clipped=3, overflows=2)):
             status, output, _errors = self.invoke(["mic-test"])
         self.assertEqual(status, 0)
         self.assertIn("3 samples reached full scale", output)
@@ -137,7 +137,7 @@ class CliTests(unittest.TestCase):
             kwargs["on_progress"](2.5, result.levels)
             return result
 
-        with patch("aqua.cli.record_test", side_effect=capture):
+        with patch("noria.cli.record_test", side_effect=capture):
             status, output, _errors = self.invoke(["mic-test"], terminal=True)
         self.assertEqual(status, 0)
         self.assertIn("2.5/5s", output)
@@ -145,7 +145,7 @@ class CliTests(unittest.TestCase):
         self.assertGreaterEqual(output.count("RMS"), 2)
 
     def test_interruption_returns_130_with_cancel_message(self):
-        with patch("aqua.cli.record_test", side_effect=KeyboardInterrupt):
+        with patch("noria.cli.record_test", side_effect=KeyboardInterrupt):
             status, output, errors = self.invoke(["mic-test"])
         self.assertEqual(status, 130)
         self.assertIn("cancelled", errors)

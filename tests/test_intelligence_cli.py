@@ -5,8 +5,8 @@ from io import StringIO
 import unittest
 from unittest.mock import Mock, patch
 
-from aqua import chat, cli
-from aqua.brain.ollama import GenerationSettings, OllamaError
+from noria import chat, cli
+from noria.brain.ollama import GenerationSettings, OllamaError
 
 
 class IntelligenceCliTests(unittest.TestCase):

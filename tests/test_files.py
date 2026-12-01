@@ -10,14 +10,14 @@ import shutil
 import tempfile
 import unittest
 
-from aqua.agent.policy import CLARIFY, CONFIRM, DENY, RUN, Policy
-from aqua.browser.fake import FakeBrowserBridge
-from aqua.files.disk import name_score, split_name
-from aqua.files.sandbox import FIXED_NOW, make_sandbox, populate, sandbox_path, tree
-from aqua.files.scope import ScopeError
-from aqua.files.shell import _original
-from aqua.tools import build_registry
-from aqua.tools.youtube import latest_request
+from noria.agent.policy import CLARIFY, CONFIRM, DENY, RUN, Policy
+from noria.browser.fake import FakeBrowserBridge
+from noria.files.disk import name_score, split_name
+from noria.files.sandbox import FIXED_NOW, make_sandbox, populate, sandbox_path, tree
+from noria.files.scope import ScopeError
+from noria.files.shell import _original
+from noria.tools import build_registry
+from noria.tools.youtube import latest_request
 
 from action_core_helpers import Clock, make_engine
 
@@ -45,7 +45,7 @@ ITEMS = [
 
 class Sandbox(unittest.TestCase):
     def setUp(self):
-        self.root = tempfile.mkdtemp(prefix="aqua-files-test-")
+        self.root = tempfile.mkdtemp(prefix="noria-files-test-")
         self.addCleanup(shutil.rmtree, self.root, True)
 
     def engine(self, *rounds, clock=None):
@@ -341,7 +341,7 @@ class ExplorerSelectionTests(Sandbox):
         self.assertTrue(decision.two_step)
 
     def test_delete_these_files_is_routed_by_the_host_to_the_selection(self):
-        from aqua.tools.files import selection_route
+        from noria.tools.files import selection_route
         self.assertEqual(selection_route("delete these files"), ("delete_file", {"name": "these files"}))
         self.assertEqual(selection_route("rename this file to taxes"),
                          ("rename_file", {"name": "this file", "new_name": "taxes"}))
@@ -382,13 +382,13 @@ class PrivacyTests(Sandbox):
         self.assertEqual(decision.action, DENY)
 
     def test_a_file_request_never_shows_look_up(self):
-        from aqua.agent.selection import select_tools
+        from noria.agent.selection import select_tools
         names = select_tools("where is my budget file", build_registry())
         self.assertIn("find_files", names)
         self.assertNotIn("look_up", names)
 
     def test_click_requests_keep_the_window_tools(self):
-        from aqua.agent.selection import select_tools
+        from noria.agent.selection import select_tools
         for text in ("click Delete in File Explorer", "in Notepad, click File and then New tab"):
             with self.subTest(text=text):
                 names = select_tools(text, build_registry())
@@ -398,7 +398,7 @@ class PrivacyTests(Sandbox):
 
 class RecycleBinFormatTests(unittest.TestCase):
     def test_the_original_path_is_read_from_a_windows_10_info_file(self):
-        folder = tempfile.mkdtemp(prefix="aqua-bin-")
+        folder = tempfile.mkdtemp(prefix="noria-bin-")
         self.addCleanup(shutil.rmtree, folder, True)
         original = "C:\\Users\\me\\Documents\\notes.txt"
         data = ((2).to_bytes(8, "little") + (5).to_bytes(8, "little") + (0).to_bytes(8, "little")

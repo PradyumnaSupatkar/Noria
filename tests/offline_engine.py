@@ -1,6 +1,6 @@
 """Front-end tests run the real action engine on a fake desktop with a throwaway memory store.
 
-chat and handsfree build the engine with ``aqua.agent.loop.build_engine``; ``isolate`` wraps it so
+chat and handsfree build the engine with ``noria.agent.loop.build_engine``; ``isolate`` wraps it so
 no test touches the Windows desktop, the browser bridge pipe, the user's policy file, the
 default-browser setting or the user's own memory. Everything else is the real engine.
 """
@@ -9,10 +9,10 @@ from pathlib import Path
 import tempfile
 from unittest.mock import patch
 
-from aqua.agent import loop
-from aqua.agent.policy import Policy
-from aqua.memory.store import MemoryStore
-from aqua.tools.fake import FakeDesktop
+from noria.agent import loop
+from noria.agent.policy import Policy
+from noria.memory.store import MemoryStore
+from noria.tools.fake import FakeDesktop
 
 _REAL_BUILD = loop.build_engine
 
@@ -31,10 +31,10 @@ class FakeProtector:
 
 def engine_for(client, *, model="m", settings=None, desktop=None):
     """The real engine on a fake desktop around a (mocked) Ollama client, without memory."""
-    from aqua.agent.context import ToolContext
-    from aqua.brain.ollama import GenerationSettings
-    from aqua.tools import build_registry
-    from aqua.tools.app_index import AppIndex
+    from noria.agent.context import ToolContext
+    from noria.brain.ollama import GenerationSettings
+    from noria.tools import build_registry
+    from noria.tools.app_index import AppIndex
     desktop = desktop if desktop is not None else FakeDesktop()
     context = ToolContext(desktop=desktop, apps=AppIndex(desktop.app_entries, clock=desktop.monotonic), policy=Policy())
     return loop.AgentEngine(client, model=model, settings=settings if settings is not None else GenerationSettings(),
@@ -43,7 +43,7 @@ def engine_for(client, *, model="m", settings=None, desktop=None):
 
 def respond(client, text, **options):
     """One rendered chat turn (``chat._respond_agent``) through a fresh engine; returns (engine, result)."""
-    from aqua import chat
+    from noria import chat
     engine = engine_for(client)
     return engine, chat._respond_agent(engine, text, **options)
 
@@ -61,8 +61,8 @@ def isolate(testcase, *, desktop=None):
             options.setdefault("memory_store", MemoryStore(Path(folder.name) / "memory.bin", FakeProtector()))
         return _REAL_BUILD(client, **options)
 
-    for target, kwargs in (("aqua.agent.loop.build_engine", {"side_effect": build}),
-                           ("aqua.tools.web.read_preferred_browser", {"return_value": None})):
+    for target, kwargs in (("noria.agent.loop.build_engine", {"side_effect": build}),
+                           ("noria.tools.web.read_preferred_browser", {"return_value": None})):
         manager = patch(target, **kwargs)
         manager.start()
         testcase.addCleanup(manager.stop)

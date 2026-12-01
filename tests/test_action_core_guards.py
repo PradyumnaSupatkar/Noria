@@ -3,9 +3,9 @@
 import json
 import unittest
 
-from aqua.agent.guards import DEFAULT_GUARDS, GUARD_NAMES, without
-from aqua.tools import build_registry
-from aqua.tools.knowledge import WikipediaClient
+from noria.agent.guards import DEFAULT_GUARDS, GUARD_NAMES, without
+from noria.tools import build_registry
+from noria.tools.knowledge import WikipediaClient
 
 from action_core_helpers import call, make_engine
 

@@ -8,8 +8,8 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from aqua.audio import level_probe as probe
-from aqua.audio.backend import AudioError
+from noria.audio import level_probe as probe
+from noria.audio.backend import AudioError
 
 
 class SignalSummaryTests(unittest.TestCase):
@@ -183,7 +183,7 @@ class LevelProbeTests(unittest.TestCase):
         stream.close.assert_called_once()
         self.assertIn("Channel correlation: -1.0000", output)
         self.assertIn("-inf dB", output)
-        self.assertIn("not Aqua's production mono capture", output)
+        self.assertIn("not Noria's production mono capture", output)
 
     def test_stereo_requires_two_exposed_channels(self):
         with patch.object(probe, "resolve_input_device", return_value=SimpleNamespace(input_channels=1)), patch.object(probe, "get_backend") as backend:

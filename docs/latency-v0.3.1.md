@@ -1,4 +1,4 @@
-# Aqua V0.3.1 latency investigation
+# Noria V0.3.1 latency investigation
 
 Investigation date: 2026-11-12. Measurements below are local to the Ryzen 7 4800H, RTX 3050 Laptop GPU with 4 GB VRAM, and 16 GB RAM. They describe specific test runs, not guaranteed response times.
 
@@ -18,7 +18,7 @@ These short-prompt results do not account for every previously reported 15-30 se
 
 ## Controlled baseline
 
-The controlled runs used the existing installed model, Aqua's `DEFAULT_SYSTEM_PROMPT`, the same short arithmetic fixture, no conversation history, `temperature=0`, `num_predict=1024`, and `keep_alive="5m"`. The reported input count was 81 tokens. Temperature zero is a comparison control, not a recommended new production default: Qwen cautions that greedy decoding can cause repetition in thinking models. [Official Qwen guidance](https://huggingface.co/Qwen/Qwen3-4B#best-practices)
+The controlled runs used the existing installed model, Noria's `DEFAULT_SYSTEM_PROMPT`, the same short arithmetic fixture, no conversation history, `temperature=0`, `num_predict=1024`, and `keep_alive="5m"`. The reported input count was 81 tokens. Temperature zero is a comparison control, not a recommended new production default: Qwen cautions that greedy decoding can cause repetition in thinking models. [Official Qwen guidance](https://huggingface.co/Qwen/Qwen3-4B#best-practices)
 
 | Run | Context | Load | Prompt evaluation | Generation | Generated tokens | Tokens/s | First visible answer | Complete response |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -53,9 +53,9 @@ The candidate at 4096 context later reported the **same** 34% / 66% placement, r
 
 For the original hybrid Qwen3, Qwen documents a soft `/no_think` instruction and a hard input-template switch, `enable_thinking=False`. Those instructions do not establish a supported non-thinking mode in **Thinking-2507**, whose official card says it supports thinking mode only. [Qwen switching guidance](https://qwen.readthedocs.io/en/latest/getting_started/quickstart.html)
 
-Ollama's [chat API](https://docs.ollama.com/api/chat) supports a `think` parameter but has no documented per-request `raw` or template override. The [generate API](https://docs.ollama.com/api/generate) supports `raw:true`; the [official request types](https://github.com/ollama/ollama/blob/main/api/types.go) also expose a generate-only template override. A manually closed thinking prefix in raw generation is an input-format experiment, not evidence that these thinking-only weights support a genuine non-thinking mode. It would also require separate history serialization and quality validation before use in Aqua.
+Ollama's [chat API](https://docs.ollama.com/api/chat) supports a `think` parameter but has no documented per-request `raw` or template override. The [generate API](https://docs.ollama.com/api/generate) supports `raw:true`; the [official request types](https://github.com/ollama/ollama/blob/main/api/types.go) also expose a generate-only template override. A manually closed thinking prefix in raw generation is an input-format experiment, not evidence that these thinking-only weights support a genuine non-thinking mode. It would also require separate history serialization and quality validation before use in Noria.
 
-The earlier `think:false`, `/no_think`, and assistant-prefill probes did not establish a reliable solution for this installed combination. Aqua therefore keeps the working separate answer/thinking channels and does not guess at reasoning in prose. The existing models' templates, weights, digests, and modification dates were preserved, and no persistent Ollama configuration was changed. Only the separately approved candidate was added. No fragile reasoning-removal text filter is introduced.
+The earlier `think:false`, `/no_think`, and assistant-prefill probes did not establish a reliable solution for this installed combination. Noria therefore keeps the working separate answer/thinking channels and does not guess at reasoning in prose. The existing models' templates, weights, digests, and modification dates were preserved, and no persistent Ollama configuration was changed. Only the separately approved candidate was added. No fragile reasoning-removal text filter is introduced.
 
 ## Dedicated non-thinking candidate
 
@@ -71,15 +71,15 @@ Its model layer is 2,497,280,480 bytes. All declared layers plus the config tota
 
 It uses the same Qwen3 family, approximately 4B parameters, Q4_K_M quantization, and 36 transformer layers. After explicit download approval, the pull completed and its installed digest matched the official manifest above. Real local inference verified compatibility with Ollama `0.40.16` and the existing dependencies. Its 262K native context is not an appropriate default for this laptop's 4 GB VRAM; the comparison retained 4096 context.
 
-This Ollama installation reports a thinking capability for the candidate because of its Qwen3 architecture even though the exact Instruct-2507 weights and plain generation template are non-thinking. Aqua recognizes the **verified manifest digest**, rather than trusting a model name alone, to identify this known non-thinking model accurately. No thinking flag or text-removal workaround is needed for this candidate. All verified candidate calls reported **zero thinking chunks and zero thinking characters**.
+This Ollama installation reports a thinking capability for the candidate because of its Qwen3 architecture even though the exact Instruct-2507 weights and plain generation template are non-thinking. Noria recognizes the **verified manifest digest**, rather than trusting a model name alone, to identify this known non-thinking model accurately. No thinking flag or text-removal workaround is needed for this candidate. All verified candidate calls reported **zero thinking chunks and zero thinking characters**.
 
-The existing `qwen3:4b` and `gemma4:latest` model digests and modification dates remained unchanged. No model was deleted or replaced, and no new dependencies were installed. Aqua's configured default remains the existing `qwen3:4b`; selecting a different default is a separate decision.
+The existing `qwen3:4b` and `gemma4:latest` model digests and modification dates remained unchanged. No model was deleted or replaced, and no new dependencies were installed. Noria's configured default remains the existing `qwen3:4b`; selecting a different default is a separate decision.
 
 Select the installed candidate explicitly:
 
 ```powershell
 Set-Location D:\Aqua
-.\.venv\Scripts\python.exe -m aqua chat --model qwen3:4b-instruct-2507-q4_K_M --diagnostics
+.\.venv\Scripts\python.exe -m noria chat --model qwen3:4b-instruct-2507-q4_K_M --diagnostics
 ```
 
 ## Paired warm-model results
@@ -109,7 +109,7 @@ A separate end-to-end voice fixture used actual Whisper Small and actual candida
 
 ## Recommendation
 
-Recommend **`qwen3:4b-instruct-2507-q4_K_M` for Aqua's everyday conversational default**, subject to the user's final selection. It provided correct answers in the tested conversational checks and much lower visible latency without a reasoning-removal workaround. Keep the original Thinking model installed and selectable for slower, harder reasoning tasks and ongoing comparison. **The configured default was not changed by this investigation.**
+Recommend **`qwen3:4b-instruct-2507-q4_K_M` for Noria's everyday conversational default**, subject to the user's final selection. It provided correct answers in the tested conversational checks and much lower visible latency without a reasoning-removal workaround. Keep the original Thinking model installed and selectable for slower, harder reasoning tasks and ongoing comparison. **The configured default was not changed by this investigation.**
 
 Retain the current 4096 context, `temperature=0.5`, and five-minute keep-alive rather than combining a model change with unproven tuning. Measure more representative conversations before claiming equal accuracy across tasks. Do not force full-GPU loading, reduce the history capacity, or cut generation tokens merely to make a timer look better.
 

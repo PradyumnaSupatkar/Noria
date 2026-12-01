@@ -5,11 +5,11 @@ import json
 from pathlib import Path
 import unittest
 
-from aqua.agent.selection import select_tools, selected_groups, wants_explanation
-from aqua.brain.conversation import Conversation
-from aqua.tools import build_registry
-from aqua.tools.fake import FakeDesktop
-from aqua.tools.system import device_status
+from noria.agent.selection import select_tools, selected_groups, wants_explanation
+from noria.brain.conversation import Conversation
+from noria.tools import build_registry
+from noria.tools.fake import FakeDesktop
+from noria.tools.system import device_status
 
 from action_core_helpers import call, make_engine
 from tools import benchmark_agent as bench
@@ -87,7 +87,7 @@ class DeviceStateTests(unittest.TestCase):
         self.assertEqual(result.text, "Sorry, I couldn't do that.")  # Stated a value twice with no reading.
 
     def test_volume_brightness_playback_claims_need_a_reading(self):
-        from aqua.agent.loop import unsupported_claim
+        from noria.agent.loop import unsupported_claim
         for reply, tools in (("The volume is at 40%.", {"device_status", "volume"}),
                              ("Brightness is at 60%.", {"device_status", "brightness"}),
                              ("The music is currently paused.", {"device_status", "media"}),
@@ -128,7 +128,7 @@ class BareAnswerTests(unittest.TestCase):
         self.assertEqual(result.text, "There's nothing waiting for a yes.")
         self.assertEqual(len(model.requests), before)  # The "yes" never reached the model.
 
-    def test_yes_to_aquas_own_question_reaches_the_model_without_action_tools(self):
+    def test_yes_to_norias_own_question_reaches_the_model_without_action_tools(self):
         engine, _, model = make_engine("Would you like a joke?", "Why did the PC sneeze? It had a virus.")
         engine.respond("tell me something fun")
         engine.respond("yes")

@@ -1,11 +1,11 @@
-# Aqua
+# Noria
 
 **A private, hands-free AI assistant for Windows that runs entirely on your own PC, including mid-range laptops.**
 
-Say *"Hey Aqua"* and talk to it. Aqua listens, understands and acts on your computer using only local models.
+Say *"Hey Noria"* and talk to it. Noria listens, understands and acts on your computer using only local models.
 No cloud, no account, no telemetry, and nothing you say is saved.
 
-[![tests](https://github.com/PradyumnaSupatkar/AQUA/actions/workflows/tests.yml/badge.svg)](https://github.com/PradyumnaSupatkar/AQUA/actions/workflows/tests.yml)
+[![tests](https://github.com/PradyumnaSupatkar/noria/actions/workflows/tests.yml/badge.svg)](https://github.com/PradyumnaSupatkar/noria/actions/workflows/tests.yml)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
 ![Windows 11](https://img.shields.io/badge/platform-Windows%2011-informational)
 ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-green)
@@ -16,15 +16,15 @@ No cloud, no account, no telemetry, and nothing you say is saved.
 
 ---
 
-## Why Aqua
+## Why Noria
 
-Most voice assistants send your audio to the cloud, and most local AI tools assume a high-end GPU. Aqua is built
+Most voice assistants send your audio to the cloud, and most local AI tools assume a high-end GPU. Noria is built
 for people who want privacy **and** don't own a high-end PC. The current minimum target is a
 **Ryzen 7 4800H laptop with an RTX 3050 (4 GB VRAM) and 16 GB of RAM**.
 
 ## What works today
 
-- **Hands-free activation:** an offline "Hey Aqua" wake word runs on the CPU. Voice activity detection decides
+- **Hands-free activation:** an offline "Hey Noria" wake word runs on the CPU. Voice activity detection decides
   when you've finished speaking.
 - **Offline speech recognition:** Whisper Small (faster-whisper, CPU INT8) with in-memory audio only.
 - **Local conversation:** Qwen3 4B Instruct through [Ollama](https://ollama.com) on `127.0.0.1`, with streaming
@@ -67,33 +67,33 @@ permission.
 - Speech recognition and the wake word make no network requests.
 - The model is reached only at `http://127.0.0.1:11434`: no remote host, proxy or cloud fallback.
 - Hugging Face and ONNX Runtime telemetry are disabled.
-- Aqua never downloads models on its own. Downloads happen only through explicit setup commands.
+- Noria never downloads models on its own. Downloads happen only through explicit setup commands.
 
 ## Quick start
 
 Requirements: Windows 11, Python 3.12, [Ollama](https://ollama.com), a microphone, and about 4 GB of free disk space.
 
 ```powershell
-git clone https://github.com/PradyumnaSupatkar/AQUA.git
-cd AQUA
+git clone https://github.com/PradyumnaSupatkar/noria.git
+cd noria
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[desktop]"
 
 # Local models (one-time downloads)
 ollama pull qwen3:4b-instruct-2507-q4_K_M
-.\.venv\Scripts\python.exe -m aqua setup-model --model small --download
-.\.venv\Scripts\python.exe -m aqua setup-wake --download
+.\.venv\Scripts\python.exe -m noria setup-model --model small --download
+.\.venv\Scripts\python.exe -m noria setup-wake --download
 ```
 
 Then, with Ollama running:
 
 ```powershell
-.\.venv\Scripts\python.exe -m aqua chat                                   # typed
-.\.venv\Scripts\python.exe -m aqua voice-chat --language en               # press Enter to talk
-.\.venv\Scripts\python.exe -m aqua handsfree --language en --hints         # say "Hey Aqua, open Notepad"
+.\.venv\Scripts\python.exe -m noria chat                                   # typed
+.\.venv\Scripts\python.exe -m noria voice-chat --language en               # press Enter to talk
+.\.venv\Scripts\python.exe -m noria handsfree --language en --hints         # say "Hey Noria, open Notepad"
 ```
 
-Add `--allow-text-entry notepad` to let Aqua write into an **empty** Notepad window you opened, and `--diagnostics`
+Add `--allow-text-entry notepad` to let Noria write into an **empty** Notepad window you opened, and `--diagnostics`
 for timings. Run any command with `--help` for all options. The
 [detailed reference](docs/reference-v0.8.md) covers microphones, models, tuning and troubleshooting.
 
@@ -120,9 +120,9 @@ The tests need no microphone, Ollama or models, and run on every push via GitHub
 [`docs/`](docs/) and version history is in the [changelog](CHANGELOG.md).
 
 ```text
-src/aqua/
+src/noria/
   audio/     capture, streaming, voice activity detection, microphone diagnostics
-  wake/      offline "Hey Aqua" keyword detection
+  wake/      offline "Hey Noria" keyword detection
   speech/    Whisper models, recognition, vocabulary hints
   brain/     Ollama client, conversation controller, intent and consent checks
   actions/   tool definitions, app launcher

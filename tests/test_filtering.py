@@ -2,8 +2,8 @@
 
 import unittest
 
-from aqua.brain.filtering import AnswerChannelGuard
-from aqua.brain.ollama import OllamaProtocolError
+from noria.brain.filtering import AnswerChannelGuard
+from noria.brain.ollama import OllamaProtocolError
 
 
 def guarded(chunks):
@@ -15,7 +15,7 @@ class AnswerChannelGuardTests(unittest.TestCase):
     def test_plain_text_streams_without_waiting_for_completion(self):
         response = AnswerChannelGuard()
         self.assertEqual(response.feed("Hello "), "Hello ")
-        self.assertEqual(response.feed("Aqua."), "Aqua.")
+        self.assertEqual(response.feed("Noria."), "Noria.")
         self.assertEqual(response.finish(), "")
 
     def test_raw_reasoning_is_rejected_before_output_at_every_chunk_boundary(self):

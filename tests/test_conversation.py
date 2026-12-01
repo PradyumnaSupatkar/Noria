@@ -2,7 +2,7 @@
 
 import unittest
 
-from aqua.brain.conversation import Conversation
+from noria.brain.conversation import Conversation
 
 
 class ConversationTests(unittest.TestCase):

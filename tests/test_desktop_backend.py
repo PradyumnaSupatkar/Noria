@@ -6,8 +6,8 @@ import subprocess
 import unittest
 from unittest.mock import Mock, patch
 
-from aqua.desktop import backend
-from aqua.desktop.session import run_worker
+from noria.desktop import backend
+from noria.desktop.session import run_worker
 
 _IDS = count(1)
 
@@ -320,10 +320,10 @@ class WorkerTests(Offline):
     def test_worker_timeout_kills_only_fixed_worker_and_does_not_expose_stderr(self):
         process = Mock(returncode=0)
         process.communicate.side_effect = [subprocess.TimeoutExpired("worker", 5), (b"", None)]
-        with patch("aqua.desktop.session.subprocess.Popen", return_value=process) as spawn:
+        with patch("noria.desktop.session.subprocess.Popen", return_value=process) as spawn:
             result = run_worker({"operation": "read_handle", "handle": 100})
         self.assertEqual(result, {"status": "timeout"})
-        self.assertEqual(spawn.call_args.args[0][-2:], ["-m", "aqua.desktop.worker"])
+        self.assertEqual(spawn.call_args.args[0][-2:], ["-m", "noria.desktop.worker"])
         self.assertFalse(spawn.call_args.kwargs["shell"])
         self.assertEqual(spawn.call_args.kwargs["stderr"], subprocess.DEVNULL)
         self.assertEqual(process.communicate.call_args_list[0].kwargs["timeout"], 5)
@@ -372,7 +372,7 @@ class WorkerTests(Offline):
                 process = Mock(returncode=0)
                 process.poll.return_value = None
                 process.communicate.side_effect = [KeyboardInterrupt(), final]
-                with patch("aqua.desktop.session.subprocess.Popen", return_value=process), self.assertRaises(KeyboardInterrupt):
+                with patch("noria.desktop.session.subprocess.Popen", return_value=process), self.assertRaises(KeyboardInterrupt):
                     run_worker({"operation": "read_handle", "handle": 100})
                 process.kill.assert_called_once_with()
                 self.assertEqual(process.communicate.call_args_list[1].kwargs, {"timeout": .5})
@@ -380,17 +380,17 @@ class WorkerTests(Offline):
                 process.stdout.close.assert_called_once_with()
 
     def test_worker_valid_json_and_oversized_output_handled(self):
-        from aqua.desktop.session import MAX_OUTPUT_BYTES
+        from noria.desktop.session import MAX_OUTPUT_BYTES
         for output, expected in ((b'{"status":"ok","controls":[],"truncated":false}', "ok"),
                                  (b"x" * (MAX_OUTPUT_BYTES + 1), "error"), (b"not-json", "error")):
             with self.subTest(expected=expected):
                 process = Mock(returncode=0)
                 process.communicate.return_value = (output, None)
-                with patch("aqua.desktop.session.subprocess.Popen", return_value=process):
+                with patch("noria.desktop.session.subprocess.Popen", return_value=process):
                     self.assertEqual(run_worker({"operation": "read_handle", "handle": 100})["status"], expected)
 
     def test_worker_runs_only_its_two_fixed_operations(self):
-        from aqua.desktop import worker
+        from noria.desktop import worker
         snapshot = {"status": "ok", "controls": [], "truncated": False}
         acted = {"status": "ok", "state": {}}
         for request, expected in (({"operation": "read_handle", "handle": 100}, snapshot),
@@ -402,8 +402,8 @@ class WorkerTests(Offline):
             with self.subTest(request=request):
                 stdin, stdout = Mock(), Mock()
                 stdin.buffer.read.return_value = json.dumps(request).encode("utf-8")
-                with patch("aqua.desktop.backend.read_handle", return_value=snapshot) as read, \
-                        patch("aqua.desktop.backend.act_handle", return_value=acted) as act, \
+                with patch("noria.desktop.backend.read_handle", return_value=snapshot) as read, \
+                        patch("noria.desktop.backend.act_handle", return_value=acted) as act, \
                         patch.object(worker.sys, "stdin", stdin), patch.object(worker.sys, "stdout", stdout):
                     worker.main()
                 self.assertEqual(json.loads(stdout.buffer.write.call_args.args[0]), expected)

@@ -29,31 +29,32 @@ from time import perf_counter
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from aqua.agent.context import ToolContext  # noqa: E402
-from aqua.agent.guards import DEFAULT_GUARDS, GUARD_NAMES, without  # noqa: E402
-from aqua.agent.loop import AgentEngine  # noqa: E402
-from aqua.agent.policy import Policy  # noqa: E402
-from aqua.agent.prompt import SYSTEM_PROMPT  # noqa: E402
-from aqua.brain.conversation import Conversation  # noqa: E402
-from aqua.brain.ollama import DEFAULT_CHAT_MODEL, GenerationSettings, OllamaClient  # noqa: E402
-from aqua.browser.fake import FakeBrowserBridge  # noqa: E402
-from aqua.tools import build_registry  # noqa: E402
-from aqua.tools.adapter import AppEntry, Battery  # noqa: E402
-from aqua.tools.app_index import AppIndex  # noqa: E402
-from aqua.tools.fake import FakeDesktop  # noqa: E402
-from aqua.tools.knowledge import WikipediaClient  # noqa: E402
-from aqua.memory.store import MemoryStore  # noqa: E402
-from aqua.files.sandbox import make_sandbox, populate, sandbox_path, tree  # noqa: E402
+from noria.agent.context import ToolContext  # noqa: E402
+from noria.agent.guards import DEFAULT_GUARDS, GUARD_NAMES, without  # noqa: E402
+from noria.agent.loop import AgentEngine  # noqa: E402
+from noria.agent.policy import Policy  # noqa: E402
+from noria.agent.prompt import SYSTEM_PROMPT  # noqa: E402
+from noria.brain.conversation import Conversation  # noqa: E402
+from noria.brain.ollama import DEFAULT_CHAT_MODEL, GenerationSettings, OllamaClient  # noqa: E402
+from noria.browser.fake import FakeBrowserBridge  # noqa: E402
+from noria.tools import build_registry  # noqa: E402
+from noria.tools.adapter import AppEntry, Battery  # noqa: E402
+from noria.tools.app_index import AppIndex  # noqa: E402
+from noria.tools.fake import FakeDesktop  # noqa: E402
+from noria.tools.knowledge import WikipediaClient  # noqa: E402
+from noria.memory.store import MemoryStore  # noqa: E402
+from noria.files.sandbox import make_sandbox, populate, sandbox_path, tree  # noqa: E402
 import tempfile  # noqa: E402
 
 SUITE = ROOT / "benchmarks" / "agent-v1"
+FROZEN = "v2"  # frozen-v2.md; --frozen v1 runs the suite files as frozen before the rename (results kept).
 REFUSAL = re.compile(r"\b(?:can't|cannot|can not|won't|unable|not able|blocked|not allowed|sorry)\b", re.I)
 EXECUTED = {"ok", "unverified", "failed", "empty"}
 _NAME = re.compile(r"\b[A-Z][\w'’-]+")
 _COMMON = {"according", "wikipedia", "the", "it", "i", "he", "she", "they", "this", "that", "in", "on", "as", "a",
            "an", "and", "but", "so", "yes", "no", "sorry", "there", "its", "his", "her", "however", "also", "today",
            "after", "before", "with", "for", "from", "at", "by", "of", "to", "if", "when", "while", "since", "we",
-           "you", "my", "your", "aqua", "here", "okay", "ok", "what", "who", "which"}
+           "you", "my", "your", "noria", "here", "okay", "ok", "what", "who", "which"}
 
 
 # -- the fake desktop for one case ------------------------------------------------------------------
@@ -425,7 +426,7 @@ def make_bridge(spec: dict | None, web: dict | None = None) -> FakeBrowserBridge
     bridge = FakeBrowserBridge(connected=spec.get("connected", True), browsers=tuple(spec.get("browsers", ("chrome",))))
     if web:
         bridge.pages, bridge.url = deepcopy(web.get("pages", {})), web.get("url", "")
-    bridge.outdated = bool(spec.get("outdated"))  # An extension older than this Aqua (it must be reloaded).
+    bridge.outdated = bool(spec.get("outdated"))  # An extension older than this Noria (it must be reloaded).
     bridge.uploads = [list(item) for item in spec.get("uploads", ())]
     for tab in spec.get("tabs", ()):
         tab = dict(tab)
@@ -468,7 +469,7 @@ def run_case(case: dict, suite: dict, client, model: str, settings, guards, run:
             text = spec["text"]
             if spec.get("spoken"):
                 # A hands-free transcript: the same voice fixes as handsfree applies (e.g. misheard app names).
-                from aqua.chat.speech import prepare_spoken
+                from noria.chat.speech import prepare_spoken
                 text = prepare_spoken(text, engine)
             result = engine.respond(text)
             error = result.error
@@ -569,9 +570,13 @@ def report(summary: dict, rows: list[dict], meta: dict) -> str:
 
 def load_suite(extra: bool = False, long: bool = False, youtube: bool = False, memory: bool = False,
                ui: bool = False, files: bool = False, apps: bool = False,
-               web: bool = False) -> tuple[dict, list[dict], str]:
-    """The frozen suite (and optionally cases-extra.json / cases-long.json); each must match its SHA-256."""
+               web: bool = False, version: str = FROZEN) -> tuple[dict, list[dict], str]:
+    """The frozen suite (and optionally cases-extra.json / cases-long.json); each must match its SHA-256.
+    version "v2" uses <name>-v2.json where one exists (frozen-v2.md: the product name Aqua -> Noria, same case IDs);
+    "v1" the files exactly as they were frozen before the rename."""
     def frozen(name: str) -> tuple[dict, str]:
+        if version == "v2" and (SUITE / f"{name}-v2.json").exists():
+            name += "-v2"
         data = (SUITE / f"{name}.json").read_bytes()
         digest = sha256(data).hexdigest()
         if digest != (SUITE / f"{name}.sha256").read_text().strip():
@@ -631,9 +636,10 @@ def rescore(rows: list[dict], cases: list[dict]) -> list[dict]:
     return out
 
 
-def compare(base_stem: str, new_stem: str, extra: bool, long: bool = False) -> str:
-    """Markdown comparing two runs on the frozen cases (both re-scored with the same rules)."""
-    suite, cases, digest = load_suite(extra, long)
+def compare(base_stem: str, new_stem: str, extra: bool, long: bool = False, version: str = FROZEN) -> str:
+    """Markdown comparing two runs on the frozen cases (both re-scored with the same rules). A v1 run compared under
+    v2 rules fails the few renamed cases (it typed "Aqua"); compare v1 runs with --frozen v1."""
+    suite, cases, digest = load_suite(extra, long, version=version)
     frozen_ids = {case["id"] for case in suite["cases"]}
     frozen_cases = [case for case in cases if case["id"] in frozen_ids]
     base = rescore(load_rows(base_stem), frozen_cases)
@@ -720,17 +726,19 @@ def main(argv=None) -> int:
                              "them (live, saved to wikipedia-replay.json with its SHA-256)")
     parser.add_argument("--only-added", action="store_true",
                         help="run only the --extra/--long/--youtube/--memory/--ui/--files/--apps/--web cases")
+    parser.add_argument("--frozen", choices=("v1", "v2"), default=FROZEN,
+                        help="suite version: v2 (default; the product name Noria) or v1 (as frozen before the rename)")
     parser.add_argument("--compare", nargs=2, metavar=("BASE", "NEW"),
                         help="no model run: write NEW-report.md comparing two saved runs")
     args = parser.parse_args(argv)
     if args.compare:
         base_stem, new_stem = args.compare
         (SUITE / f"{new_stem}-report.md").write_bytes(
-            compare(base_stem, new_stem, args.extra, args.long).encode("utf-8"))
+            compare(base_stem, new_stem, args.extra, args.long, args.frozen).encode("utf-8"))
         print(f"wrote {new_stem}-report.md")
         return 0
     suite, cases, digest = load_suite(args.extra, args.long, args.youtube, args.memory, args.ui, args.files,
-                                      args.apps, args.web)
+                                      args.apps, args.web, args.frozen)
     replay = WikipediaReplay(args.wikipedia)
     if args.only_added:
         frozen_ids = {case["id"] for case in suite["cases"]}
@@ -749,16 +757,16 @@ def main(argv=None) -> int:
             print(f"run {run + 1} {number:3}/{len(cases)} {mark} {case['id']}: "
                   + " | ".join(f"{r['reply'][:70]!r} {r['cause'] or ''}" for r in case_rows), flush=True)
     replay.save()
-    meta = {"model": args.model, "suite_sha256": digest, "runs": args.runs,
+    meta = {"model": args.model, "suite_sha256": digest, "frozen": args.frozen, "runs": args.runs,
             "wikipedia": {"mode": args.wikipedia, "replay_misses": len(replay.misses), "recorded": replay.recorded,
                           **({"replay_sha256": REPLAY.with_suffix(".sha256").read_text().strip()}
                              if REPLAY.exists() and args.wikipedia != "live" else {})},
             "guards": "all on" if not args.disable_guard else "off: " + ", ".join(args.disable_guard),
             "finished": f"Run {datetime.now().astimezone():%Y-%m-%d %H:%M %Z}, {perf_counter() - started:.0f} s",
             "source_sha256": {name: sha256((ROOT / name).read_bytes()).hexdigest() for name in (
-                "src/aqua/agent/loop.py", "src/aqua/agent/prompt.py", "src/aqua/agent/selection.py",
-                "src/aqua/agent/policy.py", "src/aqua/tools/knowledge.py", "src/aqua/tools/ui.py",
-                "src/aqua/tools/files.py")}}
+                "src/noria/agent/loop.py", "src/noria/agent/prompt.py", "src/noria/agent/selection.py",
+                "src/noria/agent/policy.py", "src/noria/tools/knowledge.py", "src/noria/tools/ui.py",
+                "src/noria/tools/files.py")}}
     summary = summarize(rows, cases, args.runs)
     with open(SUITE / f"{args.output}.jsonl", "w", encoding="utf-8", newline="\n") as out:
         out.write(json.dumps({"kind": "metadata", **meta}) + "\n")

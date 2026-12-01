@@ -3,8 +3,8 @@ rules (only the user's own words, no secrets, no dictated text, no page text).""
 
 import unittest
 
-from aqua.browser.fake import FakeBrowserBridge
-from aqua.tools import build_registry
+from noria.browser.fake import FakeBrowserBridge
+from noria.tools import build_registry
 
 from action_core_helpers import call, make_engine
 from test_memory_store import temp_store
@@ -139,7 +139,7 @@ class InjectionTests(unittest.TestCase):
         store.add_fact("My dog is called Max")
         engine, _desktop, model, _ = memory_engine("It is 3 PM.", store=store)
         engine.respond("what time is it")
-        self.assertNotIn("remembered by Aqua", model.requests[0]["messages"][-1]["content"])
+        self.assertNotIn("remembered by Noria", model.requests[0]["messages"][-1]["content"])
         self.assertEqual(engine.last_memory, ())
 
     def test_injected_facts_are_never_sent_to_wikipedia(self):
@@ -148,7 +148,7 @@ class InjectionTests(unittest.TestCase):
         engine, _desktop, _model, _ = memory_engine(store=store)
         engine.context.begin_request("tell me about my company")
         engine._remembered("tell me about my company")
-        from aqua.tools.knowledge import privacy_problem
+        from noria.tools.knowledge import privacy_problem
         self.assertIsNotNone(privacy_problem("my company is zentrix labs", engine.context))
         self.assertIsNotNone(privacy_problem("Zentrix Labs", engine.context))
         self.assertIsNone(privacy_problem("Lewis Hamilton", engine.context))

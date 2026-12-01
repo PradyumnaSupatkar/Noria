@@ -3,13 +3,13 @@
 from copy import deepcopy
 from datetime import datetime, timezone
 
-from aqua.agent.context import ToolContext
-from aqua.agent.loop import AgentEngine
-from aqua.agent.policy import Policy
-from aqua.brain.ollama import ChatEvent, GenerationSettings, _copy_messages, _copy_tools
-from aqua.tools import build_registry
-from aqua.tools.app_index import AppIndex
-from aqua.tools.fake import FakeDesktop
+from noria.agent.context import ToolContext
+from noria.agent.loop import AgentEngine
+from noria.agent.policy import Policy
+from noria.brain.ollama import ChatEvent, GenerationSettings, _copy_messages, _copy_tools
+from noria.tools import build_registry
+from noria.tools.app_index import AppIndex
+from noria.tools.fake import FakeDesktop
 
 FIXED_NOW = datetime(2026, 11, 22, 15, 42, tzinfo=timezone.utc)
 

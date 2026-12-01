@@ -3,16 +3,16 @@
 import ctypes
 import unittest
 
-from aqua.agent.context import Launch, ToolContext
-from aqua.agent.policy import CLARIFY, DENY, Policy
-from aqua.tools.adapter import AppEntry, Battery, Window
-from aqua.tools.app_index import AppIndex, normalize
-from aqua.tools.apps import launch_app, window_matches_app
-from aqua.tools.fake import FakeDesktop
-from aqua.tools.input import type_text
-from aqua.tools.system import get_battery, get_time, lock_screen, media, volume
-from aqua.tools.undo import undo_last
-from aqua.tools.windows import list_windows, window_action
+from noria.agent.context import Launch, ToolContext
+from noria.agent.policy import CLARIFY, DENY, Policy
+from noria.tools.adapter import AppEntry, Battery, Window
+from noria.tools.app_index import AppIndex, normalize
+from noria.tools.apps import launch_app, window_matches_app
+from noria.tools.fake import FakeDesktop
+from noria.tools.input import type_text
+from noria.tools.system import get_battery, get_time, lock_screen, media, volume
+from noria.tools.undo import undo_last
+from noria.tools.windows import list_windows, window_action
 
 
 def context(desktop=None, policy=None):
@@ -28,10 +28,10 @@ def decide(tool, args, ctx):
 class RegistryTests(unittest.TestCase):
     def test_milestone_one_registry_is_complete_safe_and_fits_ollama(self):
         import json
-        from aqua.agent.registry import SAFE
-        from aqua.agent.selection import CORE_TOOLS, GROUP_KEYWORDS
-        from aqua.brain.ollama import MAX_TOOL_DEFINITION_BYTES
-        from aqua.tools import build_registry
+        from noria.agent.registry import SAFE
+        from noria.agent.selection import CORE_TOOLS, GROUP_KEYWORDS
+        from noria.brain.ollama import MAX_TOOL_DEFINITION_BYTES
+        from noria.tools import build_registry
         registry = build_registry()
         self.assertEqual(set(registry.names), {"launch_app", "type_text", "undo_last", "list_windows",
                                                "window_action", "get_time", "get_battery", "volume", "media",
@@ -48,7 +48,7 @@ class RegistryTests(unittest.TestCase):
             self.assertEqual(registry.get(name).tier_for({"action": "sleep"}, None) > SAFE, name in disruptive, name)
             self.assertIn(registry.get(name).group, GROUP_KEYWORDS, name)
         self.assertNotIn("look_up", build_registry(lookup=False).names)
-        from aqua.agent.selection import FILE_HINTS
+        from noria.agent.selection import FILE_HINTS
         for group in GROUP_KEYWORDS:  # Every group fits beside the core tools...
             if group == "files":  # ...or orders its tools by the request's words, so the one asked for comes first.
                 self.assertEqual(set(registry.in_group(group)), set(FILE_HINTS))
@@ -161,7 +161,7 @@ class LaunchAppTests(unittest.TestCase):
         desktop.launch = lambda entry: (_ for _ in ()).throw(OSError("denied"))
         self.assertEqual(launch_app.run({"app": "notepad"}, context(desktop)).status, "failed")
 
-    def test_undo_closes_the_window_aqua_opened(self):
+    def test_undo_closes_the_window_noria_opened(self):
         ctx = context()
         outcome = launch_app.run({"app": "notepad"}, ctx)
         handle = ctx.launches[-1].handle
@@ -172,7 +172,7 @@ class LaunchAppTests(unittest.TestCase):
         notepad = AppEntry("Notepad", "x", "appsfolder")
         code = AppEntry("Visual Studio Code", "x.lnk", "shortcut", r"C:\VS Code\Code.exe")
         self.assertTrue(window_matches_app(Window(1, "Untitled - Notepad", "notepad.exe"), notepad))
-        self.assertTrue(window_matches_app(Window(1, "main.py - Aqua - Visual Studio Code", "code.exe"), code))
+        self.assertTrue(window_matches_app(Window(1, "main.py - Noria - Visual Studio Code", "code.exe"), code))
         self.assertTrue(window_matches_app(Window(1, "Calculator", "applicationframehost.exe"), "calculator"))
         self.assertTrue(window_matches_app(Window(1, "Artist - Song", "spotify.exe"), "Spotify"))
         self.assertFalse(window_matches_app(Window(1, "notes about notepad - Google Chrome", "chrome.exe"), notepad))
@@ -181,12 +181,12 @@ class LaunchAppTests(unittest.TestCase):
 class TypeTextTests(unittest.TestCase):
     def test_types_into_the_window_opened_earlier_in_the_request(self):
         ctx = context()
-        ctx.begin_request("Open Notepad and write Hello I am Aqua")
+        ctx.begin_request("Open Notepad and write Hello I am Noria")
         launch_app.run({"app": "notepad"}, ctx)
-        self.assertEqual(decide(type_text, {"text": "Hello I am Aqua"}, ctx).action, "run")
-        outcome = type_text.run({"text": "Hello I am Aqua"}, ctx)
+        self.assertEqual(decide(type_text, {"text": "Hello I am Noria"}, ctx).action, "run")
+        outcome = type_text.run({"text": "Hello I am Noria"}, ctx)
         self.assertEqual((outcome.status, outcome.done), ("ok", "typed your text into Notepad"))
-        self.assertEqual(ctx.desktop.text[ctx.launches[-1].handle], "Hello I am Aqua")
+        self.assertEqual(ctx.desktop.text[ctx.launches[-1].handle], "Hello I am Noria")
 
     def test_named_target_is_focused_first(self):
         desktop = FakeDesktop()
@@ -198,7 +198,7 @@ class TypeTextTests(unittest.TestCase):
         self.assertEqual(desktop.foreground().handle, notepad.handle)
         self.assertEqual(desktop.text[notepad.handle], "hello I am your assistant")
 
-    def test_no_target_while_aqua_terminal_is_in_front_asks_which_app(self):
+    def test_no_target_while_noria_terminal_is_in_front_asks_which_app(self):
         ctx = context()
         decision = decide(type_text, {"text": "hi"}, ctx)
         self.assertEqual(decision.action, CLARIFY)
@@ -358,7 +358,7 @@ class Win32HelperTests(unittest.TestCase):
     """Pure helpers only; nothing here calls Windows."""
 
     def test_unicode_input_pairs_include_surrogates(self):
-        from aqua.tools.win32 import INPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, unicode_inputs, utf16_units
+        from noria.tools.win32 import INPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, unicode_inputs, utf16_units
         self.assertEqual(ctypes.sizeof(INPUT), 40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28)
         self.assertEqual(utf16_units("é"), [0xE9])
         self.assertEqual(len(utf16_units("😀")), 2)

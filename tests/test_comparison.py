@@ -5,12 +5,12 @@ from pathlib import Path
 import unittest
 from unittest.mock import Mock, call, patch
 
-from aqua.audio.levels import AudioLevels
-from aqua.audio.recording import Recording
-from aqua.speech.comparison import LoadedModel, compare_recording, load_models
-from aqua.speech.models import ModelSetupError, SpeechError
-from aqua.speech.recognizer import Transcript
-from aqua.speech.vocabulary import DEFAULT_HOTWORDS
+from noria.audio.levels import AudioLevels
+from noria.audio.recording import Recording
+from noria.speech.comparison import LoadedModel, compare_recording, load_models
+from noria.speech.models import ModelSetupError, SpeechError
+from noria.speech.recognizer import Transcript
+from noria.speech.vocabulary import DEFAULT_HOTWORDS
 
 
 def transcript(text="A recognized sentence."):
@@ -37,10 +37,10 @@ class ComparisonLoadingTests(unittest.TestCase):
             events.append(("load", path))
             return {base: base_recognizer, small: small_recognizer}[path]
 
-        with patch("aqua.speech.comparison.validate_model", side_effect=validate), patch(
-            "aqua.speech.comparison.OfflineRecognizer", side_effect=load
+        with patch("noria.speech.comparison.validate_model", side_effect=validate), patch(
+            "noria.speech.comparison.OfflineRecognizer", side_effect=load
         ) as factory, patch(
-            "aqua.speech.comparison.perf_counter", side_effect=[10.0, 10.4, 20.0, 21.5]
+            "noria.speech.comparison.perf_counter", side_effect=[10.0, 10.4, 20.0, 21.5]
         ):
             loaded = load_models({"base": base, "small": small})
 
@@ -62,9 +62,9 @@ class ComparisonLoadingTests(unittest.TestCase):
                 raise ModelSetupError("Small is not installed; no download was attempted.")
             return path
 
-        with patch("aqua.speech.comparison.validate_model", side_effect=validate) as validator, patch(
-            "aqua.speech.comparison.OfflineRecognizer"
-        ) as factory, patch("aqua.speech.comparison.perf_counter") as clock:
+        with patch("noria.speech.comparison.validate_model", side_effect=validate) as validator, patch(
+            "noria.speech.comparison.OfflineRecognizer"
+        ) as factory, patch("noria.speech.comparison.perf_counter") as clock:
             with self.assertRaises(ModelSetupError):
                 load_models({"base": base, "small": small})
 
@@ -73,9 +73,9 @@ class ComparisonLoadingTests(unittest.TestCase):
         clock.assert_not_called()
 
     def test_loading_error_propagates_without_reporting_a_loaded_model(self):
-        with patch("aqua.speech.comparison.validate_model"), patch(
-            "aqua.speech.comparison.OfflineRecognizer", side_effect=SpeechError("Invalid local model")
-        ), patch("aqua.speech.comparison.perf_counter", return_value=1.0):
+        with patch("noria.speech.comparison.validate_model"), patch(
+            "noria.speech.comparison.OfflineRecognizer", side_effect=SpeechError("Invalid local model")
+        ), patch("noria.speech.comparison.perf_counter", return_value=1.0):
             with self.assertRaisesRegex(SpeechError, "Invalid local model"):
                 load_models({"base": Path("local/base")})
 
@@ -93,7 +93,7 @@ class RecordingComparisonTests(unittest.TestCase):
         ]
 
     def test_same_pcm_object_is_reused_for_all_four_model_and_hint_passes(self):
-        with patch("aqua.speech.comparison.perf_counter", side_effect=[0, 1, 2, 3, 4, 5, 6, 7]):
+        with patch("noria.speech.comparison.perf_counter", side_effect=[0, 1, 2, 3, 4, 5, 6, 7]):
             results = compare_recording(self.recording, self.loaded)
 
         self.assertEqual([(result.model_name, result.hints_enabled) for result in results], [
@@ -114,7 +114,7 @@ class RecordingComparisonTests(unittest.TestCase):
             })
 
     def test_transcription_times_and_rtf_exclude_loading_and_use_full_capture_duration(self):
-        with patch("aqua.speech.comparison.perf_counter", side_effect=[
+        with patch("noria.speech.comparison.perf_counter", side_effect=[
             0.0, 0.4, 10.0, 10.6, 20.0, 20.8, 30.0, 31.0,
         ]):
             results = compare_recording(self.recording, self.loaded)
@@ -128,7 +128,7 @@ class RecordingComparisonTests(unittest.TestCase):
         self.assertEqual([model.load_seconds for model in self.loaded], [5.0, 7.0])
 
     def test_custom_hotwords_language_and_gain_are_identical_except_for_hints(self):
-        with patch("aqua.speech.comparison.perf_counter", side_effect=[0, 1, 2, 3]):
+        with patch("noria.speech.comparison.perf_counter", side_effect=[0, 1, 2, 3]):
             compare_recording(
                 self.recording, self.loaded[:1],
                 hotwords=" FastAPI,\n CTranslate2 ", language="en", gain_db=-3.0,
@@ -141,14 +141,14 @@ class RecordingComparisonTests(unittest.TestCase):
 
     def test_later_pass_failure_propagates_instead_of_returning_partial_success(self):
         self.base.transcribe.side_effect = [transcript("First pass."), SpeechError("Decoder failed")]
-        with patch("aqua.speech.comparison.perf_counter", side_effect=[0, 1, 2]):
+        with patch("noria.speech.comparison.perf_counter", side_effect=[0, 1, 2]):
             with self.assertRaisesRegex(SpeechError, "Decoder failed"):
                 compare_recording(self.recording, self.loaded)
         self.small.transcribe.assert_not_called()
 
     def test_empty_or_invalid_capture_is_rejected_before_inference_or_timing(self):
         cases = (recording(pcm=b""), recording(pcm=b"\x00\x00", sample_rate=0))
-        with patch("aqua.speech.comparison.perf_counter") as clock:
+        with patch("noria.speech.comparison.perf_counter") as clock:
             for source in cases:
                 with self.subTest(sample_rate=source.sample_rate, frames=source.frames):
                     with self.assertRaisesRegex(ValueError, "nonempty recording"):

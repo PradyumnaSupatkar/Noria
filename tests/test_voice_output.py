@@ -3,14 +3,14 @@
 from threading import Event, enumerate as threads
 import unittest
 
-from aqua.voice.engines import FakeEngine
-from aqua.voice.output import SpeechOutput, open_speaker
-from aqua.voice.player import FakePlayer
-from aqua.voice.text import REST_NOTICE
+from noria.voice.engines import FakeEngine
+from noria.voice.output import SpeechOutput, open_speaker
+from noria.voice.player import FakePlayer
+from noria.voice.text import REST_NOTICE
 
 
 def voice_threads():
-    return [thread for thread in threads() if thread.name.startswith("aqua-voice")]
+    return [thread for thread in threads() if thread.name.startswith("noria-voice")]
 
 
 class SpeechOutputTests(unittest.TestCase):
@@ -116,7 +116,7 @@ class SpeechOutputTests(unittest.TestCase):
         speaker = open_speaker(engine="kokoro", model_dir=r"D:\definitely\absent\voice", out=notes.append)
         self.assertIsNone(speaker)
         self.assertEqual(len(notes), 1)
-        self.assertIn("aqua setup-voice --engine kokoro --download", notes[0])
+        self.assertIn("noria setup-voice --engine kokoro --download", notes[0])
         self.assertIn("text only", notes[0])
 
 

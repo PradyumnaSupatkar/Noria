@@ -14,17 +14,17 @@ from unittest.mock import Mock, patch
 # imported inside the patch, and NumPy cannot be loaded twice in one process.
 import numpy  # noqa: F401
 
-from aqua.audio.levels import AudioLevels
-from aqua.audio.recording import Recording
-from aqua.cli import main
-from aqua.speech.models import DEFAULT_MODEL_DIR, MODEL_DIRS
-from aqua.speech.recognizer import OfflineRecognizer
+from noria.audio.levels import AudioLevels
+from noria.audio.recording import Recording
+from noria.cli import main
+from noria.speech.models import DEFAULT_MODEL_DIR, MODEL_DIRS
+from noria.speech.recognizer import OfflineRecognizer
 
 
 class FinalizedSpeechDefaultsTests(unittest.TestCase):
     def setUp(self):
         # These tests cover Whisper; the CLI default recogniser is Parakeet.
-        _asr = patch("aqua.cli.DEFAULT_ASR", "whisper")
+        _asr = patch("noria.cli.DEFAULT_ASR", "whisper")
         _asr.start()
         self.addCleanup(_asr.stop)
         temporary = tempfile.TemporaryDirectory()
@@ -70,8 +70,8 @@ class FinalizedSpeechDefaultsTests(unittest.TestCase):
 
     def test_recognizer_api_default_uses_small_and_cpu_int8_local_files(self):
         _model, factory = self.backend()
-        with patch("aqua.speech.recognizer.validate_model", return_value=self.small) as validate, patch(
-            "aqua.speech.recognizer._whisper_model_class", return_value=factory
+        with patch("noria.speech.recognizer.validate_model", return_value=self.small) as validate, patch(
+            "noria.speech.recognizer._whisper_model_class", return_value=factory
         ):
             OfflineRecognizer()
         validate.assert_called_once_with(DEFAULT_MODEL_DIR)
@@ -83,8 +83,8 @@ class FinalizedSpeechDefaultsTests(unittest.TestCase):
 
     def test_default_transcribe_missing_small_fails_before_microphone_or_backend(self):
         with patch.dict("sys.modules", {"huggingface_hub": None}), patch(
-            "aqua.speech.recognizer._whisper_model_class"
-        ) as backend, patch("aqua.cli.record_test") as capture:
+            "noria.speech.recognizer._whisper_model_class"
+        ) as backend, patch("noria.cli.record_test") as capture:
             status, output, errors = self.invoke(["transcribe"])
         self.assertEqual(status, 1)
         self.assertIn("Small", errors)
@@ -98,8 +98,8 @@ class FinalizedSpeechDefaultsTests(unittest.TestCase):
 
     def test_default_compare_missing_small_fails_without_loading_available_base(self):
         with patch.dict("sys.modules", {"huggingface_hub": None}), patch(
-            "aqua.speech.comparison.OfflineRecognizer"
-        ) as backend, patch("aqua.cli.record_test") as capture:
+            "noria.speech.comparison.OfflineRecognizer"
+        ) as backend, patch("noria.cli.record_test") as capture:
             status, output, errors = self.invoke(["compare"])
         self.assertEqual(status, 1)
         self.assertIn("Small", errors)
@@ -113,8 +113,8 @@ class FinalizedSpeechDefaultsTests(unittest.TestCase):
     def test_explicit_base_transcribe_works_without_small_and_keeps_hints_off(self):
         model, factory = self.backend()
         with patch.dict("sys.modules", {"huggingface_hub": None}), patch(
-            "aqua.speech.recognizer._whisper_model_class", return_value=factory
-        ), patch("aqua.cli.record_test", return_value=self.recording) as capture:
+            "noria.speech.recognizer._whisper_model_class", return_value=factory
+        ), patch("noria.cli.record_test", return_value=self.recording) as capture:
             status, output, errors = self.invoke(["transcribe", "--model", "base"])
         self.assertEqual(status, 0)
         self.assertEqual(errors, "")
@@ -130,8 +130,8 @@ class FinalizedSpeechDefaultsTests(unittest.TestCase):
     def test_explicit_base_compare_works_without_small_and_captures_only_once(self):
         model, factory = self.backend()
         with patch.dict("sys.modules", {"huggingface_hub": None}), patch(
-            "aqua.speech.recognizer._whisper_model_class", return_value=factory
-        ), patch("aqua.cli.record_test", return_value=self.recording) as capture:
+            "noria.speech.recognizer._whisper_model_class", return_value=factory
+        ), patch("noria.cli.record_test", return_value=self.recording) as capture:
             status, output, errors = self.invoke(["compare", "--model", "base"])
         self.assertEqual(status, 0)
         self.assertEqual(errors, "")
@@ -146,7 +146,7 @@ class FinalizedSpeechDefaultsTests(unittest.TestCase):
         self.assert_base_untouched()
 
     def test_comparison_named_model_and_legacy_pair_option_are_exclusive(self):
-        with patch("aqua.cli.load_models") as load, patch("aqua.cli.record_test") as capture:
+        with patch("noria.cli.load_models") as load, patch("noria.cli.record_test") as capture:
             for name in ("base", "small"):
                 with self.subTest(name=name), redirect_stdout(StringIO()), redirect_stderr(StringIO()):
                     with self.assertRaises(SystemExit) as exited:

@@ -3,17 +3,17 @@
 NOT part of the offline suite. Real Windows desktop, real UI Automation, the real engine with its policy (no
 model: these requests are host-routed, and the web steps go through the policy directly).
 
-- VS Code: a temporary project in Documents\\AquaSmokeTest\\demo1c (main.c, 70 lines). "open VS Code, open
+- VS Code: a temporary project in Documents\\NoriaSmokeTest\\demo1c (main.c, 70 lines). "open VS Code, open
   <folder>, open main.c, add a semicolon at the end of line 62" -> checked on disk; the same request again
   changes nothing; "in vs code open the command palette" (then Escape). The project's VS Code window is closed
   at the end (the file is saved).
 - Claude desktop: "start a new chat in claude".
 - Spotify: "open spotify and search lofi" -> said honestly when it is not installed.
 - Web: Brave with a throwaway profile (in the system temp folder) and the unpacked extension, on a private
-  bridge pipe (AQUA_BRIDGE_CHANNEL), so the user's own browsers are never touched: example.com is read, a
+  bridge pipe (NORIA_BRIDGE_CHANNEL), so the user's own browsers are never touched: example.com is read, a
   link the words name is clicked, a link they don't name is refused.
 
-Run it from a terminal that is not inside VS Code (VS Code windows count as Aqua's own window otherwise).
+Run it from a terminal that is not inside VS Code (VS Code windows count as Noria's own window otherwise).
 
   python tools/smoke_apps_web.py --yes
 """
@@ -28,21 +28,21 @@ import tempfile
 import time
 
 CHANNEL = "smoke1c"
-os.environ["AQUA_BRIDGE_CHANNEL"] = CHANNEL  # Before the bridge is imported: only this test's Brave uses it.
+os.environ["NORIA_BRIDGE_CHANNEL"] = CHANNEL  # Before the bridge is imported: only this test's Brave uses it.
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from aqua.agent.context import ToolContext  # noqa: E402
-from aqua.agent.loop import AgentEngine  # noqa: E402
-from aqua.agent.policy import RUN, Policy  # noqa: E402
-from aqua.brain.conversation import Conversation  # noqa: E402
-from aqua.brain.ollama import ChatEvent, GenerationSettings  # noqa: E402
-from aqua.files.disk import Files  # noqa: E402
-from aqua.files.scope import FileScope  # noqa: E402
-from aqua.files.shell import WindowsShell  # noqa: E402
-from aqua.tools import build_registry  # noqa: E402
-from aqua.tools.app_index import AppIndex  # noqa: E402
+from noria.agent.context import ToolContext  # noqa: E402
+from noria.agent.loop import AgentEngine  # noqa: E402
+from noria.agent.policy import RUN, Policy  # noqa: E402
+from noria.brain.conversation import Conversation  # noqa: E402
+from noria.brain.ollama import ChatEvent, GenerationSettings  # noqa: E402
+from noria.files.disk import Files  # noqa: E402
+from noria.files.scope import FileScope  # noqa: E402
+from noria.files.shell import WindowsShell  # noqa: E402
+from noria.tools import build_registry  # noqa: E402
+from noria.tools.app_index import AppIndex  # noqa: E402
 
 BRAVE = r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe"
 
@@ -60,7 +60,7 @@ def main(argv=None) -> int:
     parser.add_argument("--no-web", action="store_true", help="skip the website part")
     args = parser.parse_args(argv)
     scope = FileScope.for_user()
-    project = Path(scope.place("Documents").path) / "AquaSmokeTest" / "demo1c"
+    project = Path(scope.place("Documents").path) / "NoriaSmokeTest" / "demo1c"
     if not args.yes:
         answer = input(f"This opens VS Code on {project}, starts a new chat in Claude, and opens a throwaway Brave "
                        "profile on example.com. Continue? [y/N] ")
@@ -73,7 +73,7 @@ def main(argv=None) -> int:
     lines[61] = "int value_62 = 62\n"  # The one line without its semicolon.
     source.write_text("".join(lines), encoding="utf-8", newline="")
 
-    from aqua.tools.win32 import Win32Desktop
+    from noria.tools.win32 import Win32Desktop
     desktop = Win32Desktop()
     context = ToolContext(desktop=desktop, apps=AppIndex(desktop.app_entries), policy=Policy())
     context.files = Files(scope, WindowsShell())
@@ -89,11 +89,11 @@ def main(argv=None) -> int:
     def say(text):
         started = time.time()
         result = engine.respond(text)
-        print(f"    you: {text}\n    aqua ({time.time() - started:.1f} s): {result.text}", flush=True)
+        print(f"    you: {text}\n    noria ({time.time() - started:.1f} s): {result.text}", flush=True)
         return result
 
     print("VS Code: the line-62 edit")
-    request = f"open VS Code, open Documents\\AquaSmokeTest\\demo1c, open main.c, add a semicolon at the end of line 62"
+    request = f"open VS Code, open Documents\\NoriaSmokeTest\\demo1c, open main.c, add a semicolon at the end of line 62"
     result = say(request)
     after = source.read_text(encoding="utf-8").splitlines(keepends=True)
     check("line 62 now ends with a semicolon, on disk", after[61] == "int value_62 = 62;\n", repr(after[61]))
@@ -141,8 +141,8 @@ def main(argv=None) -> int:
 
 
 def web_checks(context, registry, check) -> None:
-    from aqua.browser.bridge import BrowserBridge
-    profile = tempfile.mkdtemp(prefix="aqua-smoke-brave-")
+    from noria.browser.bridge import BrowserBridge
+    profile = tempfile.mkdtemp(prefix="noria-smoke-brave-")
     bridge = BrowserBridge().start()
     browser = subprocess.Popen([BRAVE, f"--user-data-dir={profile}", f"--load-extension={ROOT / 'extension'}",
                                 "--disable-features=DisableLoadExtensionCommandLineSwitch", "--no-first-run",

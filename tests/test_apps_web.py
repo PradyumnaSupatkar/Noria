@@ -9,13 +9,13 @@ import shutil
 import tempfile
 import unittest
 
-from aqua.agent.policy import CONFIRM, DENY, RUN, Policy
-from aqua.browser.fake import FakeBrowserBridge
-from aqua.files.sandbox import make_sandbox, sandbox_path
-from aqua.tools.appcmd import APP_SHORTCUTS, app_command, app_route
-from aqua.tools.editline import edit_route
-from aqua.tools.page import named_by_user, site_steps
-from aqua.tools.ui import press_shortcut
+from noria.agent.policy import CONFIRM, DENY, RUN, Policy
+from noria.browser.fake import FakeBrowserBridge
+from noria.files.sandbox import make_sandbox, sandbox_path
+from noria.tools.appcmd import APP_SHORTCUTS, app_command, app_route
+from noria.tools.editline import edit_route
+from noria.tools.page import named_by_user, site_steps
+from noria.tools.ui import press_shortcut
 
 from action_core_helpers import make_engine
 
@@ -74,7 +74,7 @@ class AppTests(unittest.TestCase):
         self.assertIn("does not show its controls", operation.message)
 
     def test_an_app_that_is_not_installed_is_said(self):
-        from aqua.tools.fake import DEFAULT_APPS, FakeDesktop
+        from noria.tools.fake import DEFAULT_APPS, FakeDesktop
         desktop = FakeDesktop(apps=[app for app in DEFAULT_APPS if app.name != "Spotify"])
         engine, desktop, _model = make_engine("Okay.", desktop=desktop)
         result = engine.respond("open spotify and search lofi")
@@ -190,7 +190,7 @@ class WebTests(unittest.TestCase):
         self.assertEqual(site_steps("open leetcode and open question 45")[1], ("click_page", {"target": "45"}))
 
     def test_explicit_page_commands_and_questions_are_host_routed(self):
-        from aqua.tools.page import page_question, page_route
+        from noria.tools.page import page_question, page_route
         self.assertEqual(page_route("click delete account on this page"), ("click_page", {"target": "delete account"}))
         self.assertEqual(page_route("type Alex into the name field on this page"),
                          ("fill_page", {"field": "name", "text": "Alex"}))
@@ -204,8 +204,8 @@ class WebTests(unittest.TestCase):
         self.assertEqual(bridge.effects, [])
 
     def test_a_page_request_never_shows_look_up_or_the_window_tools(self):
-        from aqua.agent.selection import select_tools
-        from aqua.tools import build_registry
+        from noria.agent.selection import select_tools
+        from noria.tools import build_registry
         names = select_tools("what is this page about and who made it", build_registry())
         self.assertIn("read_page", names)
         for hidden in ("look_up", "read_window", "click"):
@@ -232,7 +232,7 @@ class DriftGuardTests(unittest.TestCase):
         self.assertEqual(desktop.launched, [])
 
     def test_this_video_in_4k_is_a_quality_change_never_a_search(self):
-        from aqua.tools.youtube import _grounded
+        from noria.tools.youtube import _grounded
 
         class Context:
             request = "watch this video in 4k"
@@ -244,7 +244,7 @@ class DriftGuardTests(unittest.TestCase):
 
 class LineEditTests(unittest.TestCase):
     def setUp(self):
-        root = tempfile.mkdtemp(prefix="aqua-line-")
+        root = tempfile.mkdtemp(prefix="noria-line-")
         self.addCleanup(shutil.rmtree, root, True)
         self.engine, self.desktop, self.model = make_engine([call("undo_last")], "Put it back.")
         self.files = make_sandbox(root, desktop=self.desktop)

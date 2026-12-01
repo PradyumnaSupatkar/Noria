@@ -5,8 +5,8 @@ main area, and fail honestly."""
 import json
 import unittest
 
-from aqua.tools.fake import FakeDesktop
-from aqua.tools.ui import (bring_forward, click, humanize, open_app, press_shortcut, read_window, scroll, set_field,
+from noria.tools.fake import FakeDesktop
+from noria.tools.ui import (bring_forward, click, humanize, open_app, press_shortcut, read_window, scroll, set_field,
                            visible_names, window_route)
 
 from action_core_helpers import call, make_engine
@@ -82,7 +82,7 @@ class BringForwardTests(unittest.TestCase):
         outcome = press_shortcut.run({"keys": "ctrl+s", "window": "Notepad"}, engine.context)
         self.assertEqual(outcome.status, "failed")
         self.assertIn("could not bring Notepad to the front".casefold(), outcome.message.casefold().replace(
-            "windows did not let aqua bring", "could not bring"))
+            "windows did not let noria bring", "could not bring"))
         self.assertEqual(desktop.ui_effects, [])
         self.assertEqual(bring_forward(engine.context, desktop.window(handles["Untitled - Notepad"]))[:7], "Windows")
 

@@ -6,10 +6,10 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from aqua.audio.backend import AudioError, get_backend
-from aqua.audio.devices import DeviceInfo, list_devices, resolve_input_device
-from aqua.audio.levels import measure_levels
-from aqua.audio.recording import RECORD_SECONDS, record_test
+from noria.audio.backend import AudioError, get_backend
+from noria.audio.devices import DeviceInfo, list_devices, resolve_input_device
+from noria.audio.levels import measure_levels
+from noria.audio.recording import RECORD_SECONDS, record_test
 
 
 def pcm(*samples: int) -> bytes:
@@ -118,7 +118,7 @@ class LevelsTests(unittest.TestCase):
 class DeviceTests(unittest.TestCase):
     def setUp(self):
         self.backend = device_backend()
-        self.backend_patch = patch("aqua.audio.devices.get_backend", return_value=self.backend)
+        self.backend_patch = patch("noria.audio.devices.get_backend", return_value=self.backend)
         self.backend_patch.start()
         self.addCleanup(self.backend_patch.stop)
 
@@ -174,8 +174,8 @@ class RecordingTests(unittest.TestCase):
             check_input_settings=Mock(),
             RawInputStream=Mock(return_value=self.stream),
         )
-        backend_patch = patch("aqua.audio.recording.get_backend", return_value=self.backend)
-        resolve_patch = patch("aqua.audio.recording.resolve_input_device", return_value=self.device)
+        backend_patch = patch("noria.audio.recording.get_backend", return_value=self.backend)
+        resolve_patch = patch("noria.audio.recording.resolve_input_device", return_value=self.device)
         backend_patch.start()
         resolve_patch.start()
         self.addCleanup(backend_patch.stop)

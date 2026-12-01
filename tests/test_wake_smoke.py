@@ -11,7 +11,7 @@ import wave
 
 import numpy as np
 
-from aqua.wake.models import WakeError
+from noria.wake.models import WakeError
 from tools import smoke_wake
 
 
@@ -55,7 +55,7 @@ class WakeSmokeTests(unittest.TestCase):
         synthesize.assert_not_called()
 
     def test_synthesis_uses_fixed_code_and_json_stdin_without_shell(self):
-        phrase = "Hey Aqua'; this is fixture data."
+        phrase = "Hey Noria'; this is fixture data."
         with patch.object(smoke_wake.subprocess, "run", return_value=SimpleNamespace(stdout=wav_payload())) as run:
             audio = smoke_wake._synthesize(phrase)
         args, kwargs = run.call_args
@@ -68,7 +68,7 @@ class WakeSmokeTests(unittest.TestCase):
 
     def test_stereo_wave_is_downmixed_in_memory(self):
         with patch.object(smoke_wake.subprocess, "run", return_value=SimpleNamespace(stdout=wav_payload(channels=2))):
-            audio = smoke_wake._synthesize("Hey Aqua")
+            audio = smoke_wake._synthesize("Hey Noria")
         np.testing.assert_array_equal(audio, np.zeros(1600, dtype=np.float32))
 
     def test_bad_synthetic_data_fails_without_echoing_raw_payload(self):
@@ -76,7 +76,7 @@ class WakeSmokeTests(unittest.TestCase):
             with self.subTest(payload=payload[:10]):
                 with patch.object(smoke_wake.subprocess, "run", return_value=SimpleNamespace(stdout=payload)):
                     with self.assertRaises(WakeError) as caught:
-                        smoke_wake._synthesize("Hey Aqua")
+                        smoke_wake._synthesize("Hey Noria")
                 self.assertNotIn("private", str(caught.exception))
 
     def test_paused_fixture_has_actual_one_and_half_second_silence(self):
@@ -87,12 +87,13 @@ class WakeSmokeTests(unittest.TestCase):
         paused = fixtures[2].samples
         self.assertEqual(paused.size, 512 + 24000 + 512)
         np.testing.assert_array_equal(paused[512:-512], np.zeros(24000))
-        self.assertIn("Hey Aqua.", [call.args[0] for call in synthesize.call_args_list])
+        self.assertIn("Hey Noria.", [call.args[0] for call in synthesize.call_args_list])
         self.assertIn("Hey Jarvis, open Chrome.", [call.args[0] for call in synthesize.call_args_list])
 
     def test_synthetic_checks_match_counts_and_do_not_open_microphone(self):
         fixtures = (smoke_wake.Fixture("exact phrase", np.zeros(512), 1), smoke_wake.Fixture("ordinary speech", np.zeros(512), 0))
         detector = Mock()
+        detector.phrase = "Hey Noria"
         state = {"fixture": -1, "frames": 0}
 
         def reset():
@@ -101,7 +102,7 @@ class WakeSmokeTests(unittest.TestCase):
 
         def feed(_frame):
             state["frames"] += 1
-            return SimpleNamespace(keyword="Hey Aqua") if state["fixture"] == 0 and state["frames"] == 1 else None
+            return SimpleNamespace(keyword="Hey Noria") if state["fixture"] == 0 and state["frames"] == 1 else None
 
         detector.reset.side_effect = reset
         detector.feed.side_effect = feed
@@ -117,7 +118,8 @@ class WakeSmokeTests(unittest.TestCase):
 
     def test_repeated_detections_for_one_phrase_are_reported_as_failure(self):
         detector = Mock()
-        detector.feed.return_value = SimpleNamespace(keyword="Hey Aqua")
+        detector.phrase = "Hey Noria"
+        detector.feed.return_value = SimpleNamespace(keyword="Hey Noria")
         fixture = smoke_wake.Fixture("single phrase", np.zeros(512), 1)
         with patch.object(smoke_wake, "_detector", return_value=detector), patch.object(smoke_wake, "_fixtures", return_value=(fixture,)), patch.object(smoke_wake, "_resident_memory_mib", return_value=None):
             status, output, _errors = self.invoke(["--synthetic"])
@@ -156,7 +158,7 @@ class WakeSmokeTests(unittest.TestCase):
         self.assertIn("process CPU=", output)
         self.assertIn("100.0 MiB", output)
         self.assertIn("wakes=0", output)
-        self.assertIn("only if nobody said Hey Aqua", output)
+        self.assertIn("only if nobody said Hey Noria", output)
         synthesize.assert_not_called()
 
     def test_duration_is_bounded_before_loading_model(self):

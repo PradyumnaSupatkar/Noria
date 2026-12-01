@@ -2,9 +2,9 @@
 
     .\\.venv\\Scripts\\python.exe tools\\voice_manifest.py KEY ARCHIVE
 
-The archive must match the size and SHA-256 pinned in aqua.voice.setup.ASSETS.
-Writes src/aqua/voice/manifests/KEY.json listing every kept file with its size
-and SHA-256. Only files Aqua needs for English (plus licence/model cards) are kept.
+The archive must match the size and SHA-256 pinned in noria.voice.setup.ASSETS.
+Writes src/noria/voice/manifests/KEY.json listing every kept file with its size
+and SHA-256. Only files Noria needs for English (plus licence/model cards) are kept.
 """
 
 import hashlib
@@ -24,7 +24,7 @@ KEEP = {
 
 
 def main(key: str, archive: str) -> int:
-    from aqua.voice.setup import ASSETS, MANIFEST_DIR, _digest
+    from noria.voice.setup import ASSETS, MANIFEST_DIR, _digest
 
     asset = ASSETS[key]
     path = Path(archive)

@@ -1,4 +1,4 @@
-# Aqua V0.8 Stage 1: bounded agent loop
+# Noria V0.8 Stage 1: bounded agent loop
 
 Implemented and verified on November 14, 2026. This stage extends the V0.7
 controller used by text chat, manual voice, and hands-free mode. It adds no tools,
@@ -61,7 +61,7 @@ premature stopping, not a guarantee that it will continue.
 
 Focused verification passed **61 agent tests and 23 hands-free tests**. Updated
 full regression passed **750 tests in 3.250s**, and `pip check` passed. Changed for
-this correction: `src/aqua/brain/controller.py`, `tests/test_agent_loop.py`,
+this correction: `src/noria/brain/controller.py`, `tests/test_agent_loop.py`,
 `tests/test_agent_smoke.py`, `tests/test_handsfree.py`, `README.md`, and this report. Speech,
 VAD, generation settings, models, and tools were unchanged.
 
@@ -168,7 +168,7 @@ continues to the second independent app after the stub fails the first:
 ```
 
 **Observed limitation:** this probe returned exit status 1. Qwen chose Notepad,
-received its simulated failure, then stopped. Aqua reported one failure and
+received its simulated failure, then stopped. Noria reported one failure and
 Calculator unattempted: `incomplete`, two decisions, one operation, **3.352s**.
 It did not claim completion, retry Notepad, or launch anything. Deterministic
 tests verify that if the model instead chooses Calculator after that failure,
@@ -178,12 +178,12 @@ context omits irrelevant ambiguous-offer examples for an already authorized task
 and explicitly preserves consent for its remaining targets. These checks do not
 establish a general multi-step reliability or latency rate.
 
-## Running Aqua
+## Running Noria
 
 ```powershell
-.\.venv\Scripts\python.exe -m aqua chat --temperature 0.2 --diagnostics
-.\.venv\Scripts\python.exe -m aqua voice-chat --language en --temperature 0.2 --diagnostics
-.\.venv\Scripts\python.exe -m aqua handsfree --language en --temperature 0.2 --diagnostics
+.\.venv\Scripts\python.exe -m noria chat --temperature 0.2 --diagnostics
+.\.venv\Scripts\python.exe -m noria voice-chat --language en --temperature 0.2 --diagnostics
+.\.venv\Scripts\python.exe -m noria handsfree --language en --temperature 0.2 --diagnostics
 ```
 
 The installed model, default model selection, context, and keep-alive remain
@@ -207,9 +207,9 @@ were verified by the offline regression tests.
 - No Stage 2 project inspection/test tools, unrestricted filesystem/terminal
   access, TTS, screen vision, or additional desktop actions were implemented.
 
-Changed files: `src/aqua/actions/tools.py`, `src/aqua/brain/controller.py`,
-`src/aqua/brain/conversation.py`, `src/aqua/brain/task.py`, `src/aqua/chat.py`,
-`src/aqua/__init__.py`, `pyproject.toml`, `README.md`, this report,
+Changed files: `src/noria/actions/tools.py`, `src/noria/brain/controller.py`,
+`src/noria/brain/conversation.py`, `src/noria/brain/task.py`, `src/noria/chat.py`,
+`src/noria/__init__.py`, `pyproject.toml`, `README.md`, this report,
 `tools/smoke_agent.py`, `tests/test_agent_authorization.py`,
 `tests/test_agent_history.py`, `tests/test_agent_loop.py`,
 `tests/test_agent_smoke.py`, `tests/test_controller.py`,

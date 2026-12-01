@@ -6,11 +6,11 @@ from pathlib import Path
 import unittest
 from unittest.mock import Mock, call, patch
 
-from aqua import chat, cli
-from aqua.brain.ollama import DEFAULT_CHAT_MODEL, ChatEvent, GenerationSettings, ModelInfo
-from aqua.voice.engines import FakeEngine
-from aqua.voice.output import SpeechOutput
-from aqua.voice.player import FakePlayer
+from noria import chat, cli
+from noria.brain.ollama import DEFAULT_CHAT_MODEL, ChatEvent, GenerationSettings, ModelInfo
+from noria.voice.engines import FakeEngine
+from noria.voice.output import SpeechOutput
+from noria.voice.player import FakePlayer
 
 from offline_engine import isolate, respond
 
@@ -82,14 +82,14 @@ class RespondSpeakerTests(Offline):
 class SessionSpeakerTests(Offline):
     def run_chat(self, inputs, **options):
         output, errors = StringIO(), StringIO()
-        with patch("aqua.chat.session.OllamaClient", return_value=self.client), \
+        with patch("noria.chat.session.OllamaClient", return_value=self.client), \
                 patch("builtins.input", side_effect=inputs), redirect_stdout(output), redirect_stderr(errors):
             status = chat.run_text_chat(**options)
         return status, output.getvalue(), errors.getvalue()
 
     def test_text_chat_is_silent_by_default(self):
         self.client.stream_chat.side_effect = lambda *_a, **_k: reply("Hello.")
-        with patch("aqua.voice.output.open_speaker") as opener:
+        with patch("noria.voice.output.open_speaker") as opener:
             status, _out, _err = self.run_chat(["Hi", "/quit"])
         self.assertEqual(status, 0)
         opener.assert_not_called()
@@ -98,7 +98,7 @@ class SessionSpeakerTests(Offline):
         self.client.stream_chat.side_effect = lambda *_a, **_k: reply("Hello.")
         speaker = Mock()
         speaker.timings = None
-        with patch("aqua.voice.output.open_speaker", return_value=speaker) as opener:
+        with patch("noria.voice.output.open_speaker", return_value=speaker) as opener:
             status, _out, _err = self.run_chat(["Hi", "Again", "/quit"], speak=True, tts_engine="kokoro",
                                                voice="am_puck", voice_model_dir=Path("D:/v"), speech_rate=1.25)
         self.assertEqual(status, 0)
@@ -113,14 +113,14 @@ class SessionSpeakerTests(Offline):
                                                voice_model_dir=Path(r"D:\definitely\absent\voice"))
         self.assertEqual(status, 0)
         self.assertEqual(output.count("speech output unavailable"), 1)
-        self.assertIn("aqua setup-voice --engine kokoro --download", output)
+        self.assertIn("noria setup-voice --engine kokoro --download", output)
         self.assertIn("Hello there.", output)
         self.assertEqual(errors, "")
 
 
 class VoiceCliTests(unittest.TestCase):
     def invoke(self, arguments, target):
-        with patch(f"aqua.cli.{target}", return_value=0) as run, \
+        with patch(f"noria.cli.{target}", return_value=0) as run, \
                 redirect_stdout(StringIO()), redirect_stderr(StringIO()):
             status = cli.main(arguments)
         self.assertEqual(status, 0)
@@ -152,7 +152,7 @@ class VoiceCliTests(unittest.TestCase):
         self.assertEqual(self.invoke(["handsfree", "--tts-threads", "6"], "run_handsfree")["tts_threads"], 6)
         self.assertEqual(self.invoke(["chat", "--speak", "--tts-threads", "1"], "run_text_chat")["tts_threads"], 1)
         for value in ("0", "9", "two"):
-            with self.subTest(value=value), patch("aqua.cli.run_text_chat") as run, \
+            with self.subTest(value=value), patch("noria.cli.run_text_chat") as run, \
                     redirect_stdout(StringIO()), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 cli.main(["chat", "--tts-threads", value])
             run.assert_not_called()
@@ -160,7 +160,7 @@ class VoiceCliTests(unittest.TestCase):
     def test_invalid_voice_options_fail_before_runner(self):
         for arguments in (["chat", "--tts-engine", "espeak"], ["chat", "--speech-rate", "3"],
                           ["chat", "--speech-rate", "nan"], ["chat", "--speak", "--no-speak"]):
-            with self.subTest(arguments=arguments), patch("aqua.cli.run_text_chat") as run, \
+            with self.subTest(arguments=arguments), patch("noria.cli.run_text_chat") as run, \
                     redirect_stdout(StringIO()), redirect_stderr(StringIO()), self.assertRaises(SystemExit) as exit_:
                 cli.main(arguments)
             self.assertEqual(exit_.exception.code, 2)

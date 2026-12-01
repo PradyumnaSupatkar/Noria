@@ -2,10 +2,10 @@
 
 import unittest
 
-from aqua.voice.engines import FakeEngine
-from aqua.voice.output import SpeechOutput
-from aqua.voice.player import FakePlayer
-from aqua.voice.text import (
+from noria.voice.engines import FakeEngine
+from noria.voice.output import SpeechOutput
+from noria.voice.player import FakePlayer
+from noria.voice.text import (
     CHUNK_EARLY_MAX_WORDS, CHUNK_MAX_WORDS, REST_NOTICE, SentenceSplitter, SpokenBudget,
 )
 
@@ -89,7 +89,7 @@ class ChunkingTests(unittest.TestCase):
         cases = [
             "Use a fruit, e.g. an apple, today.",
             "It costs 3.5 dollars.",
-            "Aqua v0.8 is out.",
+            "Noria v0.8 is out.",
             r"Open C:\Users\me\notes.txt now.",
             "See https://example.com/a.b?x=1 for more.",
             "Open index.js and chat.py now.",
@@ -102,13 +102,13 @@ class ChunkingTests(unittest.TestCase):
         text = "At 10:30 we had 1,000 people and many more guests."  # 10 words, no real break
         self.assertEqual([c.text for c in chunks("Okay. Sure. " + text)], ["Okay.", "Sure.", text])
 
-    def test_hey_aqua_is_never_split_across_chunks(self):
-        text = "one two three four five six seven eight nine hey Aqua is my name and that is all."
+    def test_hey_noria_is_never_split_across_chunks(self):
+        text = "one two three four five six seven eight nine hey Noria is my name and that is all."
         out = chunks(text)
         self.assertFalse(any(c.text.casefold().endswith("hey") for c in out))
-        text = "one two three four five six seven, eight nine, hey, Aqua is listening now."
+        text = "one two three four five six seven, eight nine, hey, Noria is listening now."
         self.assertFalse(any(c.text.casefold().rstrip(",").endswith("hey") for c in chunks(text)))
-        text = "one two three four five hey Aqua is my name and that is all for now."  # hey at the 6-word cap
+        text = "one two three four five hey Noria is my name and that is all for now."  # hey at the 6-word cap
         out = chunks(text)
         self.assertEqual(out[0].text, "one two three four five")
         self.assertFalse(any(c.text.casefold().endswith("hey") for c in out))

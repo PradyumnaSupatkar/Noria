@@ -6,8 +6,8 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 
-from aqua import chat, cli, handsfree
-from aqua.brain.ollama import DEFAULT_KEEP_ALIVE, ChatEvent, GenerationSettings, OllamaClient, parse_keep_alive
+from noria import chat, cli, handsfree
+from noria.brain.ollama import DEFAULT_KEEP_ALIVE, ChatEvent, GenerationSettings, OllamaClient, parse_keep_alive
 
 from offline_engine import isolate, respond
 from test_ollama import Connection, Response, stream
@@ -36,7 +36,7 @@ class RequestCarriesKeepAliveTests(unittest.TestCase):
     def test_chat_request_sends_the_configured_value(self):
         for value in ("30m", "0", "1h"):
             connection = Connection(Response(stream({"done": True})))
-            with self.subTest(value=value), patch("aqua.brain.ollama.HTTPConnection", return_value=connection):
+            with self.subTest(value=value), patch("noria.brain.ollama.HTTPConnection", return_value=connection):
                 list(OllamaClient(keep_alive=value).stream_chat(
                     [{"role": "user", "content": "Hi."}], model="qwen3:4b", settings=GenerationSettings()))
                 self.assertEqual(json.loads(connection.request.call_args.kwargs["body"])["keep_alive"], value)
@@ -44,7 +44,7 @@ class RequestCarriesKeepAliveTests(unittest.TestCase):
 
 class KeepAliveCliTests(unittest.TestCase):
     def options(self, arguments, target):
-        with patch(f"aqua.cli.{target}", return_value=0) as run, \
+        with patch(f"noria.cli.{target}", return_value=0) as run, \
                 redirect_stdout(StringIO()), redirect_stderr(StringIO()):
             self.assertEqual(cli.main(arguments), 0)
         return run.call_args.kwargs
@@ -61,7 +61,7 @@ class KeepAliveCliTests(unittest.TestCase):
 
     def test_invalid_values_rejected_before_runner(self):
         for value in ("5", "5d", "-1", "1.5h", "forever"):
-            with self.subTest(value=value), patch("aqua.cli.run_text_chat") as run, \
+            with self.subTest(value=value), patch("noria.cli.run_text_chat") as run, \
                     redirect_stdout(StringIO()), redirect_stderr(StringIO()) as errors, \
                     self.assertRaises(SystemExit) as exited:
                 cli.main(["chat", "--keep-alive", value])
@@ -81,7 +81,7 @@ class SessionKeepAliveTests(unittest.TestCase):
     def test_text_chat_builds_its_client_with_the_session_value(self):
         client = Mock()
         client.check_model.return_value = Mock(version="t", name="m", thinking_control="none")
-        with patch("aqua.chat.session.OllamaClient", return_value=client) as factory, \
+        with patch("noria.chat.session.OllamaClient", return_value=client) as factory, \
                 patch("builtins.input", side_effect=["/quit"]), redirect_stdout(StringIO()):
             self.assertEqual(chat.run_text_chat(keep_alive="45m"), 0)
         factory.assert_called_once_with(timeout=120.0, keep_alive="45m")

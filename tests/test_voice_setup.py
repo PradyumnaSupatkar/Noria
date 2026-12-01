@@ -15,10 +15,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from aqua import cli
-from aqua.voice import setup
-from aqua.voice.engines import VoiceError
-from aqua.voice.setup import ASSETS, VoiceAsset, install, manifest, select_assets, setup_voice, verify
+from noria import cli
+from noria.voice import setup
+from noria.voice.engines import VoiceError
+from noria.voice.setup import ASSETS, VoiceAsset, install, manifest, select_assets, setup_voice, verify
 
 FILES = {"model.onnx": b"synthetic onnx", "tokens.txt": b"a 0\nb 1\n", "espeak-ng-data/phontab": b"phon"}
 
@@ -69,13 +69,13 @@ class VoiceSetupTests(unittest.TestCase):
 
     def serve(self, payload=None):
         payload = self.archive if payload is None else payload
-        return patch("aqua.voice.setup.urlopen", side_effect=lambda *_a, **_k: Response(payload))
+        return patch("noria.voice.setup.urlopen", side_effect=lambda *_a, **_k: Response(payload))
 
     def target(self):
         return self.root / "tts-fake"
 
     def test_verify_only_never_downloads(self):
-        with patch("aqua.voice.setup.urlopen", side_effect=AssertionError("no network")):
+        with patch("noria.voice.setup.urlopen", side_effect=AssertionError("no network")):
             with self.assertRaises(VoiceError) as error:
                 verify(self.asset, self.target())
         self.assertIn("No download was attempted", str(error.exception))
@@ -96,7 +96,7 @@ class VoiceSetupTests(unittest.TestCase):
         self.assertEqual(sorted(str(p.relative_to(path)).replace("\\", "/") for p in path.rglob("*") if p.is_file()),
                          sorted(FILES))
         self.assertFalse((self.root / ".tts-fake.setup").exists())
-        with patch("aqua.voice.setup.urlopen", side_effect=AssertionError("reuse offline")):
+        with patch("noria.voice.setup.urlopen", side_effect=AssertionError("reuse offline")):
             self.assertEqual(install(self.asset, path), path)
             self.assertEqual(verify(self.asset, path), path)
 
@@ -112,7 +112,7 @@ class VoiceSetupTests(unittest.TestCase):
             response.status = 206
             return response
 
-        with patch.object(setup, "RANGE_BYTES", 1000), patch("aqua.voice.setup.urlopen", side_effect=ranged):
+        with patch.object(setup, "RANGE_BYTES", 1000), patch("noria.voice.setup.urlopen", side_effect=ranged):
             path = install(self.asset, self.target())
         self.assertGreater(len(ranges), 3)
         self.assertEqual(sorted(ranges)[-1][1], len(self.archive) - 1)
@@ -130,14 +130,14 @@ class VoiceSetupTests(unittest.TestCase):
             response.status = 206
             return response
 
-        with patch.object(setup, "RANGE_BYTES", 64), patch("aqua.voice.setup.urlopen", side_effect=flaky),                 patch("time.sleep"):
+        with patch.object(setup, "RANGE_BYTES", 64), patch("noria.voice.setup.urlopen", side_effect=flaky),                 patch("time.sleep"):
             install(self.asset, self.target())
         self.assertFalse(problems_of(self.asset, self.target()))
 
     def test_from_archive_installs_without_network_and_checks_the_pin(self):
         local = self.root / "copy.tar.bz2"
         local.write_bytes(self.archive)
-        with patch("aqua.voice.setup.urlopen", side_effect=AssertionError("no network")):
+        with patch("noria.voice.setup.urlopen", side_effect=AssertionError("no network")):
             path = install(self.asset, self.target(), archive_path=local)
             self.assertEqual(verify(self.asset, path), path)
             other = self.root / "other.tar.bz2"
@@ -185,7 +185,7 @@ class VoiceSetupTests(unittest.TestCase):
         self.assertEqual((self.target() / "model.onnx").read_bytes(), b"local edits")
 
     def test_failed_download_keeps_setup_files_and_creates_no_target(self):
-        with patch("aqua.voice.setup.urlopen", side_effect=OSError("connection reset")), patch("time.sleep"), \
+        with patch("noria.voice.setup.urlopen", side_effect=OSError("connection reset")), patch("time.sleep"), \
                 self.assertRaisesRegex(VoiceError, "Setup files were kept"):
             install(self.asset, self.target())
         self.assertFalse(self.target().exists())
@@ -224,7 +224,7 @@ class RealPinsTests(unittest.TestCase):
 class SetupVoiceCliTests(unittest.TestCase):
     def invoke(self, arguments, **patch_options):
         output, errors = StringIO_pair()
-        with patch("aqua.cli.setup_voice", **patch_options) as run, redirect_stdout(output), redirect_stderr(errors):
+        with patch("noria.cli.setup_voice", **patch_options) as run, redirect_stdout(output), redirect_stderr(errors):
             status = cli.main(arguments)
         return status, run, output.getvalue(), errors.getvalue()
 
@@ -234,7 +234,7 @@ class SetupVoiceCliTests(unittest.TestCase):
 
     def test_verify_only_by_default(self):
         status, run, output, _errors = self.invoke(["setup-voice", "--engine", "kokoro"],
-                                                   return_value=[Path("D:/Aqua/models/tts-kokoro")])
+                                                   return_value=[Path("D:/Noria/models/tts-kokoro")])
         self.assertEqual(status, 0)
         run.assert_called_once_with("kokoro", download=False, model_dir=None, archive=None)
         self.assertIn("tts-kokoro", output)

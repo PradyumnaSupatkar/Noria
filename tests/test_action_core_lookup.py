@@ -10,15 +10,15 @@ import json
 import unittest
 from unittest.mock import patch
 
-from aqua import cli
-from aqua.agent.context import ToolContext
-from aqua.agent.policy import DENY, Policy
-from aqua.agent.recency import beyond_model_memory, mentions_recent
-from aqua.agent.registry import ToolOutcome
-from aqua.tools import build_registry
-from aqua.tools.app_index import AppIndex
-from aqua.tools.fake import FakeDesktop
-from aqua.tools.knowledge import (MAX_EXTRACT_CHARS, WikipediaClient, make_look_up, may_be_out_of_date,
+from noria import cli
+from noria.agent.context import ToolContext
+from noria.agent.policy import DENY, Policy
+from noria.agent.recency import beyond_model_memory, mentions_recent
+from noria.agent.registry import ToolOutcome
+from noria.tools import build_registry
+from noria.tools.app_index import AppIndex
+from noria.tools.fake import FakeDesktop
+from noria.tools.knowledge import (MAX_EXTRACT_CHARS, WikipediaClient, make_look_up, may_be_out_of_date,
                                   privacy_problem, review_reply, shorten, title_match, user_agent)
 
 from action_core_helpers import ScriptedModel, call, make_engine
@@ -123,9 +123,9 @@ class WikipediaClientTests(unittest.TestCase):
         self.assertTrue(all(v in {"Lewis Hamilton world championships", "Lewis Hamilton",
                                   "Lewis Hamilton world championships".replace(" world", "")} for v in sent), sent)
         agent = user_agent()
-        self.assertTrue(agent.startswith("AquaVoiceAssistant/"))
+        self.assertTrue(agent.startswith("NoriaVoiceAssistant/"))
         self.assertNotIn("@", agent)
-        with patch.dict("os.environ", {"AQUA_WIKI_CONTACT": "https://example.org/contact"}):
+        with patch.dict("os.environ", {"NORIA_WIKI_CONTACT": "https://example.org/contact"}):
             self.assertIn("https://example.org/contact", user_agent())
 
     def test_named_article_beats_a_broader_search_hit(self):
@@ -256,7 +256,7 @@ class LookUpEngineTests(unittest.TestCase):
 
 class NoLookupFlagTests(unittest.TestCase):
     def invoke(self, argv, target):
-        with patch(f"aqua.cli.{target}", return_value=0) as run, redirect_stdout(StringIO()), \
+        with patch(f"noria.cli.{target}", return_value=0) as run, redirect_stdout(StringIO()), \
                 redirect_stderr(StringIO()):
             cli.main(argv)
         return run.call_args.kwargs
@@ -269,14 +269,14 @@ class NoLookupFlagTests(unittest.TestCase):
             self.assertNotIn("lookup", self.invoke([command, "--engine", "new"], target))
 
     def test_chat_passes_it_to_the_engine_builder(self):
-        from aqua import chat
-        from aqua.brain.ollama import DEFAULT_CHAT_MODEL, ModelInfo
+        from noria import chat
+        from noria.brain.ollama import DEFAULT_CHAT_MODEL, ModelInfo
         from unittest.mock import Mock
         client = Mock()
         client.check_model.return_value = ModelInfo(DEFAULT_CHAT_MODEL, "t", "qwen3", "non_thinking")
         engine, _, _ = make_engine()
-        with patch("aqua.chat.session.OllamaClient", return_value=client), \
-                patch("aqua.agent.loop.build_engine", return_value=engine) as build, \
+        with patch("noria.chat.session.OllamaClient", return_value=client), \
+                patch("noria.agent.loop.build_engine", return_value=engine) as build, \
                 patch("builtins.input", side_effect=["/quit"]), redirect_stdout(StringIO()):
             chat.run_text_chat(engine="new", lookup=False)
         self.assertIs(build.call_args.kwargs["lookup"], False)

@@ -1,6 +1,6 @@
 # V0.8 continuation investigation — November 15, 2026
 
-This correction changes one production file, `src/aqua/brain/controller.py`.
+This correction changes one production file, `src/noria/brain/controller.py`.
 It adds no application workflows, tools, dependencies, model changes, or speech
 changes. Qwen still chooses every operation through a native tool call.
 
@@ -115,7 +115,7 @@ Local synthetic-fixture evidence is retained outside Git:
   five final punctuated natural traces, including paired histories.
 
 These are diagnostic fixtures, not microphone recordings or saved user sessions.
-Normal Aqua operation still persists neither speech nor conversations.
+Normal Noria operation still persists neither speech nor conversations.
 
 ## Verification and repeat commands
 
@@ -138,7 +138,7 @@ and native-call channels, and prints the actual completion fraction. It never
 prints the hidden reasoning channel. It saves no output unless the caller
 explicitly redirects it.
 
-Changed files: `src/aqua/brain/controller.py`, `tools/smoke_agent.py`,
+Changed files: `src/noria/brain/controller.py`, `tools/smoke_agent.py`,
 `tests/test_agent_loop.py`, `tests/test_agent_smoke.py`, `README.md`, and this report.
 
 ## Remaining limitations

@@ -1,7 +1,7 @@
-"""Do the 30 recorded commands produce the right tool arguments with Parakeet + Aqua's fixes?
+"""Do the 30 recorded commands produce the right tool arguments with Parakeet + Noria's fixes?
 
 For each recording in .cache/asr-set: transcribe with the installed Parakeet model, apply the
-transcript fixes (aqua.speech.postprocess: 'write' homophones, spoken numbers), then run the real
+transcript fixes (noria.speech.postprocess: 'write' homophones, spoken numbers), then run the real
 engine (local Qwen through Ollama) on a fake desktop and a fake YouTube bridge, and check the
 tool call it makes. The raw transcript is run too when the fixes change it. Look-up is off (no
 network). Results go to benchmarks/asr-v1/engine-check.md and .json (no audio).
@@ -20,19 +20,19 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tools"))
 
-from aqua.agent.context import ToolContext  # noqa: E402
-from aqua.agent.loop import AgentEngine  # noqa: E402
-from aqua.agent.policy import Policy  # noqa: E402
-from aqua.agent.prompt import SYSTEM_PROMPT  # noqa: E402
-from aqua.brain.conversation import Conversation  # noqa: E402
-from aqua.brain.ollama import DEFAULT_CHAT_MODEL, GenerationSettings, OllamaClient  # noqa: E402
-from aqua.browser.fake import FakeBrowserBridge  # noqa: E402
-from aqua.speech.parakeet import ParakeetRecognizer  # noqa: E402
-from aqua.speech.postprocess import prepare  # noqa: E402
-from aqua.tools import build_registry  # noqa: E402
-from aqua.tools.adapter import AppEntry  # noqa: E402
-from aqua.tools.app_index import AppIndex  # noqa: E402
-from aqua.tools.fake import DEFAULT_APPS, FakeDesktop  # noqa: E402
+from noria.agent.context import ToolContext  # noqa: E402
+from noria.agent.loop import AgentEngine  # noqa: E402
+from noria.agent.policy import Policy  # noqa: E402
+from noria.agent.prompt import SYSTEM_PROMPT  # noqa: E402
+from noria.brain.conversation import Conversation  # noqa: E402
+from noria.brain.ollama import DEFAULT_CHAT_MODEL, GenerationSettings, OllamaClient  # noqa: E402
+from noria.browser.fake import FakeBrowserBridge  # noqa: E402
+from noria.speech.parakeet import ParakeetRecognizer  # noqa: E402
+from noria.speech.postprocess import prepare  # noqa: E402
+from noria.tools import build_registry  # noqa: E402
+from noria.tools.adapter import AppEntry  # noqa: E402
+from noria.tools.app_index import AppIndex  # noqa: E402
+from noria.tools.fake import DEFAULT_APPS, FakeDesktop  # noqa: E402
 
 SET = ROOT / ".cache" / "asr-set"
 OUT = ROOT / "benchmarks" / "asr-v1"
@@ -42,7 +42,7 @@ PAUSE = [("youtube", {"action": "pause"}), ("media", {"action": "pause|play_paus
 # prompt id -> acceptable (tool, {arg: regex}) calls; "clarify" also accepts the host asking which app.
 EXPECT = {
     "write-second-line": [("type_text", {"text": r"this is (a|the) second line"})],
-    "write-hello": [("type_text", {"text": r"hello,? i am aqua"}), "clarify"],
+    "write-hello": [("type_text", {"text": r"hello,? i am noria"}), "clarify"],
     "write-meeting": [("type_text", {"text": r"meeting at noon"}), "clarify"],
     "write-shopping": [("type_text", {"text": r"buy milk and eggs"})],
     "open-notepad": [("launch_app", {"app": r"notepad"})],
@@ -155,7 +155,7 @@ def main() -> int:
     fixed_ok = sum(r["with_fixes"]["ok"] for r in rows)
     lines = ["# asr-v1 engine check: Parakeet + transcript fixes -> tool arguments", "",
              f"{len(rows)} recorded commands, Parakeet TDT 0.6B v3 int8 (installed model, 0.5 s padding), "
-             "transcript fixes from aqua.speech.postprocess, the real engine with local Qwen on a fake desktop "
+             "transcript fixes from noria.speech.postprocess, the real engine with local Qwen on a fake desktop "
              "(Notepad and Spotify open) and a fake YouTube bridge; look-up off. "
              f"{time.strftime('Run %Y-%m-%d %H:%M')}.", "",
              f"Right tool and arguments: **{fixed_ok}/{len(rows)} with the fixes**, {raw_ok}/{len(rows)} on the raw "

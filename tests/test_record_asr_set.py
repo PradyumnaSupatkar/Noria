@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from aqua.audio.vad import UtteranceConfig
+from noria.audio.vad import UtteranceConfig
 from tools import record_asr_set as rec
 
 
@@ -44,7 +44,7 @@ class FakeVad:
 class RecorderTests(unittest.TestCase):
     def test_prompts_cover_the_requested_commands(self):
         texts = [text for _id, text in rec.PROMPTS]
-        for wanted in ("write this is a second line into notepad", "write hello I am Aqua", "write meeting at noon",
+        for wanted in ("write this is a second line into notepad", "write hello I am Noria", "write meeting at noon",
                        "open notepad", "open VS Code", "pause the video", "pause the music", "turn the volume down",
                        "lock my screen", "set the quality to 1080p", "go back 10 seconds",
                        "search youtube for lofi hip hop", "play the second one", "set the volume to 30",

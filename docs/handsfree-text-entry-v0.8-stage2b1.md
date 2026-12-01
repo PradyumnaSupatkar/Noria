@@ -98,8 +98,8 @@ Two completed additional local-model checks used the installed
 
 | Live model check | Outcome | Decisions / operations | Stub writes | Elapsed |
 | --- | --- | --- | --- | --- |
-| Exact typed `Write Hello from Aqua into my open Notepad window.` | completed | 5 / 4 | 1 | 13.952s |
-| Hands-free pipeline with simulated `Hey Aqua, So, can you write down I am Aqua, your personal assistant into the open notepad window?` | completed | 5 / 4 | 1 | 13.825s |
+| Exact typed `Write Hello from Noria into my open Notepad window.` | completed | 5 / 4 | 1 | 13.952s |
+| Hands-free pipeline with simulated `Hey Noria, So, can you write down I am Noria, your personal assistant into the open notepad window?` | completed | 5 / 4 | 1 | 13.825s |
 
 Both produced native `request_text_entry`, `list_windows`, `inspect_window`,
 `set_control_text` decisions, consumed the stubbed verified result and reported
@@ -121,17 +121,17 @@ application allowlist or benchmark artifacts were changed.
 ## Fresh manual test
 
 Manually prepare exactly one visible Notepad window with an empty document.
-Do not edit it during the task. Start a fresh Aqua session:
+Do not edit it during the task. Start a fresh Noria session:
 
 ```powershell
 Set-Location D:\Aqua
-.\.venv\Scripts\python.exe -B -m aqua handsfree --allow-text-entry notepad --language en --hints --temperature 0.2 --diagnostics
+.\.venv\Scripts\python.exe -B -m noria handsfree --allow-text-entry notepad --language en --hints --temperature 0.2 --diagnostics
 ```
 
-Say: **Hey Aqua, write Hello from Aqua into my open Notepad window.**
+Say: **Hey Noria, write Hello from Noria into my open Notepad window.**
 
 For the variation, manually prepare an empty document again, then say:
-**Hey Aqua, so, can you write down I am Aqua, your personal assistant into the open Notepad window?**
+**Hey Noria, so, can you write down I am Noria, your personal assistant into the open Notepad window?**
 
 Check the printed recognized text, the native tool results, and the actual
 document. Success requires `set_control_text: ok; verified=True`. A nonempty
@@ -142,10 +142,10 @@ as verification. A bare `Right` must never reuse a previous entry instruction.
 Typed comparison, with a separately prepared empty document:
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m aqua chat --allow-text-entry notepad --temperature 0.2 --diagnostics
+.\.venv\Scripts\python.exe -B -m noria chat --allow-text-entry notepad --temperature 0.2 --diagnostics
 ```
 
-Enter: `Write Hello from Aqua into my open Notepad window.`
+Enter: `Write Hello from Noria into my open Notepad window.`
 
 Regression commands:
 
@@ -159,10 +159,10 @@ Regression commands:
 
 ## Files changed
 
-- `src/aqua/desktop/interaction_session.py`: narrow explicit spoken consent forms.
-- `src/aqua/brain/controller.py`: phase-aware continuation, writing-specific
+- `src/noria/desktop/interaction_session.py`: narrow explicit spoken consent forms.
+- `src/noria/brain/controller.py`: phase-aware continuation, writing-specific
   reconsideration, clearer no-call/refusal/limit stop reasons and clarification context.
-- `src/aqua/brain/task.py`: truthful Edit/Document-capable summaries.
+- `src/noria/brain/task.py`: truthful Edit/Document-capable summaries.
 - `tests/test_text_entry_handsfree.py`: 14 offline deterministic regressions.
 - `README.md`, `docs/text-entry-v0.8-stage2b1.md`, this report: current evidence,
   test results and manual commands.

@@ -6,16 +6,16 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from aqua.cli import main
-from aqua.brain.ollama import DEFAULT_CHAT_MODEL
-from aqua.speech.models import DEFAULT_MODEL_DIR, MODEL_DIRS
-from aqua.speech.vocabulary import DEFAULT_HOTWORDS
+from noria.cli import main
+from noria.brain.ollama import DEFAULT_CHAT_MODEL
+from noria.speech.models import DEFAULT_MODEL_DIR, MODEL_DIRS
+from noria.speech.vocabulary import DEFAULT_HOTWORDS
 
 
 class ChatCliTests(unittest.TestCase):
     def setUp(self):
         # These tests cover Whisper; the CLI default recogniser is Parakeet.
-        _asr = patch("aqua.cli.DEFAULT_ASR", "whisper")
+        _asr = patch("noria.cli.DEFAULT_ASR", "whisper")
         _asr.start()
         self.addCleanup(_asr.stop)
 
@@ -26,10 +26,10 @@ class ChatCliTests(unittest.TestCase):
         return status, output.getvalue(), errors.getvalue()
 
     def test_text_defaults_select_fast_local_qwen_and_bounded_context(self):
-        with patch("aqua.cli.run_text_chat", return_value=0) as run, patch(
-            "aqua.cli.run_voice_chat"
-        ) as voice, patch("aqua.cli.OfflineRecognizer") as speech, patch(
-            "aqua.cli.record_test"
+        with patch("noria.cli.run_text_chat", return_value=0) as run, patch(
+            "noria.cli.run_voice_chat"
+        ) as voice, patch("noria.cli.OfflineRecognizer") as speech, patch(
+            "noria.cli.record_test"
         ) as capture:
             status, output, errors = self.invoke(["chat"])
         self.assertEqual(status, 0)
@@ -50,7 +50,7 @@ class ChatCliTests(unittest.TestCase):
         capture.assert_not_called()
 
     def test_explicit_generation_and_history_settings_are_forwarded(self):
-        with patch("aqua.cli.run_text_chat", return_value=0) as run:
+        with patch("noria.cli.run_text_chat", return_value=0) as run:
             status, _output, errors = self.invoke([
                 "chat", "--model", "local-model:tag", "--temperature", "0.1",
                 "--max-tokens", "1024", "--context-size", "8192", "--timeout", "180",
@@ -69,8 +69,8 @@ class ChatCliTests(unittest.TestCase):
         self.assertTrue(options["diagnostics"])
 
     def test_voice_defaults_are_small_default_microphone_and_no_gain_or_hints(self):
-        with patch("aqua.cli.run_voice_chat", return_value=0) as run, patch(
-            "aqua.cli.run_text_chat"
+        with patch("noria.cli.run_voice_chat", return_value=0) as run, patch(
+            "noria.cli.run_text_chat"
         ) as text:
             status, _output, errors = self.invoke(["voice-chat"])
         self.assertEqual(status, 0)
@@ -90,7 +90,7 @@ class ChatCliTests(unittest.TestCase):
         text.assert_not_called()
 
     def test_voice_speech_model_and_llm_model_are_independent(self):
-        with patch("aqua.cli.run_voice_chat", return_value=0) as run:
+        with patch("noria.cli.run_voice_chat", return_value=0) as run:
             status, _output, errors = self.invoke([
                 "voice-chat", "--model", "other:local", "--speech-model", "base",
                 "--device", "7", "--sample-rate", "48000", "--gain-db", "-3",
@@ -108,8 +108,8 @@ class ChatCliTests(unittest.TestCase):
         self.assertTrue(options["diagnostics"])
 
     def test_custom_local_speech_directory_is_preserved(self):
-        custom = Path("D:/Aqua/models/custom-whisper")
-        with patch("aqua.cli.run_voice_chat", return_value=0) as run:
+        custom = Path("D:/Noria/models/custom-whisper")
+        with patch("noria.cli.run_voice_chat", return_value=0) as run:
             status, _output, errors = self.invoke([
                 "voice-chat", "--speech-model-dir", str(custom),
             ])
@@ -121,10 +121,10 @@ class ChatCliTests(unittest.TestCase):
         cases = [
             (["--hints"], DEFAULT_HOTWORDS),
             (["--no-hints"], None),
-            (["--hints", "--hotwords", "  Aqua,\n FastAPI  "], "Aqua, FastAPI"),
+            (["--hints", "--hotwords", "  Noria,\n FastAPI  "], "Noria, FastAPI"),
         ]
         for options, expected in cases:
-            with self.subTest(options=options), patch("aqua.cli.run_voice_chat", return_value=0) as run:
+            with self.subTest(options=options), patch("noria.cli.run_voice_chat", return_value=0) as run:
                 status, _output, errors = self.invoke(["voice-chat", *options])
             self.assertEqual(status, 0)
             self.assertEqual(errors, "")
@@ -134,13 +134,13 @@ class ChatCliTests(unittest.TestCase):
     def test_invalid_hint_and_speech_selection_combinations_prevent_runners(self):
         cases = [
             ["--hints", "--no-hints"],
-            ["--hotwords", "Aqua"],
-            ["--no-hints", "--hotwords", "Aqua"],
+            ["--hotwords", "Noria"],
+            ["--no-hints", "--hotwords", "Noria"],
             ["--hints", "--hotwords", " \n\t "],
             ["--speech-model", "small", "--speech-model-dir", "local/model"],
             ["--speech-model", "base", "--speech-model-dir", "local/model"],
         ]
-        with patch("aqua.cli.run_text_chat") as text, patch("aqua.cli.run_voice_chat") as voice:
+        with patch("noria.cli.run_text_chat") as text, patch("noria.cli.run_voice_chat") as voice:
             for options in cases:
                 with self.subTest(options=options):
                     self.assert_invalid(["voice-chat", *options])
@@ -157,7 +157,7 @@ class ChatCliTests(unittest.TestCase):
             ["--timeout", "nan"], ["--timeout", "inf"],
             ["--timeout", "0"], ["--timeout", "601"],
         ]
-        with patch("aqua.cli.run_text_chat") as text, patch("aqua.cli.run_voice_chat") as voice:
+        with patch("noria.cli.run_text_chat") as text, patch("noria.cli.run_voice_chat") as voice:
             for command in ("chat", "voice-chat"):
                 for options in cases:
                     with self.subTest(command=command, options=options):
@@ -170,14 +170,14 @@ class ChatCliTests(unittest.TestCase):
             ["--device", "-1"], ["--sample-rate", "0"],
             ["--gain-db", "nan"], ["--gain-db", "31"],
         ]
-        with patch("aqua.cli.run_voice_chat") as run:
+        with patch("noria.cli.run_voice_chat") as run:
             for options in cases:
                 with self.subTest(options=options):
                     self.assert_invalid(["voice-chat", *options])
         run.assert_not_called()
 
     def test_remote_host_option_is_not_exposed(self):
-        with patch("aqua.cli.run_text_chat") as text, patch("aqua.cli.run_voice_chat") as voice:
+        with patch("noria.cli.run_text_chat") as text, patch("noria.cli.run_voice_chat") as voice:
             for command in ("chat", "voice-chat"):
                 with self.subTest(command=command):
                     self.assert_invalid([command, "--host", "https://remote.example"])
@@ -187,7 +187,7 @@ class ChatCliTests(unittest.TestCase):
     def test_runners_return_status_is_relayed(self):
         for command, function in (("chat", "run_text_chat"), ("voice-chat", "run_voice_chat")):
             for result in (0, 1, 130):
-                with self.subTest(command=command, status=result), patch(f"aqua.cli.{function}", return_value=result):
+                with self.subTest(command=command, status=result), patch(f"noria.cli.{function}", return_value=result):
                     status, _output, errors = self.invoke([command])
                     self.assertEqual(status, result)
                     self.assertEqual(errors, "")

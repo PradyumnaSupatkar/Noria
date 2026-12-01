@@ -7,19 +7,19 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from aqua.audio.backend import AudioError
-from aqua.audio.devices import DeviceInfo
-from aqua.audio.levels import AudioLevels
-from aqua.audio.recording import Recording
-from aqua.cli import main
-from aqua.speech.models import BASE_MODEL_DIR, DEFAULT_MODEL_DIR, ModelSetupError, SpeechError
-from aqua.speech.recognizer import Transcript
+from noria.audio.backend import AudioError
+from noria.audio.devices import DeviceInfo
+from noria.audio.levels import AudioLevels
+from noria.audio.recording import Recording
+from noria.cli import main
+from noria.speech.models import BASE_MODEL_DIR, DEFAULT_MODEL_DIR, ModelSetupError, SpeechError
+from noria.speech.recognizer import Transcript
 
 
 class TranscribeCliTests(unittest.TestCase):
     def setUp(self):
         # These tests cover Whisper; the CLI default recogniser is Parakeet.
-        _asr = patch("aqua.cli.DEFAULT_ASR", "whisper")
+        _asr = patch("noria.cli.DEFAULT_ASR", "whisper")
         _asr.start()
         self.addCleanup(_asr.stop)
 
@@ -36,7 +36,7 @@ class TranscribeCliTests(unittest.TestCase):
         )
 
     @staticmethod
-    def transcript(*, text="Aqua keeps my voice local.", saturated_samples=0):
+    def transcript(*, text="Noria keeps my voice local.", saturated_samples=0):
         return Transcript(
             text=text, language="en", language_probability=0.95,
             speech_seconds=2.75, input_peak_dbfs=-18.0,
@@ -51,9 +51,9 @@ class TranscribeCliTests(unittest.TestCase):
 
     def test_transcribe_passes_native_audio_and_options_and_prints_text(self):
         source = self.recording()
-        model_dir = Path("D:/Aqua/models/test-base")
-        with patch("aqua.cli.OfflineRecognizer") as model_class, patch(
-            "aqua.cli.record_test", return_value=source
+        model_dir = Path("D:/Noria/models/test-base")
+        with patch("noria.cli.OfflineRecognizer") as model_class, patch(
+            "noria.cli.record_test", return_value=source
         ) as record:
             model_class.return_value.transcribe.return_value = self.transcript()
             status, output, errors = self.invoke([
@@ -71,13 +71,13 @@ class TranscribeCliTests(unittest.TestCase):
         )
         self.assertEqual(source.duration, 5.0)
         self.assertIn("5.0s", output)
-        self.assertIn("Aqua keeps my voice local.", output)
+        self.assertIn("Noria keeps my voice local.", output)
         self.assertIn("no recording was saved", output)
 
     def test_transcribe_defaults_to_zero_gain_and_language_autodetection(self):
         source = self.recording(sample_rate=1000)
-        with patch("aqua.cli.OfflineRecognizer") as model_class, patch(
-            "aqua.cli.record_test", return_value=source
+        with patch("noria.cli.OfflineRecognizer") as model_class, patch(
+            "noria.cli.record_test", return_value=source
         ) as record:
             model_class.return_value.transcribe.return_value = self.transcript()
             status, _output, _errors = self.invoke(["transcribe"])
@@ -90,8 +90,8 @@ class TranscribeCliTests(unittest.TestCase):
         self.assertIsNone(record.call_args.kwargs["sample_rate"])
 
     def test_blank_transcript_has_helpful_no_speech_response(self):
-        with patch("aqua.cli.OfflineRecognizer") as model_class, patch(
-            "aqua.cli.record_test", return_value=self.recording(sample_rate=1000)
+        with patch("noria.cli.OfflineRecognizer") as model_class, patch(
+            "noria.cli.record_test", return_value=self.recording(sample_rate=1000)
         ):
             model_class.return_value.transcribe.return_value = self.transcript(text="")
             status, output, errors = self.invoke(["transcribe"])
@@ -102,8 +102,8 @@ class TranscribeCliTests(unittest.TestCase):
         self.assertNotIn("Recognized text:", output)
 
     def test_diagnostics_report_original_energy_vad_and_gain_saturation(self):
-        with patch("aqua.cli.OfflineRecognizer") as model_class, patch(
-            "aqua.cli.record_test", return_value=self.recording(sample_rate=1000)
+        with patch("noria.cli.OfflineRecognizer") as model_class, patch(
+            "noria.cli.record_test", return_value=self.recording(sample_rate=1000)
         ):
             model_class.return_value.transcribe.return_value = self.transcript(saturated_samples=7)
             status, output, errors = self.invoke([
@@ -123,8 +123,8 @@ class TranscribeCliTests(unittest.TestCase):
         self.assertIn("reduce --gain-db", output)
 
     def test_saturation_warning_is_visible_without_diagnostics(self):
-        with patch("aqua.cli.OfflineRecognizer") as model_class, patch(
-            "aqua.cli.record_test", return_value=self.recording(sample_rate=1000)
+        with patch("noria.cli.OfflineRecognizer") as model_class, patch(
+            "noria.cli.record_test", return_value=self.recording(sample_rate=1000)
         ):
             model_class.return_value.transcribe.return_value = self.transcript(saturated_samples=2)
             status, output, _errors = self.invoke(["transcribe", "--gain-db", "30"])
@@ -133,9 +133,9 @@ class TranscribeCliTests(unittest.TestCase):
         self.assertNotIn("Source diagnostics", output)
 
     def test_setup_verifies_without_download_or_microphone_access(self):
-        with patch("aqua.cli.setup_model", return_value=BASE_MODEL_DIR) as setup, patch(
-            "aqua.cli.record_test"
-        ) as record, patch("aqua.cli.OfflineRecognizer") as model_class:
+        with patch("noria.cli.setup_model", return_value=BASE_MODEL_DIR) as setup, patch(
+            "noria.cli.record_test"
+        ) as record, patch("noria.cli.OfflineRecognizer") as model_class:
             status, output, errors = self.invoke(["setup-model"])
         self.assertEqual(status, 0)
         self.assertEqual(errors, "")
@@ -145,9 +145,9 @@ class TranscribeCliTests(unittest.TestCase):
         self.assertIn("Offline base model ready", output)
 
     def test_setup_download_requires_explicit_flag_and_passes_local_path(self):
-        model_dir = Path("D:/Aqua/models/explicit-base")
-        with patch("aqua.cli.setup_model", return_value=model_dir) as setup, patch(
-            "aqua.cli.record_test"
+        model_dir = Path("D:/Noria/models/explicit-base")
+        with patch("noria.cli.setup_model", return_value=model_dir) as setup, patch(
+            "noria.cli.record_test"
         ) as record:
             status, output, errors = self.invoke([
                 "setup-model", "--download", "--model-dir", str(model_dir)
@@ -165,8 +165,8 @@ class TranscribeCliTests(unittest.TestCase):
             ["--device", "-1"], ["--device", "headset"],
             ["--sample-rate", "0"], ["--sample-rate", "44100.5"],
         ]
-        with patch("aqua.cli.OfflineRecognizer") as model_class, patch(
-            "aqua.cli.record_test"
+        with patch("noria.cli.OfflineRecognizer") as model_class, patch(
+            "noria.cli.record_test"
         ) as record:
             for options in cases:
                 with self.subTest(options=options):
@@ -180,8 +180,8 @@ class TranscribeCliTests(unittest.TestCase):
             record.assert_not_called()
 
     def test_model_setup_failure_prevents_microphone_capture(self):
-        with patch("aqua.cli.OfflineRecognizer", side_effect=ModelSetupError("Run setup-model --download")), patch(
-            "aqua.cli.record_test"
+        with patch("noria.cli.OfflineRecognizer", side_effect=ModelSetupError("Run setup-model --download")), patch(
+            "noria.cli.record_test"
         ) as record:
             status, output, errors = self.invoke(["transcribe"])
         self.assertEqual(status, 1)
@@ -191,8 +191,8 @@ class TranscribeCliTests(unittest.TestCase):
         self.assertNotIn("Traceback", errors)
 
     def test_recognition_failure_is_friendly_and_nonzero(self):
-        with patch("aqua.cli.OfflineRecognizer") as model_class, patch(
-            "aqua.cli.record_test", return_value=self.recording(sample_rate=1000)
+        with patch("noria.cli.OfflineRecognizer") as model_class, patch(
+            "noria.cli.record_test", return_value=self.recording(sample_rate=1000)
         ):
             model_class.return_value.transcribe.side_effect = SpeechError("generation failed")
             status, output, errors = self.invoke(["transcribe"])
@@ -202,8 +202,8 @@ class TranscribeCliTests(unittest.TestCase):
         self.assertNotIn("Traceback", output + errors)
 
     def test_microphone_failure_never_calls_recognition(self):
-        with patch("aqua.cli.OfflineRecognizer") as model_class, patch(
-            "aqua.cli.record_test", side_effect=AudioError("microphone disconnected")
+        with patch("noria.cli.OfflineRecognizer") as model_class, patch(
+            "noria.cli.record_test", side_effect=AudioError("microphone disconnected")
         ):
             status, _output, errors = self.invoke(["transcribe"])
         self.assertEqual(status, 1)
@@ -213,8 +213,8 @@ class TranscribeCliTests(unittest.TestCase):
     def test_interrupt_during_capture_or_recognition_returns_130(self):
         for stage in ("capture", "recognition"):
             with self.subTest(stage=stage):
-                with patch("aqua.cli.OfflineRecognizer") as model_class, patch(
-                    "aqua.cli.record_test", return_value=self.recording(sample_rate=1000)
+                with patch("noria.cli.OfflineRecognizer") as model_class, patch(
+                    "noria.cli.record_test", return_value=self.recording(sample_rate=1000)
                 ) as record:
                     if stage == "capture":
                         record.side_effect = KeyboardInterrupt()
@@ -227,8 +227,8 @@ class TranscribeCliTests(unittest.TestCase):
                 self.assertNotIn("Traceback", output + errors)
 
     def test_mic_diagnostics_show_selected_input_without_loading_speech_model(self):
-        with patch("aqua.cli.OfflineRecognizer") as model_class, patch(
-            "aqua.cli.record_test", return_value=self.recording(sample_rate=1000)
+        with patch("noria.cli.OfflineRecognizer") as model_class, patch(
+            "noria.cli.record_test", return_value=self.recording(sample_rate=1000)
         ):
             status, output, errors = self.invoke(["mic-test", "--device", "11", "--diagnostics"])
         self.assertEqual(status, 0)
@@ -242,7 +242,7 @@ class TranscribeCliTests(unittest.TestCase):
         self.assertIn("p90", output)
 
     def test_mic_diagnostics_accept_recordings_without_device_metadata(self):
-        with patch("aqua.cli.record_test", return_value=self.recording(sample_rate=1000, selected=False)):
+        with patch("noria.cli.record_test", return_value=self.recording(sample_rate=1000, selected=False)):
             status, output, errors = self.invoke(["mic-test", "--diagnostics"])
         self.assertEqual(status, 0)
         self.assertEqual(errors, "")

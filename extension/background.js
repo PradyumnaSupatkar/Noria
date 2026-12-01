@@ -1,13 +1,13 @@
-// Aqua Browser Bridge: lets Aqua on this PC control YouTube through the page's own player, and read and
-// use ordinary web pages (links, buttons, fields) in the front tab. Aqua's own Python policy decides every
+// Noria Browser Bridge: lets Noria on this PC control YouTube through the page's own player, and read and
+// use ordinary web pages (links, buttons, fields) in the front tab. Noria's own Python policy decides every
 // click and fill before it is sent; the page scripts below only ever read names, never what a field holds.
-// Messages come only from Aqua's native host (com.aqua.browser_bridge); nothing here listens to
+// Messages come only from Noria's native host (com.noria.browser_bridge); nothing here listens to
 // web pages, and every command is checked against a fixed list before it runs.
 
 "use strict";
 
-const HOST = "com.aqua.browser_bridge";
-// Raised with each new command or action, so Aqua can tell an extension that needs reloading.
+const HOST = "com.noria.browser_bridge";
+// Raised with each new command or action, so Noria can tell an extension that needs reloading.
 const PROTOCOL = 3;
 const YOUTUBE = "https://www.youtube.com/*";
 const ACTIONS = new Set([
@@ -18,17 +18,17 @@ const MAX_TEXT = 200;
 const WEB_ACTIONS = new Set(["read_page", "click_page", "fill_page", "scroll_page", "navigate"]);
 
 // Connection lifetime. An open native port keeps the service worker running; the host itself
-// waits for Aqua (retrying its pipe), so start order does not matter. If the port fails (host not
+// waits for Noria (retrying its pipe), so start order does not matter. If the port fails (host not
 // registered, host crashed), a chrome.alarms alarm wakes the worker to retry: alarms survive
 // service-worker suspension, unlike setTimeout. The alarm exists only while disconnected and backs
 // off from 30 s to 5 min, so a working connection costs nothing and a broken one very little.
-const RETRY_ALARM = "aqua-reconnect";
+const RETRY_ALARM = "noria-reconnect";
 const RETRY_MINUTES = [0.5, 1, 2, 5];
 let port = null;
 let failures = 0;
 
 function log(...parts) {
-  console.info("[Aqua bridge]", new Date().toISOString(), ...parts);
+  console.info("[Noria bridge]", new Date().toISOString(), ...parts);
 }
 
 function connect(reason) {
@@ -45,7 +45,7 @@ function connect(reason) {
   port.onMessage.addListener(onMessage);
   port.onDisconnect.addListener(() => {
     const error = chrome.runtime.lastError;
-    // "Specified native messaging host not found": run `aqua setup-browser --browser <name>`.
+    // "Specified native messaging host not found": run `noria setup-browser --browser <name>`.
     // "Access to the specified native messaging host is forbidden": the extension ID does not match.
     log("native host disconnected:", error ? error.message : "host exited");
     port = null;
@@ -102,7 +102,7 @@ async function onMessage(message) {
   }
 }
 
-// The most recently active YouTube tab in this browser (Aqua compares browsers).
+// The most recently active YouTube tab in this browser (Noria compares browsers).
 async function newestYouTubeTab() {
   const tabs = await chrome.tabs.query({url: YOUTUBE});
   let best = null;
@@ -273,7 +273,7 @@ async function web(action, args) {
 }
 
 // Runs in the page (isolated world). Names of links, buttons, fields and headings only: never what a field
-// holds. Sensitive fields (passwords, cards, codes, bank details) are never filled, here as in Aqua's policy.
+// holds. Sensitive fields (passwords, cards, codes, bank details) are never filled, here as in Noria's policy.
 async function pageAction(action, args) {
   const LIMIT = 120, MAX = 150;
   const text = (value) => String(value == null ? "" : value).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, LIMIT);
@@ -337,8 +337,8 @@ async function pageAction(action, args) {
       const name = nameOf(el);
       if (!name || seen.has(role + name)) continue;
       seen.add(role + name);
-      if (!el.dataset.aquaId) el.dataset.aquaId = String(Math.random()).slice(2, 10);
-      const row = {id: el.dataset.aquaId, role, name};
+      if (!el.dataset.noriaId) el.dataset.noriaId = String(Math.random()).slice(2, 10);
+      const row = {id: el.dataset.noriaId, role, name};
       if (role === "field") { row.sensitive = sensitive(el); row.type = (el.getAttribute("type") || el.tagName).toLowerCase(); }
       if (role === "link") {
         try { const url = new URL(el.href, location.href); row.href = (url.host + url.pathname).slice(0, 120); } catch (e) {}
@@ -358,11 +358,11 @@ async function pageAction(action, args) {
     const want = text(args.target).toLowerCase();
     for (let i = 0; i < 20; i++) {
       const rows = collect();
-      const byId = args.id ? document.querySelector('[data-aqua-id="' + String(args.id).replace(/[^0-9]/g, "") + '"]') : null;
+      const byId = args.id ? document.querySelector('[data-noria-id="' + String(args.id).replace(/[^0-9]/g, "") + '"]') : null;
       if (byId) return byId;
       const exact = rows.find((row) => row.name.toLowerCase() === want);
       const loose = exact || rows.find((row) => want && row.name.toLowerCase().includes(want));
-      if (loose) return document.querySelector('[data-aqua-id="' + loose.id + '"]');
+      if (loose) return document.querySelector('[data-noria-id="' + loose.id + '"]');
       await sleep(250);
     }
     return null;

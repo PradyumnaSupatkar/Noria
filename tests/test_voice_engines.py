@@ -8,8 +8,8 @@ from unittest.mock import patch
 
 import numpy as np
 
-from aqua.voice import engines
-from aqua.voice.engines import (
+from noria.voice import engines
+from noria.voice.engines import (
     SETUP_COMMAND, FakeEngine, KokoroEngine, NullEngine, SpeechEngine, VoiceError,
     load_engine,
 )
@@ -66,13 +66,13 @@ class EngineTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
         FakeTts.instances.clear()
-        runtime = patch("aqua.voice.engines._configure_runtime")
+        runtime = patch("noria.voice.engines._configure_runtime")
         self.runtime = runtime.start()
         self.addCleanup(runtime.stop)
         modules = patch.dict("sys.modules", {"sherpa_onnx": fake_sherpa()})
         modules.start()
         self.addCleanup(modules.stop)
-        espeak = patch("aqua.voice.phonemes._espeak", return_value=fake_espeak)
+        espeak = patch("noria.voice.phonemes._espeak", return_value=fake_espeak)
         self.espeak = espeak.start()
         self.addCleanup(espeak.stop)
 
@@ -91,7 +91,7 @@ class EngineTests(unittest.TestCase):
                 with self.assertRaises(VoiceError) as error:
                     engine(self.root / "absent")
                 message = str(error.exception)
-                self.assertIn("aqua setup-voice --engine", message)
+                self.assertIn("noria setup-voice --engine", message)
                 self.assertIn("No download was attempted", message)
         self.runtime.assert_not_called()
         self.assertEqual(FakeTts.instances, [])
@@ -116,10 +116,11 @@ class EngineTests(unittest.TestCase):
         self.assertFalse(hasattr(model.kokoro, "data_dir"))  # sherpa-onnx 2.x ignores espeak-ng-data
         self.assertEqual(model.kokoro.lexicon, str(path / "lexicon-us-en.txt"))
         self.assertEqual(engine.sample_rate, 24000)
-        samples = engine.synthesize("Hello, Aqua?")
+        samples = engine.synthesize("Hello, Noria?")
         self.assertEqual(samples.dtype, np.float32)
-        # Lexicon word "hello" -> həlO; unknown "aqua" -> espeak; punctuation kept; text itself not sent.
-        self.assertEqual(tts.calls, [("", 3, 1.2, [[ord(c) for c in "həlO, aqua?"]])])
+        # Lexicon word "hello" -> həlO; unknown "noria" -> espeak, then mapped to Kokoro's symbols (o -> O; r has no
+        # token in this fake vocabulary); punctuation kept; text itself not sent.
+        self.assertEqual(tts.calls, [("", 3, 1.2, [[ord(c) for c in "həlO, nOia?"]])])
         self.assertEqual(engine.synthesize("--- !").size, 0)  # nothing speakable -> no generate call
         self.assertEqual(len(tts.calls), 1)
         self.assertIsInstance(engine, SpeechEngine)
@@ -152,10 +153,10 @@ class EngineTests(unittest.TestCase):
 
     def test_default_directories_live_under_the_project_models_folder(self):
         for name, path in engines.ENGINE_DIRS.items():
-            self.assertEqual(path.parent, Path(r"D:\Aqua\models"))
+            self.assertEqual(path.parent, Path(__file__).resolve().parents[1] / "models")
 
     def test_directories_match_setup_voice(self):
-        from aqua.voice.setup import ASSETS
+        from noria.voice.setup import ASSETS
         self.assertEqual(engines.engine_dir("kokoro"), ASSETS["kokoro"].directory)
         self.assertEqual(set(ASSETS), {"kokoro"})
 

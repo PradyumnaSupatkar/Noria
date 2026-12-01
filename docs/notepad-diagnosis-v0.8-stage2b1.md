@@ -78,7 +78,7 @@ from a genuinely empty eligible set. No discovery workaround or silent retry
 was introduced based on speculation.
 
 The new probes produced complete JSON despite a pywinauto initialization
-warning. The installed source explicitly warns when using Aqua's external MTA
+warning. The installed source explicitly warns when using Noria's external MTA
 `coinit_flags`. A warning alone is not evidence that TextPattern is unsupported.
 The cause of the old warning-only diagnostic remains unknown without its
 source/exit status. The new helper reports progress stages, return code,
@@ -129,18 +129,18 @@ Set-Location D:\Aqua
 Then, when you want to authorize actual entry:
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m aqua chat --allow-text-entry notepad --temperature 0.2 --diagnostics
+.\.venv\Scripts\python.exe -B -m noria chat --allow-text-entry notepad --temperature 0.2 --diagnostics
 ```
 
-Type: `write Hello from Aqua into my open Notepad window.`
+Type: `write Hello from Noria into my open Notepad window.`
 
 Alternatively:
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m aqua handsfree --allow-text-entry notepad --language en --hints --temperature 0.2 --diagnostics
+.\.venv\Scripts\python.exe -B -m noria handsfree --allow-text-entry notepad --language en --hints --temperature 0.2 --diagnostics
 ```
 
-Say: `Hey Aqua, write Hello from Aqua into my open Notepad window.`
+Say: `Hey Noria, write Hello from Noria into my open Notepad window.`
 
 Look for `set_control_text: ok; verified=True` and visually check the destination.
 A missing pattern/reference must produce no entry. For timeout/unknown outcomes,
@@ -158,12 +158,12 @@ Regression commands:
 
 ## Files changed in this follow-up
 
-- `src/aqua/desktop/backend.py`, `session.py`, `interaction.py`: shared, guarded
+- `src/noria/desktop/backend.py`, `session.py`, `interaction.py`: shared, guarded
   Edit/Document eligibility.
-- `src/aqua/desktop/interaction_session.py`: accurate missing-pattern limitation.
-- `src/aqua/brain/controller.py`, `src/aqua/actions/tools.py`: accurate model
+- `src/noria/desktop/interaction_session.py`: accurate missing-pattern limitation.
+- `src/noria/brain/controller.py`, `src/noria/actions/tools.py`: accurate model
   descriptions; native tool arguments and authorization unchanged.
-- `src/aqua/desktop/worker.py`: docstring clarification only.
+- `src/noria/desktop/worker.py`: docstring clarification only.
 - `tools/diagnose_notepad.py`: explicit, isolated read-only diagnostic.
 - `tests/test_text_entry.py`, `tests/test_notepad_diagnostic.py`: regressions.
 - `README.md`, `docs/text-entry-v0.8-stage2b1.md`, this report: evidence and manual commands.

@@ -1,19 +1,19 @@
-# Aqua V0.6: offline wake and automatic speech endpoints
+# Noria V0.6: offline wake and automatic speech endpoints
 
-V0.6 adds a genuine acoustic **Hey Aqua** gate before the existing voice pipeline. The exact phrase has passed synthetic acoustic checks with the actual installed model. Human microphone wake accuracy and end-to-end spoken action accuracy still need the interactive checks below; this report does not claim they were completed.
+V0.6 adds a genuine acoustic **Hey Noria** gate before the existing voice pipeline. The exact phrase has passed synthetic acoustic checks with the actual installed model. Human microphone wake accuracy and end-to-end spoken action accuracy still need the interactive checks below; this report does not claim they were completed.
 
 ## Run
 
 ```powershell
 Set-Location D:\Aqua
-.\.venv\Scripts\python.exe -m aqua handsfree --language en --diagnostics
+.\.venv\Scripts\python.exe -m noria handsfree --language en --diagnostics
 ```
 
 The current Windows default microphone is selected automatically. `--device ID` and `--sample-rate HZ` remain available. Vocabulary hints remain off; add `--hints` to enable them. No automatic gain is applied. `voice-chat` is unchanged as the manual fallback.
 
 ## Engine and pipeline
 
-[Sherpa's configurable keyword spotter](https://k2-fsa.github.io/sherpa/onnx/kws/index.html) supports phrases without training a separate custom model. Aqua uses the compact English GigaSpeech Zipformer 3.3M INT8 model on CPU, one thread and four active decoding paths. Only the fixed label `HEY_AQUA` is accepted. Its verified token sequence is `▁HE Y ▁A QU A`; no other wake phrase is substituted.
+[Sherpa's configurable keyword spotter](https://k2-fsa.github.io/sherpa/onnx/kws/index.html) supports phrases without training a separate custom model. Noria uses the compact English GigaSpeech Zipformer 3.3M INT8 model on CPU, one thread and four active decoding paths. Only the fixed label `HEY_NORIA` is accepted. Its verified token sequence is `▁HE Y ▁A QU A`; no other wake phrase is substituted.
 
 One PortAudio callback stream captures native mono int16 audio. A persistent PyAV resampler maintains its anti-alias filter across blocks and emits 512-sample float32 frames at 16 kHz. While idle, only the keyword model runs. A bounded pre-roll buffer preserves words around activation. After wake, incremental Silero V6 uses the ONNX graph already bundled with Faster-Whisper, with separate recurrent state. No VAD asset or PyTorch download was needed.
 
@@ -56,9 +56,9 @@ The original archive would download unused floating-point weights; setup instead
 
 `setup-wake` validates locally. Only `setup-wake --download` can fetch missing assets; normal inference never downloads or falls back. Existing invalid final files are not overwritten. A fresh installation can use the optional `.[handsfree]` dependency extra after approval; the old commands do not require sherpa.
 
-Audio, transcripts, and session history remain in memory. Diagnostics are printed rather than saved. The wake-only diagnostic never calls Whisper, Qwen, or the application router. Its synthetic mode uses installed Windows System.Speech solely as a test-fixture generator, with WAV data in a memory stream; this is not an Aqua TTS feature.
+Audio, transcripts, and session history remain in memory. Diagnostics are printed rather than saved. The wake-only diagnostic never calls Whisper, Qwen, or the application router. Its synthetic mode uses installed Windows System.Speech solely as a test-fixture generator, with WAV data in a memory stream; this is not an Noria TTS feature.
 
-Sherpa bundles its own ONNX Runtime DLL. Disabling the separate Python ONNX Runtime would not cover it, so Aqua calls the bundled runtime's public telemetry-disable API before model creation and retains one process-lifetime environment. Failure to disable it stops startup. ONNX Runtime documents that a minimal environment-initialization ETW event can precede API disablement when an external Windows trace session is collecting; this is not an audio/transcript upload. No registry or Windows telemetry settings are changed.
+Sherpa bundles its own ONNX Runtime DLL. Disabling the separate Python ONNX Runtime would not cover it, so Noria calls the bundled runtime's public telemetry-disable API before model creation and retains one process-lifetime environment. Failure to disable it stops startup. ONNX Runtime documents that a minimal environment-initialization ETW event can precede API disablement when an external Windows trace session is collecting; this is not an audio/transcript upload. No registry or Windows telemetry settings are changed.
 
 ## Verification performed
 
@@ -68,9 +68,9 @@ Separate real model checks, November 13, 2026:
 
 | In-memory Windows voice fixture | Actual keyword events |
 | --- | ---: |
-| Hey Aqua | 1 |
-| Hey Aqua, open Chrome (continuous) | 1 |
-| Hey Aqua, 1.5-second pause, Open Chrome | 1 |
+| Hey Noria | 1 |
+| Hey Noria, open Chrome (continuous) | 1 |
+| Hey Noria, 1.5-second pause, Open Chrome | 1 |
 | What is Formula One? | 0 |
 | I feel like programming | 0 |
 | Hey Jarvis, open Chrome | 0 |
@@ -81,7 +81,7 @@ Actual keyword + Silero + Whisper checks used the same in-memory audio, with net
 
 - Wake only: event at 1.760 s, no-speech timeout at 6.784 s; no transcription.
 - Continuous command: endpoint at 3.168 s; Whisper returned `Open Chrome.` in 2.154 s.
-- Paused command: endpoint at 5.120 s; Whisper returned `Open crow` in 2.037 s. Every nonzero command sample was preserved exactly, followed by 0.720 s of silence. Transcribing the full isolated synthetic command also returned `OpenCrow`, confirming a recognizer/fixture error rather than endpoint truncation. Aqua does not replace this with a guessed application name.
+- Paused command: endpoint at 5.120 s; Whisper returned `Open crow` in 2.037 s. Every nonzero command sample was preserved exactly, followed by 0.720 s of silence. Transcribing the full isolated synthetic command also returned `OpenCrow`, confirming a recognizer/fixture error rather than endpoint truncation. Noria does not replace this with a guessed application name.
 - Ordinary Formula One speech: no wake and no captured turn.
 
 Actual ambient Realtek capture used native **44,100 Hz**, resampled to 16,000 Hz:
@@ -97,10 +97,10 @@ An additional accelerated **10-minute silence** check fed the actual keyword mod
 
 ## Files added or changed
 
-- Session/integration: `src/aqua/handsfree.py`, `src/aqua/chat.py`, `src/aqua/cli.py`.
-- Audio: `src/aqua/audio/streaming.py`, `vad.py`, and `console.py`.
-- Wake: `src/aqua/wake/__init__.py`, `models.py`, `keyword.py`, `privacy.py`, and `hey_aqua.keywords`.
-- Packaging/documentation: `src/aqua/__init__.py`, `pyproject.toml`, `README.md`, and this report.
+- Session/integration: `src/noria/handsfree.py`, `src/noria/chat.py`, `src/noria/cli.py`.
+- Audio: `src/noria/audio/streaming.py`, `vad.py`, and `console.py`.
+- Wake: `src/noria/wake/__init__.py`, `models.py`, `keyword.py`, `privacy.py`, and `hey_noria.keywords`.
+- Packaging/documentation: `src/noria/__init__.py`, `pyproject.toml`, `README.md`, and this report.
 - Tests: `tests/test_streaming.py`, `test_streaming_vad.py`, `test_wake.py`, `test_handsfree.py`, `test_handsfree_cli.py`, `test_console_commands.py`, and `test_wake_smoke.py`.
 - Explicit diagnostic tool: `tools/smoke_wake.py`.
 
@@ -112,16 +112,16 @@ First run the wake-only microphone check. It cannot launch applications:
 .\.venv\Scripts\python.exe -B tools\smoke_wake.py --microphone --seconds 30
 ```
 
-Say `Hey Aqua` several times, then speak ordinary background sentences without that phrase. Observe the event count and repeat at normal distance/noise levels. A longer negative-only run gives more useful evidence than the short ambient check above.
+Say `Hey Noria` several times, then speak ordinary background sentences without that phrase. Observe the event count and repeat at normal distance/noise levels. A longer negative-only run gives more useful evidence than the short ambient check above.
 
 Then run `handsfree --language en --diagnostics`. This mode can launch the four approved apps. Wait for the listening state between turns:
 
-1. Say `Hey Aqua, open Chrome.`
-2. Say `Hey Aqua`, pause one or two seconds, then `Bring up my coding environment.`
-3. Say `Hey Aqua, what is Formula One?`, followed on a new wake turn by a related question.
-4. Say `Hey Aqua, I feel like programming.` Expect clarification; confirm with `Hey Aqua, yes, go ahead.`
-5. Say `Hey Aqua, don't open Chrome.` Expect no launch.
-6. Repeat the ambiguous programming request, type `/clear` then Enter, and say `Hey Aqua, yes, go ahead.` The old suggestion must not execute.
+1. Say `Hey Noria, open Chrome.`
+2. Say `Hey Noria`, pause one or two seconds, then `Bring up my coding environment.`
+3. Say `Hey Noria, what is Formula One?`, followed on a new wake turn by a related question.
+4. Say `Hey Noria, I feel like programming.` Expect clarification; confirm with `Hey Noria, yes, go ahead.`
+5. Say `Hey Noria, don't open Chrome.` Expect no launch.
+6. Repeat the ambiguous programming request, type `/clear` then Enter, and say `Hey Noria, yes, go ahead.` The old suggestion must not execute.
 7. Try wake-only silence, a natural pause shorter than 800 ms, and ordinary speech without the wake phrase. Finish with `/quit` or Ctrl+C while idle.
 
 Use `/clear` to cancel a suggestion before moving to an unrelated test. Say a fuller confirmation such as `Yes, go ahead` if a very short `yes` fails the existing speech-confidence gate.

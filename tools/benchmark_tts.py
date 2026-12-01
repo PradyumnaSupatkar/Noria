@@ -1,9 +1,9 @@
-"""Benchmark Aqua's local text-to-speech engines on this machine.
+"""Benchmark Noria's local text-to-speech engines on this machine.
 
 Each engine x thread-count configuration runs in a fresh worker process (so
 model load time and peak RAM are clean) twice: with the Qwen chat model loaded
 in Ollama but idle, and while Qwen is generating (realistic contention). The
-synthesis path is Aqua's own engines.py. Audio is measured, never saved.
+synthesis path is Noria's own engines.py. Audio is measured, never saved.
 
     .\\.venv\\Scripts\\python.exe tools\\benchmark_tts.py            # full run, writes benchmarks/tts-v1/
     .\\.venv\\Scripts\\python.exe tools\\benchmark_tts.py --quick    # one config, prints only
@@ -29,11 +29,11 @@ sys.path.insert(0, str(ROOT / "src"))
 OUTPUT = ROOT / "benchmarks" / "tts-v1"
 OLLAMA = "http://127.0.0.1:11434"
 CHAT_MODEL = "qwen3:4b-instruct-2507-q4_K_M"
-# Same context as Aqua's chat requests, so Ollama keeps one model instance (and
+# Same context as Noria's chat requests, so Ollama keeps one model instance (and
 # never tries the model's default huge context).
 CONTEXT = 4096
 
-# Typical Aqua replies: short confirmations, a question, and longer explanations.
+# Typical Noria replies: short confirmations, a question, and longer explanations.
 SENTENCES = [
     "Done.",
     "Opening Notepad now.",
@@ -79,7 +79,7 @@ def memory_mb() -> tuple[float, float]:
 
 
 def worker(engine: str, model_dir: str, voice: str, threads: int) -> dict:
-    from aqua.voice.engines import load_engine
+    from noria.voice.engines import load_engine
 
     baseline_mb, _ = memory_mb()
     started = time.perf_counter()
@@ -98,7 +98,7 @@ def worker(engine: str, model_dir: str, voice: str, threads: int) -> dict:
     wall = time.perf_counter() - wall_started
     cpu = time.process_time() - cpu_synth_started
     _, peak_mb = memory_mb()
-    # First audio of a reply = synthesis of its first sentence (Aqua plays whole sentences).
+    # First audio of a reply = synthesis of its first sentence (Noria plays whole sentences).
     cold = time.perf_counter()
     loaded.synthesize(SENTENCES[4])
     return {
@@ -197,14 +197,14 @@ def report(data: dict) -> str:
                        for m in data.get("ollama_loaded", []) if m.get("size")) + ".",
              f"While busy, Qwen streamed about {data.get('busy_chunks_per_second', 0):.1f} chunks/s (≈ tokens/s) "
              "alongside the voice." if data.get("busy_chunks_per_second") else "", "",
-             "Engines run through Aqua's `aqua.voice.engines` on CPU (`provider=cpu`, `max_num_sentences=1`, "
+             "Engines run through Noria's `noria.voice.engines` on CPU (`provider=cpu`, `max_num_sentences=1`, "
              "speed 1.0, one sentence per `generate` call, as in the pipeline). Text is phonemized by "
-             "`aqua.voice.phonemes` (espeak-ng via piper_phonemize; Kokoro lexicon first), and phonemization is "
+             "`noria.voice.phonemes` (espeak-ng via piper_phonemize; Kokoro lexicon first), and phonemization is "
              "included in the synthesis time. Each configuration ran in a fresh process after one untimed warm-up "
              "sentence. Measurement voice: Kokoro `af_heart`.", "",
              "- **Load**: model construction time. **RAM**: peak working set of the process, and the part added "
              "by the engine over a bare Python baseline.",
-             "- **First audio**: synthesis time of the reply's first sentence (\"Done.\"); Aqua plays a sentence "
+             "- **First audio**: synthesis time of the reply's first sentence (\"Done.\"); Noria plays a sentence "
              "once it is fully synthesised. **Question**: the same for a typical question sentence.",
              "- **RTF**: synthesis time / audio duration over all 12 sentences (lower is faster; < 1 is faster "
              "than real time). **Worst RTF**: slowest single sentence.",

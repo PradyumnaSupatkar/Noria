@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from aqua.audio import windows_endpoint as endpoint
+from noria.audio import windows_endpoint as endpoint
 
 
 class EndpointMetadataTests(unittest.TestCase):

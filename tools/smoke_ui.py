@@ -20,11 +20,11 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from aqua.agent.context import ToolContext  # noqa: E402
-from aqua.agent.policy import Policy, RUN  # noqa: E402
-from aqua.tools import build_registry  # noqa: E402
-from aqua.tools.app_index import AppIndex  # noqa: E402
-from aqua.tools.windows import find_windows  # noqa: E402
+from noria.agent.context import ToolContext  # noqa: E402
+from noria.agent.policy import Policy, RUN  # noqa: E402
+from noria.tools import build_registry  # noqa: E402
+from noria.tools.app_index import AppIndex  # noqa: E402
+from noria.tools.windows import find_windows  # noqa: E402
 
 
 def main(argv=None) -> int:
@@ -37,7 +37,7 @@ def main(argv=None) -> int:
         if answer.strip().casefold() not in {"y", "yes"}:
             print("Nothing was done.")
             return 1
-    from aqua.tools.win32 import Win32Desktop
+    from noria.tools.win32 import Win32Desktop
     desktop = Win32Desktop()
     context = ToolContext(desktop=desktop, apps=AppIndex(desktop.app_entries), policy=Policy())
     registry, policy = build_registry(lookup=False, memory=False), Policy()
@@ -97,7 +97,7 @@ def main(argv=None) -> int:
     step("press Ctrl+F in Notepad", "press_shortcut", {"keys": "ctrl+f", "window": "Notepad"},
          request="press ctrl f in notepad")
     check("Notepad came to the front first", in_front("Notepad"))
-    step("put a word in the Find box", "set_field", {"field": "Find", "text": "aqua smoke test", "window": "Notepad"},
+    step("put a word in the Find box", "set_field", {"field": "Find", "text": "noria smoke test", "window": "Notepad"},
          expect=("ok",))
     step("close Find (Escape)", "press_shortcut", {"keys": "escape", "window": "Notepad"})
     step("open the File menu", "click", {"control": "File", "window": "Notepad"}, expect=("ok",),

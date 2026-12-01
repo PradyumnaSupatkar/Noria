@@ -3,9 +3,9 @@ streaming holds, brightness undo, site search, and the live re-test failures (it
 
 import unittest
 
-from aqua.agent.selection import select_tools, wants_explanation
-from aqua.tools import build_registry
-from aqua.tools.fake import FakeDesktop
+from noria.agent.selection import select_tools, wants_explanation
+from noria.tools import build_registry
+from noria.tools.fake import FakeDesktop
 
 from action_core_helpers import call, make_engine
 
@@ -19,7 +19,7 @@ class PoliteRequestTests(unittest.TestCase):
             self.assertIn("launch_app", select_tools(text, registry), text)
 
     def test_prompt_says_polite_forms_are_requests(self):
-        from aqua.agent.prompt import SYSTEM_PROMPT
+        from noria.agent.prompt import SYSTEM_PROMPT
         self.assertIn('"would you be able to ..."', SYSTEM_PROMPT)
         self.assertIn("mean do it now", SYSTEM_PROMPT)
 
@@ -62,13 +62,13 @@ class PartialRequestTests(unittest.TestCase):
 
 class FactualAnswerTests(unittest.TestCase):
     def test_facts_are_not_action_claims(self):
-        from aqua.agent.loop import unsupported_claim
+        from noria.agent.loop import unsupported_claim
         for fact in ("Jane Austen wrote Pride and Prejudice.", "The Eiffel Tower was opened in 1889.",
                      "Hamilton started racing at eight.", "The shop closed in 2010."):
             self.assertFalse(unsupported_claim(fact, set()), fact)
 
     def test_claims_about_the_pc_still_count(self):
-        from aqua.agent.loop import unsupported_claim
+        from noria.agent.loop import unsupported_claim
         for claim in ("I have written the poem.", "The text has been written into Notepad.", "Notepad is now open.",
                       "Your music has been paused.", "Battery is at 85%.", "Nothing is playing right now."):
             self.assertTrue(unsupported_claim(claim, set()), claim)
@@ -95,7 +95,7 @@ class StreamingHoldTests(unittest.TestCase):
         spoken = []
         result = engine.respond("hello there, my notes thing", on_text=spoken.append)
         self.assertEqual(desktop.launched, [])
-        # Not a command: the promise became an offer round, which named nothing (round 4). Aqua asks rather than
+        # Not a command: the promise became an offer round, which named nothing (round 4). Noria asks rather than
         # a bare "Okay." that answers nothing (ability 1c benchmark: "I'd like somewhere to jot down ...").
         self.assertEqual(result.text, "What would you like me to do?")
         self.assertNotIn("I will open", "".join(spoken))
@@ -129,7 +129,7 @@ class BrightnessUndoTests(unittest.TestCase):
 
 class SiteSearchTests(unittest.TestCase):
     def test_site_urls_are_fixed_templates_with_an_encoded_query(self):
-        from aqua.tools.web import search_url
+        from noria.tools.web import search_url
         self.assertEqual(search_url("Sidemen Sunday", "youtube"),
                          "https://www.youtube.com/results?search_query=Sidemen+Sunday")
         self.assertEqual(search_url("a&b=c/../x", "google"), "https://www.google.com/search?q=a%26b%3Dc%2F..%2Fx")
@@ -143,7 +143,7 @@ class SiteSearchTests(unittest.TestCase):
         self.assertEqual(desktop.opened_urls, ["https://www.youtube.com/results?search_query=Sidemen+Sunday"])
 
     def test_unknown_site_is_a_schema_error_not_a_url(self):
-        from aqua.agent.registry import SchemaError, validate_arguments
+        from noria.agent.registry import SchemaError, validate_arguments
         schema = build_registry().get("web_search").parameters
         with self.assertRaises(SchemaError):
             validate_arguments(schema, {"query": "x", "site": "evil.example", "request": "asked"})
@@ -151,19 +151,19 @@ class SiteSearchTests(unittest.TestCase):
 
 class InsertionCheckTests(unittest.TestCase):
     def test_text_inserted_at_the_caret_in_an_existing_document_passes(self):
-        from aqua.tools.input import inserted
+        from noria.tools.input import inserted
         old = "Old restored tab text. Second sentence."
-        self.assertTrue(inserted(old, "Old restored tab text. hello I am Aqua Second sentence.", "hello I am Aqua "))
+        self.assertTrue(inserted(old, "Old restored tab text. hello I am Noria Second sentence.", "hello I am Noria "))
         self.assertTrue(inserted(old, old + "hello", "hello"))
         self.assertTrue(inserted("", "hello", "hello"))
         self.assertTrue(inserted("a\r\nb", "a\nXb", "X"))  # Line endings are normalised.
         self.assertTrue(inserted(None, "anything hello anything", "hello"))
 
     def test_garbled_or_extra_changes_fail(self):
-        from aqua.tools.input import inserted
+        from noria.tools.input import inserted
         old = "Old text."
-        self.assertFalse(inserted(old, old + "hello i am aqua", "hello I am Aqua"))   # Shift lost
-        self.assertFalse(inserted(old, old + "Hello aaaaaaaaa", "Hello I am Aqua"))   # Repeated packets
+        self.assertFalse(inserted(old, old + "hello i am noria", "hello I am Noria"))   # Shift lost
+        self.assertFalse(inserted(old, old + "Hello aaaaaaaaa", "Hello I am Noria"))   # Repeated packets
         self.assertFalse(inserted(old, "Old text changed.hello", "hello"))            # Something else changed
 
     def test_typing_into_a_notepad_that_already_has_text(self):
@@ -262,9 +262,9 @@ class HiddenToolTextTests(unittest.TestCase):
 
 class DirectCommandTests(unittest.TestCase):
     def test_direct_commands_are_recognised(self):
-        from aqua.agent.loop import direct_command
+        from noria.agent.loop import direct_command
         for text in ("lock the screen", "Lock the screen.", "please lock my computer", "could you lock the screen?",
-                     "would you be able to mute the sound", "don't forget to open Notepad", "Hey Aqua, pause it"):
+                     "would you be able to mute the sound", "don't forget to open Notepad", "Hey Noria, pause it"):
             self.assertTrue(direct_command(text), text)
         for text in ("should I lock the screen?", "what does locking do?", "the volume, lock things, whatever",
                      "I might lock it later", "is the screen locked?"):
@@ -295,7 +295,7 @@ POEM = ("Rain taps softly on the glass,\nPuddles gather on the grass,\nClouds dr
 
 class ReadBackWordingTests(unittest.TestCase):
     def test_what_is_typed_comes_from_the_request(self):
-        from aqua.tools.input import what_to_type
+        from noria.tools.input import what_to_type
         self.assertEqual(what_to_type("write a short poem about rain into Notepad"), "a short poem about rain")
         self.assertEqual(what_to_type("Could you type me an email to my boss in the Notepad window?"),
                          "an email to my boss")
@@ -315,14 +315,14 @@ class ReadBackWordingTests(unittest.TestCase):
     def test_short_text_is_read_in_full_with_nothing_extra_shown(self):
         desktop = FakeDesktop()
         desktop.add_window("Untitled - Notepad", "notepad.exe", front=False)
-        engine, _, _ = make_engine([call("type_text", text="Hello from Aqua", app="Notepad")], "Typed it.",
+        engine, _, _ = make_engine([call("type_text", text="Hello from Noria", app="Notepad")], "Typed it.",
                                    desktop=desktop)
         asked = engine.respond("put a greeting into notepad")
-        self.assertEqual(asked.text, "I'll type into Notepad: 'Hello from Aqua'. Go ahead?")
+        self.assertEqual(asked.text, "I'll type into Notepad: 'Hello from Noria'. Go ahead?")
         self.assertIsNone(asked.detail)
 
     def test_unknown_description_falls_back_to_the_text(self):
-        from aqua.tools.input import read_back
+        from noria.tools.input import read_back
         question, shown = read_back(POEM, "go on then", "", keep_lines=False)
         self.assertEqual(question, "I'll type the text, 22 words, as one line. Go ahead?")
         self.assertNotIn("\n", shown)

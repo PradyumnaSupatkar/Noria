@@ -1,15 +1,15 @@
 """Record a small speech set for the ASR benchmark (tools/benchmark_asr.py).
 
-Shows each prompt, records after Enter, stops on silence with Aqua's own VAD (the same
+Shows each prompt, records after Enter, stops on silence with Noria's own VAD (the same
 end-of-speech rule as hands-free mode), and saves 16 kHz mono WAVs plus prompts.json to
-D:\\Aqua\\.cache\\asr-set\\ (gitignored: audio never goes into the repository).
+the checkout's .cache\\asr-set\\ (gitignored: audio never goes into the repository).
 
     .venv\\Scripts\\python.exe tools\\record_asr_set.py            record what is missing
     .venv\\Scripts\\python.exe tools\\record_asr_set.py --redo 7   record prompt 7 again
     .venv\\Scripts\\python.exe tools\\record_asr_set.py --device 3 use another microphone
 
 At each prompt: Enter = record, s = skip, q = quit. After a take: Enter = keep, r = redo.
-Speak naturally, as you would to Aqua.
+Speak naturally, as you would to Noria.
 """
 
 import argparse
@@ -25,10 +25,10 @@ sys.path.insert(0, str(ROOT / "src"))
 
 OUT = ROOT / ".cache" / "asr-set"
 
-# Real Aqua commands. Grouped by what they test; the ids are stable file names.
+# Real Noria commands. Grouped by what they test; the ids are stable file names.
 PROMPTS = [
     ("write-second-line", "write this is a second line into notepad"),
-    ("write-hello", "write hello I am Aqua"),
+    ("write-hello", "write hello I am Noria"),
     ("write-meeting", "write meeting at noon"),
     ("write-shopping", "write buy milk and eggs into notepad"),
     ("open-notepad", "open notepad"),
@@ -74,7 +74,7 @@ def write_wav(path: Path, samples) -> None:
 def record_one(microphone, vad, config):
     """One utterance: from Enter until 0.8 s of silence after speech (or a timeout)."""
     import numpy as np
-    from aqua.audio.vad import UtteranceCollector
+    from noria.audio.vad import UtteranceCollector
     collector = UtteranceCollector(config)
     vad.reset()
     microphone.resume()
@@ -93,12 +93,12 @@ def record_one(microphone, vad, config):
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--device", type=int, help="microphone device index (aqua devices lists them)")
+    parser.add_argument("--device", type=int, help="microphone device index (noria devices lists them)")
     parser.add_argument("--redo", type=int, action="append", default=[], help="record prompt N again (1-based)")
     args = parser.parse_args(argv)
 
-    from aqua.audio.streaming import MicrophoneStream
-    from aqua.audio.vad import StreamingVad, UtteranceConfig
+    from noria.audio.streaming import MicrophoneStream
+    from noria.audio.vad import StreamingVad, UtteranceConfig
 
     OUT.mkdir(parents=True, exist_ok=True)
     index_path = OUT / "prompts.json"

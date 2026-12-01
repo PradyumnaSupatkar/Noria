@@ -5,8 +5,8 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from aqua.audio.backend import AudioError
-from aqua.audio.vad import StreamingVad, UtteranceCollector, UtteranceConfig
+from noria.audio.backend import AudioError
+from noria.audio.vad import StreamingVad, UtteranceCollector, UtteranceConfig
 
 
 class StreamingVadTests(unittest.TestCase):

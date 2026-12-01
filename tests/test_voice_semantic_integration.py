@@ -5,13 +5,13 @@ from io import StringIO
 import unittest
 from unittest.mock import Mock, patch
 
-from aqua import chat
-from aqua.audio.backend import AudioError
-from aqua.audio.levels import AudioLevels
-from aqua.audio.recording import Recording
-from aqua.brain.ollama import DEFAULT_CHAT_MODEL, ChatEvent, GenerationSettings, ModelInfo, OllamaError
-from aqua.speech.models import SpeechError
-from aqua.speech.recognizer import Transcript
+from noria import chat
+from noria.audio.backend import AudioError
+from noria.audio.levels import AudioLevels
+from noria.audio.recording import Recording
+from noria.brain.ollama import DEFAULT_CHAT_MODEL, ChatEvent, GenerationSettings, ModelInfo, OllamaError
+from noria.speech.models import SpeechError
+from noria.speech.recognizer import Transcript
 
 from offline_engine import isolate
 
@@ -32,7 +32,7 @@ def proposal():
 
 def said(message):
     """What the user said, without the host's trailing time context on the newest request."""
-    return message["content"].split("\n\n[Aqua host context", 1)[0]
+    return message["content"].split("\n\n[Noria host context", 1)[0]
 
 
 SLEEP = "Put the computer to sleep"
@@ -46,10 +46,10 @@ class VoiceSemanticIntegrationTests(unittest.TestCase):
         self.script()
         self.recognizer = Mock()
         patches = {
-            "client_factory": patch("aqua.chat.session.OllamaClient", return_value=self.client),
-            "speech_factory": patch("aqua.chat.OfflineRecognizer", return_value=self.recognizer),
-            "capture": patch("aqua.chat.record_test", return_value=self.recording),
-            "reliability": patch("aqua.chat.transcript_rejection_reason", return_value=None),
+            "client_factory": patch("noria.chat.session.OllamaClient", return_value=self.client),
+            "speech_factory": patch("noria.chat.OfflineRecognizer", return_value=self.recognizer),
+            "capture": patch("noria.chat.record_test", return_value=self.recording),
+            "reliability": patch("noria.chat.transcript_rejection_reason", return_value=None),
             "network": patch("socket.create_connection", side_effect=AssertionError("Tests must not access Ollama")),
             "process": patch("subprocess.Popen", side_effect=AssertionError("Tests must not launch applications")),
             "dns": patch("socket.getaddrinfo", side_effect=AssertionError("No DNS in voice unit tests")),

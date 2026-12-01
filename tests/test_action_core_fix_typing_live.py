@@ -3,10 +3,10 @@ dictation across a clarification, no dead "Go ahead?" questions, and yes/no typo
 
 import unittest
 
-from aqua.agent.confirm import classify_reply
-from aqua.tools.fake import FakeDesktop
-from aqua.tools.input import dictated
-from aqua.tools.win32 import key_plan
+from noria.agent.confirm import classify_reply
+from noria.tools.fake import FakeDesktop
+from noria.tools.input import dictated
+from noria.tools.win32 import key_plan
 
 from action_core_helpers import call, make_engine
 
@@ -44,9 +44,9 @@ class ReadbackTests(unittest.TestCase):
         desktop = FakeDesktop()
         notepad = desktop.add_window("Untitled - Notepad", "notepad.exe")
         desktop.type_text = lambda handle, text: (desktop.text.__setitem__(handle, "Hello aaaaaaaaa"), len(text))[1]
-        engine, _, model = make_engine([call("type_text", text="Hello I am Aqua", app="Notepad")],
+        engine, _, model = make_engine([call("type_text", text="Hello I am Noria", app="Notepad")],
                                        "I couldn't type it correctly.", desktop=desktop)
-        result = engine.respond("write Hello I am Aqua into Notepad")
+        result = engine.respond("write Hello I am Noria into Notepad")
         self.assertEqual(result.task.operations[0].status, "failed")
         self.assertIn("did not arrive correctly", result.task.operations[0].message)
         self.assertEqual(desktop.text[notepad.handle], "Hello aaaaaaaaa")
@@ -85,7 +85,7 @@ class ClarificationGroundingTests(unittest.TestCase):
         engine, _, _ = make_engine([call("type_text", text="meeting at noon")],
                                    [call("type_text", text="meeting at noon", app="Notepad")], "Typed it.",
                                    desktop=desktop)
-        desktop.focus(1)  # Aqua's terminal in front: no target, so the host asks.
+        desktop.focus(1)  # Noria's terminal in front: no target, so the host asks.
         asked = engine.respond("write meeting at noon")
         self.assertEqual(asked.text, "Which app should I type that into?")
         typed = engine.respond("Notepad")
@@ -105,15 +105,15 @@ class DeadQuestionTests(unittest.TestCase):
     def test_model_written_go_ahead_becomes_a_host_confirmation(self):
         desktop = FakeDesktop()
         notepad = desktop.add_window("Untitled - Notepad", "notepad.exe", front=False)
-        engine, _, _ = make_engine("I'll type: 'Hello from Aqua'. Go ahead?",
-                                   [call("type_text", text="Hello from Aqua", app="Notepad")], "Typed it.",
+        engine, _, _ = make_engine("I'll type: 'Hello from Noria'. Go ahead?",
+                                   [call("type_text", text="Hello from Noria", app="Notepad")], "Typed it.",
                                    desktop=desktop)
         asked = engine.respond("put a greeting into notepad")
         self.assertEqual(asked.outcome, "confirm")
         self.assertIsNotNone(engine.pending)
         self.assertEqual(desktop.typed, [])
         engine.respond("yes")
-        self.assertEqual(desktop.text, {notepad.handle: "Hello from Aqua"})
+        self.assertEqual(desktop.text, {notepad.handle: "Hello from Noria"})
 
     def test_other_trailing_checks_count_too(self):
         for reply in ("I'll mute it. Is that okay?", "Turning it down. Sound good?", "Ready to lock. Proceed?"):
@@ -148,7 +148,7 @@ class LineBreakAndClaimTests(unittest.TestCase):
         self.assertEqual(desktop.text[chat.handle], "Rain falls gently on the earth, A soft melody, a quiet birth.")
 
     def test_a_refused_attempt_does_not_back_a_success_claim(self):
-        from aqua.agent.loop import unsupported_claim
+        from noria.agent.loop import unsupported_claim
         self.assertTrue(unsupported_claim("I have written a short poem into Notepad.", set()))
         self.assertFalse(unsupported_claim("I have written a short poem into Notepad.", {"type_text"}))
         for negated in ("Nothing was typed.", "I couldn't open Command Prompt.", "Notepad wasn't opened."):

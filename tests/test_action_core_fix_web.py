@@ -5,11 +5,11 @@ import json
 from pathlib import Path
 import unittest
 
-from aqua.agent.context import ToolContext
-from aqua.agent.policy import DENY, Policy
-from aqua.tools.app_index import AppIndex
-from aqua.tools.fake import FakeDesktop
-from aqua.tools.web import SEARCH_URL, open_url, web_search
+from noria.agent.context import ToolContext
+from noria.agent.policy import DENY, Policy
+from noria.tools.app_index import AppIndex
+from noria.tools.fake import FakeDesktop
+from noria.tools.web import SEARCH_URL, open_url, web_search
 
 from action_core_helpers import call, make_engine
 from tools import benchmark_agent as bench

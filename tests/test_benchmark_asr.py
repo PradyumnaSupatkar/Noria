@@ -24,12 +24,12 @@ class NormalizeTests(unittest.TestCase):
                          ("ten eighty", "thirty", "two hundred fifty", "two thousand"))
 
     def test_score_counts_write_and_pause(self):
-        prompts = [{"id": "a", "text": "write hello I am Aqua"}, {"id": "b", "text": "pause the music"},
+        prompts = [{"id": "a", "text": "write hello I am Noria"}, {"id": "b", "text": "pause the music"},
                    {"id": "c", "text": "open notepad"}]
-        result = asr.score(prompts, {"a": "Right, hello, I am Aqua.", "b": "Paws the music.", "c": "Open Notepad."})
+        result = asr.score(prompts, {"a": "Right, hello, I am Noria.", "b": "Paws the music.", "c": "Open Notepad."})
         self.assertEqual((result["write_ok"], result["pause_ok"], result["exact_count"]), (0, 0, 1))
         self.assertAlmostEqual(result["wer"], 2 / 10)
-        result = asr.score(prompts, {"a": "Write hello, I am Aqua.", "b": "Pause the music.", "c": "Open notepad"})
+        result = asr.score(prompts, {"a": "Write hello, I am Noria.", "b": "Pause the music.", "c": "Open notepad"})
         self.assertEqual((result["write_ok"], result["pause_ok"], result["wer"]), (1, 1, 0.0))
 
 

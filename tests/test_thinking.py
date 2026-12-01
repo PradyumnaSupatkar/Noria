@@ -6,7 +6,7 @@ import math
 import unittest
 from unittest.mock import Mock, patch
 
-from aqua.brain.ollama import (
+from noria.brain.ollama import (
     GenerationSettings, OllamaClient, OllamaGenerationLimitError, OllamaProtocolError, OllamaThinkingError,
     VERIFIED_NON_THINKING_DIGESTS, VERIFIED_THINKING_CONTROL_DIGESTS,
 )
@@ -66,7 +66,7 @@ class ThinkingTests(unittest.TestCase):
 
     def responses(self, *responses):
         connections = [Connection(response) for response in responses]
-        manager = patch("aqua.brain.ollama.HTTPConnection", side_effect=connections)
+        manager = patch("noria.brain.ollama.HTTPConnection", side_effect=connections)
         self.factory = manager.start()
         self.addCleanup(manager.stop)
         return connections

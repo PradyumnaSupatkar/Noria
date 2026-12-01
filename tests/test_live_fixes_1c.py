@@ -8,12 +8,12 @@ import shutil
 import tempfile
 import unittest
 
-from aqua.agent.policy import CLARIFY, CONFIRM, DENY, Policy
-from aqua.browser.fake import FakeBrowserBridge
-from aqua.files.sandbox import make_sandbox, populate, sandbox_path, tree
-from aqua.tools.fake import FakeDesktop
-from aqua.tools.web import clean_query
-from aqua.tools.youtube import latest_request, seek_request
+from noria.agent.policy import CLARIFY, CONFIRM, DENY, Policy
+from noria.browser.fake import FakeBrowserBridge
+from noria.files.sandbox import make_sandbox, populate, sandbox_path, tree
+from noria.tools.fake import FakeDesktop
+from noria.tools.web import clean_query
+from noria.tools.youtube import latest_request, seek_request
 
 from action_core_helpers import make_engine
 
@@ -137,13 +137,13 @@ class LatestAndQueryTests(unittest.TestCase):
 
 class FolderTests(unittest.TestCase):
     def setUp(self):
-        root = tempfile.mkdtemp(prefix="aqua-live-1c-")
+        root = tempfile.mkdtemp(prefix="noria-live-1c-")
         self.addCleanup(shutil.rmtree, root, True)
         self.engine, self.desktop, self.model = make_engine("Okay.", "Okay.", "Okay.")
         self.files = make_sandbox(root, desktop=self.desktop)
-        populate(self.files, [{"path": "Documents/AquaSmokeTest/Archive/a.txt"},
-                              {"path": "Documents/AquaSmokeTest/Archive/b.txt"},
-                              {"path": "Documents/AquaSmokeTest/Archive/old", "folder": True},
+        populate(self.files, [{"path": "Documents/NoriaSmokeTest/Archive/a.txt"},
+                              {"path": "Documents/NoriaSmokeTest/Archive/b.txt"},
+                              {"path": "Documents/NoriaSmokeTest/Archive/old", "folder": True},
                               {"path": "Downloads/photos.zip"}])
         self.engine.context.files = self.files
 
@@ -153,30 +153,30 @@ class FolderTests(unittest.TestCase):
         return Policy().decide(definition, {**args, "request": "asked"}, self.engine.context)
 
     def test_the_folder_named_archive_is_a_folder_not_zip_files(self):
-        for request, args in (("delete the archive in aquasmoketest", {"name": "archive", "folder": "aquasmoketest"}),
-                              ("delete the folder named archive in aquasmoketest", {"name": "archive", "kind": "archive"}),
-                              ("delete the archive folder in aquasmoketest", {"name": "archive folder"})):
+        for request, args in (("delete the archive in noriasmoketest", {"name": "archive", "folder": "noriasmoketest"}),
+                              ("delete the folder named archive in noriasmoketest", {"name": "archive", "kind": "archive"}),
+                              ("delete the archive folder in noriasmoketest", {"name": "archive folder"})):
             with self.subTest(request=request):
                 decision = self.decide(request, "delete_file", **args)
                 self.assertEqual(decision.action, CONFIRM, decision.reason or decision.question)
                 self.assertEqual(decision.question,
-                                 "Delete the folder Archive from Documents\\AquaSmokeTest (3 items inside)? Yes or no.")
+                                 "Delete the folder Archive from Documents\\NoriaSmokeTest (3 items inside)? Yes or no.")
                 self.assertTrue(decision.two_step)
 
     def test_open_a_named_subfolder_not_its_parent(self):
-        self.engine.context.begin_request("open Archive in Documents\\AquaSmokeTest")
+        self.engine.context.begin_request("open Archive in Documents\\NoriaSmokeTest")
         tool = self.engine.registry.get("open_folder")
-        outcome = tool.run({"folder": "Archive in Documents\\AquaSmokeTest"}, self.engine.context)
-        self.assertEqual(self.files.shell.opened, [sandbox_path(self.files, "Documents/AquaSmokeTest/Archive")])
+        outcome = tool.run({"folder": "Archive in Documents\\NoriaSmokeTest"}, self.engine.context)
+        self.assertEqual(self.files.shell.opened, [sandbox_path(self.files, "Documents/NoriaSmokeTest/Archive")])
         self.assertEqual(outcome.status, "ok")
 
     def test_a_folder_that_opened_never_gets_a_false_rest(self):
-        engine, _desktop, _model = make_engine([call("open_folder", folder="AquaTest", request=None)],
+        engine, _desktop, _model = make_engine([call("open_folder", folder="NoriaTest", request=None)],
                                                "Sorry, I couldn't do the rest.")
         engine.context.files = self.files
-        result = engine.respond("open the AquaTest folder")
+        result = engine.respond("open the NoriaTest folder")
         self.assertNotIn("the rest", result.text)
-        self.assertEqual(self.files.shell.opened, [sandbox_path(self.files, "Documents/AquaSmokeTest")])
+        self.assertEqual(self.files.shell.opened, [sandbox_path(self.files, "Documents/NoriaSmokeTest")])
 
     def test_a_missing_folder_is_said_from_the_tool_with_a_near_name(self):
         engine, _desktop, _model = make_engine([call("open_folder", folder="Archivez Old", request=None)],
@@ -220,7 +220,7 @@ class CloseTests(unittest.TestCase):
 
 class GpuTests(unittest.TestCase):
     def test_every_request_asks_for_all_gpu_layers_the_same_way(self):
-        from aqua.brain.ollama import GPU_ALL, GenerationSettings, OllamaClient
+        from noria.brain.ollama import GPU_ALL, GenerationSettings, OllamaClient
         client = OllamaClient()
         first = client._payload([{"role": "user", "content": "hi"}], model="qwen3:4b-instruct", tools=None,
                                 settings=GenerationSettings(), streaming=True)
@@ -230,7 +230,7 @@ class GpuTests(unittest.TestCase):
         self.assertEqual(first["options"], second["options"])
 
     def test_gpu_layers_can_be_auto_or_a_number(self):
-        from aqua.brain import ollama
+        from noria.brain import ollama
         try:
             ollama.set_gpu_layers("auto")
             self.assertNotIn("num_gpu", ollama.OllamaClient()._payload(

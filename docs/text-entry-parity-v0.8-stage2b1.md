@@ -9,7 +9,7 @@ application launch or microphone capture occurred during this investigation.
 
 The exact controlled request was:
 
-> Can you write down I am Aqua, your personal assistant into the open notepad window?
+> Can you write down I am Noria, your personal assistant into the open notepad window?
 
 Both real front ends were traced. Chat strips outer whitespace and calls the
 shared responder. Hands-free removes only the leading wake greeting, then calls
@@ -171,10 +171,10 @@ idle. Start a fresh session:
 
 ```powershell
 Set-Location D:\Aqua
-.\.venv\Scripts\python.exe -B -m aqua handsfree --allow-text-entry notepad --language en --hints --temperature 0.2 --diagnostics
+.\.venv\Scripts\python.exe -B -m noria handsfree --allow-text-entry notepad --language en --hints --temperature 0.2 --diagnostics
 ```
 
-Say: **Hey Aqua, can you write down I am Aqua, your personal assistant into the open Notepad window?**
+Say: **Hey Noria, can you write down I am Noria, your personal assistant into the open Notepad window?**
 
 Check the recognized text, native results and destination. Real success requires
 `set_control_text: ok; verified=True`. Use a new empty document for each distinct
@@ -191,11 +191,11 @@ coordinate or unrestricted action fallback was added.
 
 ## Files changed
 
-- `src/aqua/actions/tools.py`: accurate optional capability description; unchanged
+- `src/noria/actions/tools.py`: accurate optional capability description; unchanged
   native tool schemas/default launch context.
-- `src/aqua/brain/controller.py`: bounded initial capability review, scoped
+- `src/noria/brain/controller.py`: bounded initial capability review, scoped
   inference view and truthful incomplete reporting.
-- `src/aqua/brain/conversation.py`: optional current-task view without memory
+- `src/noria/brain/conversation.py`: optional current-task view without memory
   deletion; full current tool-result turn retained.
 - `tests/test_text_entry_initial_review.py`: nine offline regressions.
 - `tools/smoke_text_entry.py`: explicit execution-disabled parity trials.

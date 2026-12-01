@@ -7,17 +7,17 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from aqua import cli
-from aqua.brain.ollama import DEFAULT_CHAT_MODEL
-from aqua.speech.models import DEFAULT_MODEL_DIR, MODEL_DIRS
-from aqua.speech.vocabulary import DEFAULT_HOTWORDS
-from aqua.wake.models import WakeError
+from noria import cli
+from noria.brain.ollama import DEFAULT_CHAT_MODEL
+from noria.speech.models import DEFAULT_MODEL_DIR, MODEL_DIRS
+from noria.speech.vocabulary import DEFAULT_HOTWORDS
+from noria.wake.models import WakeError
 
 
 class HandsfreeCliTests(unittest.TestCase):
     def setUp(self):
         # These tests cover Whisper; the CLI default recogniser is Parakeet.
-        _asr = patch("aqua.cli.DEFAULT_ASR", "whisper")
+        _asr = patch("noria.cli.DEFAULT_ASR", "whisper")
         _asr.start()
         self.addCleanup(_asr.stop)
         for target in ("socket.create_connection", "socket.socket.connect", "socket.getaddrinfo", "subprocess.Popen"):
@@ -32,9 +32,9 @@ class HandsfreeCliTests(unittest.TestCase):
         return status, output.getvalue(), errors.getvalue()
 
     def test_defaults_preserve_fast_qwen_small_and_current_input(self):
-        with patch("aqua.cli.run_handsfree", return_value=0) as run, \
-                patch("aqua.cli.run_voice_chat") as manual, \
-                patch("aqua.cli.record_test") as capture:
+        with patch("noria.cli.run_handsfree", return_value=0) as run, \
+                patch("noria.cli.run_voice_chat") as manual, \
+                patch("noria.cli.record_test") as capture:
             status, output, errors = self.invoke(["handsfree"])
         self.assertEqual(status, 0)
         self.assertEqual(output + errors, "")
@@ -63,8 +63,8 @@ class HandsfreeCliTests(unittest.TestCase):
         self.assertEqual(options["vad_threshold"], .5)
 
     def test_explicit_audio_wake_vad_and_generation_settings_are_forwarded(self):
-        wake_path = Path("D:/Aqua/models/custom-kws")
-        with patch("aqua.cli.run_handsfree", return_value=0) as run:
+        wake_path = Path("D:/Noria/models/custom-kws")
+        with patch("noria.cli.run_handsfree", return_value=0) as run:
             status, _output, errors = self.invoke([
                 "handsfree", "--model", "other:local", "--speech-model", "base",
                 "--device", "3", "--sample-rate", "44100", "--gain-db", "-2",
@@ -100,15 +100,15 @@ class HandsfreeCliTests(unittest.TestCase):
         self.assertEqual(options["timeout"], 90)
 
     def test_custom_whisper_path_and_hint_text_remain_independent(self):
-        custom = Path("D:/Aqua/models/custom-whisper")
-        with patch("aqua.cli.run_handsfree", return_value=0) as run:
+        custom = Path("D:/Noria/models/custom-whisper")
+        with patch("noria.cli.run_handsfree", return_value=0) as run:
             status, _output, errors = self.invoke([
-                "handsfree", "--speech-model-dir", str(custom), "--hints", "--hotwords", " Aqua,   Python ",
+                "handsfree", "--speech-model-dir", str(custom), "--hints", "--hotwords", " Noria,   Python ",
             ])
         self.assertEqual(status, 0)
         self.assertEqual(errors, "")
         self.assertEqual(run.call_args.kwargs["speech_model_dir"], custom)
-        self.assertEqual(run.call_args.kwargs["hotwords"], "Aqua, Python")
+        self.assertEqual(run.call_args.kwargs["hotwords"], "Noria, Python")
         self.assertIsNone(run.call_args.kwargs["wake_model_dir"])
 
     def test_invalid_detector_and_audio_settings_fail_before_runner(self):
@@ -127,7 +127,7 @@ class HandsfreeCliTests(unittest.TestCase):
                                         "--end-silence", "--initial-timeout", "--max-utterance",
                                         "--pre-roll", "--vad-threshold") for value in ("nan", "inf")),
         )
-        with patch("aqua.cli.run_handsfree") as run:
+        with patch("noria.cli.run_handsfree") as run:
             for options in invalid:
                 with self.subTest(options=options):
                     self.assert_invalid(["handsfree", *options])
@@ -135,20 +135,20 @@ class HandsfreeCliTests(unittest.TestCase):
 
     def test_hint_and_model_selection_validation_matches_manual_voice(self):
         invalid = (
-            ["--hotwords", "Aqua"], ["--hints", "--no-hints"],
+            ["--hotwords", "Noria"], ["--hints", "--no-hints"],
             ["--hints", "--hotwords", " \n\t "],
             ["--speech-model", "small", "--speech-model-dir", "local"],
             ["--host", "https://remote.invalid"], ["--download"],
         )
-        with patch("aqua.cli.run_handsfree") as run:
+        with patch("noria.cli.run_handsfree") as run:
             for options in invalid:
                 with self.subTest(options=options):
                     self.assert_invalid(["handsfree", *options])
         run.assert_not_called()
 
     def test_existing_manual_voice_route_receives_no_wake_options(self):
-        with patch("aqua.cli.run_voice_chat", return_value=0) as manual, \
-                patch("aqua.cli.run_handsfree") as automatic:
+        with patch("noria.cli.run_voice_chat", return_value=0) as manual, \
+                patch("noria.cli.run_handsfree") as automatic:
             status, _output, errors = self.invoke(["voice-chat", "--language", "en", "--hints"])
         self.assertEqual(status, 0)
         self.assertEqual(errors, "")
@@ -159,33 +159,33 @@ class HandsfreeCliTests(unittest.TestCase):
 
     def test_runner_result_is_relayed(self):
         for expected in (0, 1, 130):
-            with self.subTest(expected=expected), patch("aqua.cli.run_handsfree", return_value=expected):
+            with self.subTest(expected=expected), patch("noria.cli.run_handsfree", return_value=expected):
                 status, _output, errors = self.invoke(["handsfree"])
                 self.assertEqual(status, expected)
                 self.assertEqual(errors, "")
 
     def test_wake_setup_is_verify_only_without_download_flag(self):
-        installed = Path("D:/Aqua/models/sherpa-kws-en-int8")
-        with patch("aqua.cli.setup_wake_model", return_value=installed) as setup, \
-                patch("aqua.cli.run_handsfree") as run:
+        installed = Path("D:/Noria/models/sherpa-kws-en-int8")
+        with patch("noria.cli.setup_wake_model", return_value=installed) as setup, \
+                patch("noria.cli.run_handsfree") as run:
             status, output, errors = self.invoke(["setup-wake"])
         self.assertEqual(status, 0)
         self.assertEqual(errors, "")
-        self.assertIn("Offline Hey Aqua", output)
+        self.assertIn("Offline Hey Noria", output)
         setup.assert_called_once_with(None, download=False)
         run.assert_not_called()
 
     def test_explicit_setup_download_forwards_only_selected_wake_path(self):
-        chosen = Path("D:/Aqua/models/wake-copy")
-        with patch("aqua.cli.setup_wake_model", return_value=chosen) as setup:
+        chosen = Path("D:/Noria/models/wake-copy")
+        with patch("noria.cli.setup_wake_model", return_value=chosen) as setup:
             status, _output, errors = self.invoke(["setup-wake", "--download", "--model-dir", str(chosen)])
         self.assertEqual(status, 0)
         self.assertEqual(errors, "")
         setup.assert_called_once_with(chosen, download=True)
 
     def test_missing_wake_assets_produce_helpful_error_without_runner(self):
-        with patch("aqua.cli.setup_wake_model", side_effect=WakeError("Missing wake assets; no download attempted.")), \
-                patch("aqua.cli.run_handsfree") as run:
+        with patch("noria.cli.setup_wake_model", side_effect=WakeError("Missing wake assets; no download attempted.")), \
+                patch("noria.cli.run_handsfree") as run:
             status, output, errors = self.invoke(["setup-wake"])
         self.assertEqual(status, 1)
         self.assertEqual(output, "")
@@ -195,7 +195,7 @@ class HandsfreeCliTests(unittest.TestCase):
 
     def test_handsfree_runner_is_imported_only_by_its_lazy_wrapper(self):
         run = Mock(return_value=130)
-        with patch.dict("sys.modules", {"aqua.handsfree": SimpleNamespace(run_handsfree=run)}):
+        with patch.dict("sys.modules", {"noria.handsfree": SimpleNamespace(run_handsfree=run)}):
             self.assertEqual(cli.run_handsfree(language="en"), 130)
         run.assert_called_once_with(language="en")
 

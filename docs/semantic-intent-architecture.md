@@ -56,7 +56,7 @@ It contains 30 synthetic scenarios (34 user turns), including direct and polite
 requests, synonyms, indirect objectives, implicit references, negation,
 quotations, hypotheticals, literal punctuation, ambiguity, observation and
 one-use/expired confirmations. Expectations are fixed; failures are retained.
-In particular, `Put "Hello from Aqua" ...` is a model-understandable objective
+In particular, `Put "Hello from Noria" ...` is a model-understandable objective
 outside the existing literal consent grammar: it should ask for a clearer
 explicit instruction, not write. Quoted command text is legitimate literal
 data inside an independently authorized writing request.

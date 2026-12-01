@@ -5,9 +5,9 @@ from io import StringIO
 import unittest
 from unittest.mock import Mock
 
-from aqua import chat
-from aqua.brain.ollama import ChatEvent, GenerationSettings
-from aqua.voice.output import SpeechOutput, SpeechTimings, _Turn
+from noria import chat
+from noria.brain.ollama import ChatEvent, GenerationSettings
+from noria.voice.output import SpeechOutput, SpeechTimings, _Turn
 
 from offline_engine import respond
 

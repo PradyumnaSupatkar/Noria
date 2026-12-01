@@ -5,9 +5,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from aqua.voice import phonemes
-from aqua.voice.engines import VoiceError
-from aqua.voice.phonemes import KokoroPhonemizer, espeak_to_misaki, load_tokens
+from noria.voice import phonemes
+from noria.voice.engines import VoiceError
+from noria.voice.phonemes import KokoroPhonemizer, espeak_to_misaki, load_tokens
 
 REAL_ESPEAK = phonemes._espeak  # captured before any test patches it
 
@@ -29,7 +29,7 @@ class PhonemeTests(unittest.TestCase):
             table = {"sainz": "sˈeɪnz", "3.5": "θɹˈiː pɔɪnt fˈaɪv", "judge": "dʒˈʌdʒ", "home": "hˈoʊm"}
             return [list(table.get(text, text))]
 
-        manager = patch("aqua.voice.phonemes._espeak", return_value=espeak)
+        manager = patch("noria.voice.phonemes._espeak", return_value=espeak)
         manager.start()
         self.addCleanup(manager.stop)
 

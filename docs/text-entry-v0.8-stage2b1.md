@@ -1,4 +1,4 @@
-# Aqua V0.8 Stage 2B.1 — focused text-entry recovery
+# Noria V0.8 Stage 2B.1 — focused text-entry recovery
 
 November 15, 2026. The user subsequently verified real typed-chat Notepad entry
 with `set_control_text: ok; verified=True`. The initial recovery and subsequent
@@ -137,31 +137,31 @@ want to preserve. No command below launches or clears Notepad.
 
 ```powershell
 Set-Location D:\Aqua
-.\.venv\Scripts\python.exe -m aqua chat --allow-text-entry notepad --temperature 0.2 --diagnostics
+.\.venv\Scripts\python.exe -m noria chat --allow-text-entry notepad --temperature 0.2 --diagnostics
 ```
 
 Type:
 
 ```text
-write Hello from Aqua into my open Notepad window.
+write Hello from Noria into my open Notepad window.
 ```
 
 Hands-free:
 
 ```powershell
-.\.venv\Scripts\python.exe -m aqua handsfree --allow-text-entry notepad --language en --hints --temperature 0.2 --diagnostics
+.\.venv\Scripts\python.exe -m noria handsfree --allow-text-entry notepad --language en --hints --temperature 0.2 --diagnostics
 ```
 
 Say:
 
 ```text
-Hey Aqua, write Hello from Aqua into my open Notepad window.
+Hey Noria, write Hello from Noria into my open Notepad window.
 ```
 
 Manual voice alternative:
 
 ```powershell
-.\.venv\Scripts\python.exe -m aqua voice-chat --allow-text-entry notepad --language en --hints --temperature 0.2 --diagnostics
+.\.venv\Scripts\python.exe -m noria voice-chat --allow-text-entry notepad --language en --hints --temperature 0.2 --diagnostics
 ```
 
 Expected successful evidence is `set_control_text: ok; verified=True` and the
@@ -203,16 +203,16 @@ Regression commands:
 
 ## Files changed
 
-- `src/aqua/desktop/interaction.py` — recovered/narrowed native empty-Edit backend.
-- `src/aqua/desktop/interaction_session.py` — literal grant, private bindings, expiry.
-- `src/aqua/desktop/backend.py` — private eligible-Edit discovery, integrity checks.
-- `src/aqua/desktop/session.py` — private inspection snapshots, UTF-8 request sizing.
-- `src/aqua/desktop/worker.py` — narrowly scoped interaction dispatch.
-- `src/aqua/actions/tools.py` — validated native preparation/write tool schemas.
-- `src/aqua/brain/controller.py` — model-driven integration and truthful journaling.
-- `src/aqua/brain/conversation.py` — interaction lifecycle and paired result finalization.
-- `src/aqua/brain/task.py` — attempted/verified text-entry task outcomes.
-- `src/aqua/cli.py`, `src/aqua/chat.py`, `src/aqua/handsfree.py` — explicit opt-in.
+- `src/noria/desktop/interaction.py` — recovered/narrowed native empty-Edit backend.
+- `src/noria/desktop/interaction_session.py` — literal grant, private bindings, expiry.
+- `src/noria/desktop/backend.py` — private eligible-Edit discovery, integrity checks.
+- `src/noria/desktop/session.py` — private inspection snapshots, UTF-8 request sizing.
+- `src/noria/desktop/worker.py` — narrowly scoped interaction dispatch.
+- `src/noria/actions/tools.py` — validated native preparation/write tool schemas.
+- `src/noria/brain/controller.py` — model-driven integration and truthful journaling.
+- `src/noria/brain/conversation.py` — interaction lifecycle and paired result finalization.
+- `src/noria/brain/task.py` — attempted/verified text-entry task outcomes.
+- `src/noria/cli.py`, `src/noria/chat.py`, `src/noria/handsfree.py` — explicit opt-in.
 - `tests/test_text_entry.py` — 37 focused deterministic regressions.
 - `README.md` and this report — instructions, results and limitations.
 

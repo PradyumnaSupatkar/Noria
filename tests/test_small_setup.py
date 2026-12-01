@@ -13,9 +13,9 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from aqua import cli
-from aqua.speech import models
-from aqua.speech.models import MODEL_FILES, ModelSetupError, ModelSource, setup_model, verify_files
+from noria import cli
+from noria.speech import models
+from noria.speech.models import MODEL_FILES, ModelSetupError, ModelSource, setup_model, verify_files
 
 
 def pinned(contents):
@@ -37,7 +37,7 @@ class SmallSetupTests(unittest.TestCase):
         for manager in (
             patch.dict(models.MODEL_DIRS, {"base": self.base, "small": self.small}),
             patch.dict(models.MODEL_SOURCES, {"small": source}),
-            patch("aqua.speech.models.configure_runtime"),
+            patch("noria.speech.models.configure_runtime"),
         ):
             manager.start()
             self.addCleanup(manager.stop)
@@ -142,7 +142,7 @@ class PinnedReleaseTests(unittest.TestCase):
 class SetupModelCliTests(unittest.TestCase):
     def invoke(self, arguments):
         output, errors = StringIO(), StringIO()
-        with patch("aqua.cli.setup_model", side_effect=lambda path, **_k: path) as setup, \
+        with patch("noria.cli.setup_model", side_effect=lambda path, **_k: path) as setup, \
                 redirect_stdout(output), redirect_stderr(errors):
             status = cli.main(arguments)
         return status, setup, output.getvalue()

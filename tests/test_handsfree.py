@@ -9,14 +9,14 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from aqua import handsfree
-from aqua.audio.backend import AudioError
-from aqua.audio.streaming import FRAME_SAMPLES, SAMPLE_RATE
-from aqua.audio.vad import UtteranceConfig
-from aqua.brain.ollama import DEFAULT_CHAT_MODEL, ChatEvent, ModelInfo, OllamaError
-from aqua.speech.models import SpeechError
-from aqua.speech.recognizer import Transcript
-from aqua.wake.models import WakeError
+from noria import handsfree
+from noria.audio.backend import AudioError
+from noria.audio.streaming import FRAME_SAMPLES, SAMPLE_RATE
+from noria.audio.vad import UtteranceConfig
+from noria.brain.ollama import DEFAULT_CHAT_MODEL, ChatEvent, ModelInfo, OllamaError
+from noria.speech.models import SpeechError
+from noria.speech.recognizer import Transcript
+from noria.wake.models import WakeError
 
 from offline_engine import isolate
 
@@ -36,7 +36,7 @@ class AcousticDetector:
     def feed(self, samples):
         self.calls += 1
         if float(np.mean(samples)) > .8:
-            return SimpleNamespace(keyword="HEY_AQUA")
+            return SimpleNamespace(keyword="HEY_NORIA")
         return None
 
     def reset(self):
@@ -139,12 +139,12 @@ class HandsfreeFrontendTests(NoExternalEffects):
 
     def test_command_text_removes_only_fixed_leading_wake_greeting(self):
         examples = {
-            "Hey Aqua, open Chrome.": "open Chrome.",
-            " Hey, Aqua! Yes, go ahead. ": "Yes, go ahead.",
-            "Aqua, don't open Chrome.": "don't open Chrome.",
-            "Hey Aqua.": "",
-            "Tell me about Hey Aqua.": "Tell me about Hey Aqua.",
-            "Aquarium facts": "Aquarium facts",
+            "Hey Noria, open Chrome.": "open Chrome.",
+            " Hey, Noria! Yes, go ahead. ": "Yes, go ahead.",
+            "Noria, don't open Chrome.": "don't open Chrome.",
+            "Hey Noria.": "",
+            "Tell me about Hey Noria.": "Tell me about Hey Noria.",
+            "Noriaville facts": "Noriaville facts",
             "Don't open Chrome.": "Don't open Chrome.",
         }
         for raw, expected in examples.items():
@@ -205,7 +205,7 @@ def native_reply(text="A concise answer."):
 
 def said(message):
     """What the user said, without the host's trailing time context on the newest request."""
-    return message["content"].split("\n\n[Aqua host context", 1)[0]
+    return message["content"].split("\n\n[Noria host context", 1)[0]
 
 
 class HandsfreeSessionTests(NoExternalEffects):
@@ -230,12 +230,12 @@ class HandsfreeSessionTests(NoExternalEffects):
 
         self.client.stream_chat.side_effect = respond
         patches = {
-            "wake_factory": patch("aqua.handsfree.SherpaWakeDetector", return_value=self.detector),
-            "vad_factory": patch("aqua.handsfree.StreamingVad", return_value=self.vad),
-            "speech_factory": patch("aqua.handsfree.OfflineRecognizer", return_value=self.recognizer),
-            "microphone_factory": patch("aqua.handsfree.MicrophoneStream", return_value=self.microphone),
-            "console_factory": patch("aqua.handsfree.ConsoleCommands", return_value=self.console),
-            "client_factory": patch("aqua.chat.session.OllamaClient", return_value=self.client),
+            "wake_factory": patch("noria.handsfree.SherpaWakeDetector", return_value=self.detector),
+            "vad_factory": patch("noria.handsfree.StreamingVad", return_value=self.vad),
+            "speech_factory": patch("noria.handsfree.OfflineRecognizer", return_value=self.recognizer),
+            "microphone_factory": patch("noria.handsfree.MicrophoneStream", return_value=self.microphone),
+            "console_factory": patch("noria.handsfree.ConsoleCommands", return_value=self.console),
+            "client_factory": patch("noria.chat.session.OllamaClient", return_value=self.client),
         }
         for name, manager in patches.items():
             setattr(self, name, manager.start())
@@ -266,19 +266,19 @@ class HandsfreeSessionTests(NoExternalEffects):
         status, output, errors = self.invoke(frames=[frame(.1) for _ in range(100)])
         self.assertEqual(status, 0)
         self.assertEqual(errors, "")
-        self.assertIn('Listening for "Hey Aqua"', output)
+        self.assertIn('Listening for "Hey Noria"', output)
         self.recognizer.transcribe.assert_not_called()
         self.client_factory.assert_not_called()
         self.assertEqual(self.vad.calls, 0)
         self.assertTrue(self.microphone.closed)
 
     def test_one_stream_and_models_are_reused_and_conversation_retains_context(self):
-        utterances = ["Hey Aqua, what is Formula One?", "Hey Aqua, my favorite drivers are Carlos Sainz and Max Verstappen.", "Hey Aqua, tell me more about them."]
-        status, output, errors = self.invoke(utterances, language="en", hotwords="Aqua, Python", diagnostics=True)
+        utterances = ["Hey Noria, what is Formula One?", "Hey Noria, my favorite drivers are Carlos Sainz and Max Verstappen.", "Hey Noria, tell me more about them."]
+        status, output, errors = self.invoke(utterances, language="en", hotwords="Noria, Python", diagnostics=True)
         self.assertEqual(status, 0)
         self.assertEqual(errors, "")
         self.microphone_factory.assert_called_once_with(device=None, sample_rate=None)
-        self.wake_factory.assert_called_once_with(None, threshold=.25, score=1, phrase="Hey Aqua", variants=[], trailing_blanks=1)
+        self.wake_factory.assert_called_once_with(None, threshold=.25, score=1, phrase="Hey Noria", variants=[], trailing_blanks=1)
         self.vad_factory.assert_called_once()
         self.speech_factory.assert_called_once_with()
         self.client.check_model.assert_called_once_with(DEFAULT_CHAT_MODEL)
@@ -292,13 +292,13 @@ class HandsfreeSessionTests(NoExternalEffects):
         for call in self.recognizer.transcribe.call_args_list:
             self.assertIsInstance(call.args[0], bytes)
             self.assertEqual(call.args[1], 16000)
-            self.assertEqual(call.kwargs, {"gain_db": 0, "language": "en", "hotwords": "Aqua, Python"})
+            self.assertEqual(call.kwargs, {"gain_db": 0, "language": "en", "hotwords": "Noria, Python"})
         self.assertTrue(self.microphone.closed)
 
     def test_confirmation_runs_once_across_separate_wake_turns(self):
         self.responses.append(native_proposal())
-        status, output, errors = self.invoke(["Hey Aqua, put the computer to sleep.", "Hey Aqua, yes, go ahead.",
-                                              "Hey Aqua, yes, go ahead."])
+        status, output, errors = self.invoke(["Hey Noria, put the computer to sleep.", "Hey Noria, yes, go ahead.",
+                                              "Hey Noria, yes, go ahead."])
         self.assertEqual((status, errors), (0, ""))
         self.assertIn("Put the computer to sleep? Say yes or no.", output)
         self.assertIn("There's nothing waiting for a yes.", output)
@@ -308,7 +308,7 @@ class HandsfreeSessionTests(NoExternalEffects):
     def test_unrelated_awakened_conversation_disarms_late_confirmation(self):
         self.responses.extend((native_proposal(), native_reply("Formula One is a motorsport.")))
         status, output, errors = self.invoke([
-            "Hey Aqua, put the computer to sleep.", "Hey Aqua, what is Formula One?", "Hey Aqua, yes go ahead.",
+            "Hey Noria, put the computer to sleep.", "Hey Noria, what is Formula One?", "Hey Noria, yes go ahead.",
         ])
         self.assertEqual((status, errors), (0, ""))
         self.assertEqual(self.client.stream_chat.call_count, 2)
@@ -327,8 +327,8 @@ class HandsfreeSessionTests(NoExternalEffects):
             return None
 
         self.console.poll.side_effect = poll
-        status, output, errors = self.invoke(["Hey Aqua, remember teal.", "Hey Aqua, put the computer to sleep.",
-                                              "Hey Aqua, yes go ahead.", "Hey Aqua, which color?"], memory=False)
+        status, output, errors = self.invoke(["Hey Noria, remember teal.", "Hey Noria, put the computer to sleep.",
+                                              "Hey Noria, yes go ahead.", "Hey Noria, which color?"], memory=False)
         self.assertEqual(status, 0)
         self.assertEqual(errors, "")
         self.assertIn("Conversation cleared", output)
@@ -352,7 +352,7 @@ class HandsfreeSessionTests(NoExternalEffects):
                 self.client_factory.assert_not_called()
 
     def test_empty_wake_only_transcript_never_reaches_ollama(self):
-        status, output, errors = self.invoke(["Hey Aqua."])
+        status, output, errors = self.invoke(["Hey Noria."])
         self.assertEqual(status, 0)
         self.assertEqual(errors, "")
         self.assertIn("Skipped:", output)
@@ -360,8 +360,8 @@ class HandsfreeSessionTests(NoExternalEffects):
 
     def test_transcription_and_native_model_errors_clear_pending_safely(self):
         self.responses.extend((native_proposal(), OllamaError("timeout")))
-        status, output, errors = self.invoke(["Hey Aqua, put the computer to sleep.", SpeechError("recognizer failed"),
-                                              "Hey Aqua, what is Formula One?", "Hey Aqua, yes go ahead."])
+        status, output, errors = self.invoke(["Hey Noria, put the computer to sleep.", SpeechError("recognizer failed"),
+                                              "Hey Noria, what is Formula One?", "Hey Noria, yes go ahead."])
         self.assertEqual(status, 0)
         self.assertIn("recognizer failed", errors)
         self.assertIn("Chat error (model): timeout", errors)

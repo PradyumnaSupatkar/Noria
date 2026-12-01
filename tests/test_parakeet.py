@@ -12,9 +12,9 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from aqua import chat, cli
-from aqua.speech import parakeet
-from aqua.speech.models import ModelSetupError, SpeechError
+from noria import chat, cli
+from noria.speech import parakeet
+from noria.speech.models import ModelSetupError, SpeechError
 
 
 def small_model(folder: Path) -> tuple:
@@ -67,7 +67,7 @@ class ParakeetRecognizerTests(unittest.TestCase):
         self.addCleanup(files.stop)
         self.sherpa = FakeSherpa()
         for target in (patch.dict(sys.modules, {"sherpa_onnx": self.sherpa.module}),
-                       patch("aqua.wake.privacy.configure_runtime")):
+                       patch("noria.wake.privacy.configure_runtime")):
             target.start()
             self.addCleanup(target.stop)
 
@@ -100,7 +100,7 @@ class ParakeetRecognizerTests(unittest.TestCase):
         (self.folder / "joiner.int8.onnx").write_bytes(b"changed!!")
         with self.assertRaises(ModelSetupError) as caught:
             parakeet.verify(self.folder)
-        self.assertIn("aqua setup-model --model parakeet --download", str(caught.exception))
+        self.assertIn("noria setup-model --model parakeet --download", str(caught.exception))
         self.assertIn("--asr whisper", str(caught.exception))
         with self.assertRaises(SpeechError):
             parakeet.ParakeetRecognizer(Path(self.temp.name) / "nowhere")
@@ -121,7 +121,7 @@ class ParakeetRecognizerTests(unittest.TestCase):
             self.assertEqual(set(kwargs["allow_patterns"]), set(small))
             (self.folder / "tokens.txt").write_bytes(b"fake tokens.txt")
         with patch("huggingface_hub.snapshot_download", side_effect=fetch) as download, \
-                patch("aqua.speech.models.configure_runtime"):
+                patch("noria.speech.models.configure_runtime"):
             parakeet.setup(self.folder, download=True)
         kwargs = download.call_args.kwargs
         self.assertEqual((kwargs["repo_id"], kwargs["revision"]), (parakeet.REPO, parakeet.REVISION))
@@ -163,23 +163,23 @@ class SelectionTests(unittest.TestCase):
             self.assertIn("--asr whisper", err.getvalue(), argv)
 
     def test_language_auto_means_detection_and_asr_is_forwarded(self):
-        with patch("aqua.cli.run_voice_chat", return_value=0) as voice:
+        with patch("noria.cli.run_voice_chat", return_value=0) as voice:
             self.assertEqual(cli.main(["voice-chat", "--asr", "whisper", "--language", "auto"]), 0)
         self.assertIsNone(voice.call_args.kwargs["language"])
         self.assertEqual(voice.call_args.kwargs["asr"], "whisper")
-        with patch("aqua.cli.run_handsfree", return_value=0) as handsfree:
+        with patch("noria.cli.run_handsfree", return_value=0) as handsfree:
             cli.main(["handsfree"])
         self.assertEqual((handsfree.call_args.kwargs["asr"], handsfree.call_args.kwargs["language"]),
                          ("parakeet", "en"))
         self.assertIsNone(handsfree.call_args.kwargs["speech_model_dir"])
 
     def test_setup_model_parakeet_verifies_without_download(self):
-        with patch("aqua.speech.parakeet.setup", return_value=Path("D:/m")) as setup, \
+        with patch("noria.speech.parakeet.setup", return_value=Path("D:/m")) as setup, \
                 redirect_stdout(io.StringIO()) as out:
             self.assertEqual(cli.main(["setup-model", "--model", "parakeet"]), 0)
         setup.assert_called_once_with(parakeet.PARAKEET_DIR, download=False)
         self.assertIn("CC-BY-4.0", out.getvalue())
-        with patch("aqua.speech.parakeet.setup", side_effect=ModelSetupError("missing; run aqua setup-model")), \
+        with patch("noria.speech.parakeet.setup", side_effect=ModelSetupError("missing; run noria setup-model")), \
                 redirect_stderr(io.StringIO()) as err:
             self.assertEqual(cli.main(["setup-model", "--model", "parakeet"]), 1)
         self.assertIn("setup-model", err.getvalue())

@@ -4,8 +4,8 @@ import json
 import unittest
 from unittest.mock import patch
 
-from aqua.brain.conversation import Conversation
-from aqua.brain.ollama import ChatEvent, GenerationSettings, OllamaClient
+from noria.brain.conversation import Conversation
+from noria.brain.ollama import ChatEvent, GenerationSettings, OllamaClient
 
 
 def assistant(app="notepad", name="open_application"):

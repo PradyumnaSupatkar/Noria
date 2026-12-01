@@ -7,7 +7,7 @@ import math
 import unittest
 from unittest.mock import Mock, patch
 
-from aqua.brain.ollama import (
+from noria.brain.ollama import (
     ChatEvent,
     GenerationSettings,
     MAX_LINE_BYTES,
@@ -72,7 +72,7 @@ class OllamaTests(unittest.TestCase):
 
     def connections(self, *responses):
         connections = [Connection(response) for response in responses]
-        factory = patch("aqua.brain.ollama.HTTPConnection", side_effect=connections)
+        factory = patch("noria.brain.ollama.HTTPConnection", side_effect=connections)
         factory.start()
         self.addCleanup(factory.stop)
         return connections
@@ -99,7 +99,7 @@ class OllamaTests(unittest.TestCase):
         response = Response(stream({"done": True}))
         connection = Connection(response)
         with patch.dict("os.environ", {"HTTP_PROXY": "http://remote.invalid:9999"}), patch(
-            "aqua.brain.ollama.HTTPConnection", return_value=connection
+            "noria.brain.ollama.HTTPConnection", return_value=connection
         ) as factory:
             list(self.chat())
         factory.assert_called_once_with("127.0.0.1", 11434, timeout=120.0)
@@ -440,7 +440,7 @@ class OllamaTests(unittest.TestCase):
     def test_total_stream_deadline_also_limits_a_drip_feed(self):
         response = Response(stream({"message": {"content": "late"}, "done": True}))
         connection, = self.connections(response)
-        with patch("aqua.brain.ollama.perf_counter", side_effect=[0.0, 0.1, 121.0]):
+        with patch("noria.brain.ollama.perf_counter", side_effect=[0.0, 0.1, 121.0]):
             with self.assertRaises(OllamaTimeoutError):
                 list(self.chat())
         self.assertTrue(connection.closed)
@@ -455,7 +455,7 @@ class OllamaTests(unittest.TestCase):
             return response
 
         connection.getresponse = detach
-        with patch("aqua.brain.ollama.perf_counter", side_effect=[10.0, 15.0, 16.0]):
+        with patch("noria.brain.ollama.perf_counter", side_effect=[10.0, 15.0, 16.0]):
             self.assertEqual(list(self.chat())[0].content, "OK")
         stream_socket.settimeout.assert_called_once_with(115.0)
         self.assertTrue(connection.closed and response.closed)
@@ -484,7 +484,7 @@ class OllamaTests(unittest.TestCase):
                 OllamaClient(timeout=timeout)
 
     def test_invalid_messages_or_model_do_not_open_any_connection(self):
-        with patch("aqua.brain.ollama.HTTPConnection") as factory:
+        with patch("noria.brain.ollama.HTTPConnection") as factory:
             for messages in ([], [{"role": "tool", "content": "hello"}], [{"role": "assistant", "content": "hello"}], [{"role": "user", "content": None}]):
                 with self.subTest(messages=messages), self.assertRaises(ValueError):
                     list(self.client.stream_chat(messages, model="qwen3:4b", settings=self.settings))
@@ -509,13 +509,13 @@ class GpuLayerTests(unittest.TestCase):
     reloaded); a load failure retries once without it and says so in diagnostics."""
 
     def test_gpu_layer_values(self):
-        from aqua.brain.ollama import GPU_ALL, gpu_layers_value
+        from noria.brain.ollama import GPU_ALL, gpu_layers_value
         self.assertEqual((gpu_layers_value("all"), gpu_layers_value("auto"), gpu_layers_value("20")), (GPU_ALL, None, 20))
         with self.assertRaises(ValueError):
             gpu_layers_value("lots")
 
     def test_a_load_failure_retries_once_without_num_gpu(self):
-        from aqua.brain.ollama import OllamaClient, OllamaLoadError
+        from noria.brain.ollama import OllamaClient, OllamaLoadError
         client = OllamaClient()
         sent = []
 

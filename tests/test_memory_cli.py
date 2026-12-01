@@ -1,4 +1,4 @@
-"""aqua memory list|forget|clear, --no-memory, and memory lines in --diagnostics."""
+"""noria memory list|forget|clear, --no-memory, and memory lines in --diagnostics."""
 
 from argparse import Namespace
 from contextlib import redirect_stderr, redirect_stdout
@@ -6,8 +6,8 @@ from io import StringIO
 import unittest
 from unittest.mock import Mock, patch
 
-from aqua import chat, cli
-from aqua.brain.ollama import DEFAULT_CHAT_MODEL, ModelInfo
+from noria import chat, cli
+from noria.brain.ollama import DEFAULT_CHAT_MODEL, ModelInfo
 
 from action_core_helpers import call, make_engine
 from test_memory_store import temp_store
@@ -58,7 +58,7 @@ class MemoryCommandTests(unittest.TestCase):
 
 class NoMemoryFlagTests(unittest.TestCase):
     def invoke(self, argv, target):
-        with patch(f"aqua.cli.{target}", return_value=0) as runner, redirect_stdout(StringIO()), \
+        with patch(f"noria.cli.{target}", return_value=0) as runner, redirect_stdout(StringIO()), \
                 redirect_stderr(StringIO()):
             cli.main(argv)
         return runner.call_args.kwargs
@@ -73,16 +73,16 @@ class NoMemoryFlagTests(unittest.TestCase):
         client = Mock()
         client.check_model.return_value = ModelInfo(DEFAULT_CHAT_MODEL, "t", "qwen3", "non_thinking")
         engine, _, _ = make_engine()
-        with patch("aqua.chat.session.OllamaClient", return_value=client), \
-                patch("aqua.agent.loop.build_engine", return_value=engine) as build, \
+        with patch("noria.chat.session.OllamaClient", return_value=client), \
+                patch("noria.agent.loop.build_engine", return_value=engine) as build, \
                 patch("builtins.input", side_effect=["/quit"]), redirect_stdout(StringIO()):
             chat.run_text_chat(engine="new", memory=False)
         self.assertIs(build.call_args.kwargs["memory"], False)
 
     def test_build_engine_without_memory_has_no_store_or_tools(self):
-        from aqua.agent.loop import build_engine
-        from aqua.brain.ollama import GenerationSettings
-        from aqua.tools.fake import FakeDesktop
+        from noria.agent.loop import build_engine
+        from noria.brain.ollama import GenerationSettings
+        from noria.tools.fake import FakeDesktop
         engine = build_engine(Mock(), model="m", settings=GenerationSettings(), desktop=FakeDesktop(), memory=False)
         self.assertIsNone(engine.context.memory)
         self.assertNotIn("remember", engine.registry.names)

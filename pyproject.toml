@@ -3,7 +3,7 @@ requires = ["setuptools>=77,<83"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "aqua-local"
+name = "noria-local"
 version = "0.8.0"
 description = "A local, privacy-first assistant with offline speech and Ollama conversations."
 readme = "README.md"
@@ -27,11 +27,13 @@ handsfree = []
 desktop = ["pywinauto==0.6.9; platform_system == 'Windows'"]
 
 [project.scripts]
-aqua = "aqua.cli:main"
+noria = "noria.cli:main"
+# The old name, for now: prints a one-line notice, then runs noria.
+aqua = "aqua:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-"aqua.wake" = ["*.keywords"]
-"aqua.voice" = ["manifests/*.json"]
+"noria.wake" = ["*.keywords"]
+"noria.voice" = ["manifests/*.json"]

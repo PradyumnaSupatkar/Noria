@@ -4,7 +4,7 @@ from array import array
 import math
 import unittest
 
-from aqua.audio.diagnostics import analyze_audio
+from noria.audio.diagnostics import analyze_audio
 
 
 def pcm(samples):

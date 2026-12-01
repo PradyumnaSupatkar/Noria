@@ -5,16 +5,16 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
-from aqua.audio.levels import AudioLevels
-from aqua.audio.recording import Recording
-from aqua.speech.recognizer import OfflineRecognizer, Transcript
-from aqua.speech.reliability import transcript_rejection_reason
+from noria.audio.levels import AudioLevels
+from noria.audio.recording import Recording
+from noria.speech.recognizer import OfflineRecognizer, Transcript
+from noria.speech.reliability import transcript_rejection_reason
 
 
 class ReliabilityTests(unittest.TestCase):
     def setUp(self):
         self.recording = Recording(b"\x00\x04" * 80000, 16000, AudioLevels(.03, .03, 0), 0)
-        self.transcript = Transcript("Hello Aqua.", "en", .95, 1.0, -30, -40, 0)
+        self.transcript = Transcript("Hello Noria.", "en", .95, 1.0, -30, -40, 0)
 
     def test_usable_speech_passes_without_optional_metrics(self):
         self.assertIsNone(transcript_rejection_reason(self.recording, self.transcript))
@@ -58,11 +58,11 @@ class ReliabilityTests(unittest.TestCase):
         recognizer = object.__new__(OfflineRecognizer)
         recognizer._model = Mock()
         segments = [SimpleNamespace(text="Hello", avg_logprob=-.3, no_speech_prob=.1, compression_ratio=1.0),
-                    SimpleNamespace(text="Aqua.", avg_logprob=-.7, no_speech_prob=.2, compression_ratio=1.5)]
+                    SimpleNamespace(text="Noria.", avg_logprob=-.7, no_speech_prob=.2, compression_ratio=1.5)]
         info = SimpleNamespace(language="en", language_probability=.95, duration_after_vad=1.0)
         recognizer._model.transcribe.return_value = (iter(segments), info)
         result = recognizer.transcribe(self.recording.pcm, 16000)
-        self.assertEqual(result.text, "Hello Aqua.")
+        self.assertEqual(result.text, "Hello Noria.")
         self.assertAlmostEqual(result.avg_logprob, -.5)
         self.assertEqual(result.no_speech_probability, .2)
         self.assertEqual(result.compression_ratio, 1.5)

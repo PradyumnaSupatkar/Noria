@@ -13,13 +13,13 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from aqua import cli, handsfree
-from aqua.audio.streaming import FRAME_SAMPLES
-from aqua.brain.ollama import DEFAULT_CHAT_MODEL, ChatEvent, ModelInfo
-from aqua.speech.recognizer import Transcript
-from aqua.voice.engines import FakeEngine
-from aqua.voice.output import SpeechOutput
-from aqua.voice.player import FakePlayer
+from noria import cli, handsfree
+from noria.audio.streaming import FRAME_SAMPLES
+from noria.brain.ollama import DEFAULT_CHAT_MODEL, ChatEvent, ModelInfo
+from noria.speech.recognizer import Transcript
+from noria.voice.engines import FakeEngine
+from noria.voice.output import SpeechOutput
+from noria.voice.player import FakePlayer
 
 from offline_engine import isolate
 
@@ -40,7 +40,7 @@ def wake_turn():
 
 class Detector:
     def feed(self, samples):
-        return Mock(keyword="HEY_AQUA") if float(np.mean(samples)) > .8 else None
+        return Mock(keyword="HEY_NORIA") if float(np.mean(samples)) > .8 else None
 
     def reset(self):
         pass
@@ -115,9 +115,9 @@ class HandsfreeVoiceTests(unittest.TestCase):
         console = Mock()
         console.poll.return_value = None
         patches = {
-            "aqua.handsfree.SherpaWakeDetector": Detector(), "aqua.handsfree.StreamingVad": Vad(),
-            "aqua.handsfree.OfflineRecognizer": self.recognizer, "aqua.handsfree.ConsoleCommands": console,
-            "aqua.chat.session.OllamaClient": self.client,
+            "noria.handsfree.SherpaWakeDetector": Detector(), "noria.handsfree.StreamingVad": Vad(),
+            "noria.handsfree.OfflineRecognizer": self.recognizer, "noria.handsfree.ConsoleCommands": console,
+            "noria.chat.session.OllamaClient": self.client,
         }
         for target, value in patches.items():
             manager = patch(target, return_value=value)
@@ -145,8 +145,8 @@ class HandsfreeVoiceTests(unittest.TestCase):
                         wake_cooldown=0, speak=speaker is not None)
         defaults.update(options)
         output, errors = StringIO(), StringIO()
-        with patch("aqua.handsfree.MicrophoneStream", return_value=self.microphone), \
-                patch("aqua.chat._open_speaker", return_value=speaker), \
+        with patch("noria.handsfree.MicrophoneStream", return_value=self.microphone), \
+                patch("noria.chat._open_speaker", return_value=speaker), \
                 redirect_stdout(output), redirect_stderr(errors):
             status = handsfree.run_handsfree(**defaults)
         return status, output.getvalue(), errors.getvalue()
@@ -161,7 +161,7 @@ class HandsfreeVoiceTests(unittest.TestCase):
         items = [*wake_turn(), lambda: self.assertTrue(self.player.playing.wait(3)),
                  *[frame(DURING_PLAYBACK) for _ in range(6)], *wake_turn(),
                  lambda: until(lambda: len(self.player.played) == 2)]
-        status, output, errors = self.invoke(items, ["Hey Aqua, tell me.", "Hey Aqua, stop that."], speaker=speaker)
+        status, output, errors = self.invoke(items, ["Hey Noria, tell me.", "Hey Noria, stop that."], speaker=speaker)
         self.assertEqual((status, errors), (0, ""))
         self.assertEqual(self.recognizer.transcribe.call_count, 2)
         self.assertIn("Speech stopped.", output)
@@ -178,7 +178,7 @@ class HandsfreeVoiceTests(unittest.TestCase):
         speaker = self.make_speaker()
         self.replies.append("Here is a long answer. With more. And more. And more.")
         items = [*wake_turn(), *[frame(DURING_PLAYBACK) for _ in range(60)]]
-        status, _output, _errors = self.invoke(items, ["Hey Aqua, explain."], speaker=speaker)
+        status, _output, _errors = self.invoke(items, ["Hey Noria, explain."], speaker=speaker)
         self.assertEqual(status, 0)
         self.recognizer.transcribe.assert_called_once()
 
@@ -187,7 +187,7 @@ class HandsfreeVoiceTests(unittest.TestCase):
         speaker = self.make_speaker()
         self.replies.extend(["A fairly long spoken reply. It continues.", "Second answer."])
         items = [*wake_turn(), frame(), KeyboardInterrupt(), *wake_turn()]
-        status, output, errors = self.invoke(items, ["Hey Aqua, talk.", "Hey Aqua, again."], speaker=speaker)
+        status, output, errors = self.invoke(items, ["Hey Noria, talk.", "Hey Noria, again."], speaker=speaker)
         self.assertEqual((status, errors), (0, ""))
         self.assertIn("Speech stopped.", output)
         self.assertEqual(self.recognizer.transcribe.call_count, 2)
@@ -197,7 +197,7 @@ class HandsfreeVoiceTests(unittest.TestCase):
         speaker = self.make_speaker(gate=False)
         self.replies.append("Short.")
         items = [*wake_turn(), lambda: self.speaker.wait(3), KeyboardInterrupt(), *wake_turn()]
-        status, output, _errors = self.invoke(items, ["Hey Aqua, hi.", "unused"], speaker=speaker)
+        status, output, _errors = self.invoke(items, ["Hey Noria, hi.", "unused"], speaker=speaker)
         self.assertEqual(status, 0)
         self.assertIn("Hands-free chat ended.", output)
         self.recognizer.transcribe.assert_called_once()
@@ -211,7 +211,7 @@ class HandsfreeVoiceTests(unittest.TestCase):
                  self.release_playback(),
                  *[frame(TAIL) for _ in range(handsfree.FOLLOW_UP_TAIL_FRAMES)],
                  *utterance()]                                       # Answer without the wake word.
-        status, output, errors = self.invoke(items, ["Hey Aqua, tell me about F1.", "The engines, please."],
+        status, output, errors = self.invoke(items, ["Hey Noria, tell me about F1.", "The engines, please."],
                                              speaker=speaker, diagnostics=True)
         self.assertEqual((status, errors), (0, ""))
         self.assertIn("Listening for your answer...", output)
@@ -220,13 +220,13 @@ class HandsfreeVoiceTests(unittest.TestCase):
         answer = self.recordings()[1]
         self.assertEqual(heard(answer), {COMMAND, 0.0})
         users = [m["content"] for m in self.client.stream_chat.call_args.args[0] if m["role"] == "user"]
-        self.assertEqual(users[-1].split("\n\n[Aqua host context", 1)[0], "The engines, please.")
+        self.assertEqual(users[-1].split("\n\n[Noria host context", 1)[0], "The engines, please.")
 
     def test_no_follow_up_after_a_normal_reply(self):
         speaker = self.make_speaker(gate=False)
         self.replies.append("Formula One is a motorsport.")
         items = [*wake_turn(), lambda: self.speaker.wait(3), *[frame() for _ in range(10)], *utterance()]
-        status, output, _errors = self.invoke(items, ["Hey Aqua, what is F1?"], speaker=speaker)
+        status, output, _errors = self.invoke(items, ["Hey Noria, what is F1?"], speaker=speaker)
         self.assertEqual(status, 0)
         self.assertNotIn("Listening for your answer", output)
         self.recognizer.transcribe.assert_called_once()
@@ -234,7 +234,7 @@ class HandsfreeVoiceTests(unittest.TestCase):
     def test_text_only_sessions_get_the_follow_up_after_a_question(self):
         self.replies.extend(["Would you like a pun or a riddle?", "Okay."])
         items = [*wake_turn(), *[frame(TAIL) for _ in range(handsfree.FOLLOW_UP_TAIL_FRAMES)], *utterance()]
-        status, output, _errors = self.invoke(items, ["Hey Aqua, tell me a joke.", "A pun."])
+        status, output, _errors = self.invoke(items, ["Hey Noria, tell me a joke.", "A pun."])
         self.assertEqual(status, 0)
         self.assertIn("Listening for your answer...", output)
         self.assertEqual(self.recognizer.transcribe.call_count, 2)
@@ -247,7 +247,7 @@ class HandsfreeVoiceTests(unittest.TestCase):
         self.client.stream_chat.side_effect = respond
         items = [*wake_turn(), *[frame() for _ in range(handsfree.FOLLOW_UP_TAIL_FRAMES)],
                  *[frame() for _ in range(40)]]
-        status, output, _errors = self.invoke(items, ["Hey Aqua, put the computer to sleep."])
+        status, output, _errors = self.invoke(items, ["Hey Noria, put the computer to sleep."])
         self.assertEqual(status, 0)
         self.assertIn("Put the computer to sleep? Say yes or no.", output)
         self.assertEqual(self.desktop.power, [])  # Silence is not a yes.
@@ -266,7 +266,7 @@ class HandsfreeVoiceTests(unittest.TestCase):
     def test_follow_up_zero_disables_the_window(self):
         self.replies.append("Which app should I open?")
         items = [*wake_turn(), *[frame() for _ in range(20)], *utterance()]
-        status, output, _errors = self.invoke(items, ["Hey Aqua, open something."], follow_up=0)
+        status, output, _errors = self.invoke(items, ["Hey Noria, open something."], follow_up=0)
         self.assertEqual(status, 0)
         self.assertNotIn("Listening for your answer", output)
         self.recognizer.transcribe.assert_called_once()
@@ -279,7 +279,7 @@ class HandsfreeVoiceTests(unittest.TestCase):
 
 class FollowUpCliTests(unittest.TestCase):
     def options(self, arguments):
-        with patch("aqua.cli.run_handsfree", return_value=0) as run, \
+        with patch("noria.cli.run_handsfree", return_value=0) as run, \
                 redirect_stdout(StringIO()), redirect_stderr(StringIO()):
             self.assertEqual(cli.main(["handsfree", *arguments]), 0)
         return run.call_args.kwargs
@@ -291,7 +291,7 @@ class FollowUpCliTests(unittest.TestCase):
 
     def test_invalid_values_rejected(self):
         for value in (".2", "11", "nan", "-1"):
-            with self.subTest(value=value), patch("aqua.cli.run_handsfree") as run, \
+            with self.subTest(value=value), patch("noria.cli.run_handsfree") as run, \
                     redirect_stdout(StringIO()), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 cli.main(["handsfree", "--follow-up", value])
             run.assert_not_called()

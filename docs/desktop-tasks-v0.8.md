@@ -12,7 +12,7 @@ recognized `what can you see` and named-window queries, but not the intervening
 application noun and `currently`. The controller consequently allowed a normal
 plain answer with zero reads, including remembered desktop claims.
 
-The exact combined request, `Open Notepad and write Hello from Aqua into it.`,
+The exact combined request, `Open Notepad and write Hello from Noria into it.`,
 failed the launch-only scope parser: after splitting coordinated targets, its
 writing clause was not an approved app target. Independently, the entry validator
 accepted only already-open destinations; the controller prohibited accepting
@@ -140,7 +140,7 @@ Fresh observation needs no text-entry opt-in:
 
 ```powershell
 Set-Location D:\Aqua
-.\.venv\Scripts\python.exe -B -m aqua chat --temperature 0.2 --diagnostics
+.\.venv\Scripts\python.exe -B -m noria chat --temperature 0.2 --diagnostics
 ```
 
 Ask `What applications can you currently see open on my desktop?` Expect a fresh
@@ -149,21 +149,21 @@ Then ask `What can you currently see in my VS Code window?` A successful interfa
 answer requires a successful inspection; do not assume the app is open.
 
 For combined entry, manually save/manage existing documents and close Notepad
-windows yourself first. Aqua does not close them or discard their contents.
+windows yourself first. Noria does not close them or discard their contents.
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m aqua chat --allow-text-entry notepad --temperature 0.2 --diagnostics
+.\.venv\Scripts\python.exe -B -m noria chat --allow-text-entry notepad --temperature 0.2 --diagnostics
 ```
 
-Enter `Open Notepad and write Hello from Aqua into it.` Confirm actual launch,
+Enter `Open Notepad and write Hello from Noria into it.` Confirm actual launch,
 fresh listing/inspection and `set_control_text: ok; verified=True`, then visually
 check the destination. Hands-free uses the same controller:
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m aqua handsfree --allow-text-entry notepad --language en --hints --temperature 0.2 --diagnostics
+.\.venv\Scripts\python.exe -B -m noria handsfree --allow-text-entry notepad --language en --hints --temperature 0.2 --diagnostics
 ```
 
-Say `Hey Aqua, open Notepad and write Hello from Aqua into it.` Check the printed
+Say `Hey Noria, open Notepad and write Hello from Noria into it.` Check the printed
 transcript before treating the test as equivalent.
 
 If Notepad reuses a pre-existing window or opens a new tab within it, no new
@@ -185,14 +185,14 @@ Regression commands:
 
 ## Files changed
 
-- `src/aqua/desktop/authorization.py` — fresh inventory/current-state consent.
-- `src/aqua/desktop/reporting.py` — scope and unknown-state evidence reporting.
-- `src/aqua/desktop/backend.py` — bounded private native baseline; binding errors.
-- `src/aqua/desktop/session.py` — task-local baseline, excluded stale targets.
-- `src/aqua/desktop/interaction_session.py` — exact combined consent/review check.
-- `src/aqua/actions/tools.py` — updated existing authorization tool description.
-- `src/aqua/brain/controller.py` — model-driven combined steps, one review, limits.
-- `src/aqua/brain/task.py` — combined task state and truthful launch/entry report.
+- `src/noria/desktop/authorization.py` — fresh inventory/current-state consent.
+- `src/noria/desktop/reporting.py` — scope and unknown-state evidence reporting.
+- `src/noria/desktop/backend.py` — bounded private native baseline; binding errors.
+- `src/noria/desktop/session.py` — task-local baseline, excluded stale targets.
+- `src/noria/desktop/interaction_session.py` — exact combined consent/review check.
+- `src/noria/actions/tools.py` — updated existing authorization tool description.
+- `src/noria/brain/controller.py` — model-driven combined steps, one review, limits.
+- `src/noria/brain/task.py` — combined task state and truthful launch/entry report.
 - `tests/test_desktop_tasks.py` — 26 deterministic regressions.
 - `README.md` and this report.
 

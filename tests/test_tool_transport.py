@@ -7,7 +7,7 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 
-from aqua.brain.ollama import (
+from noria.brain.ollama import (
     GenerationSettings, MAX_TOOL_ARGUMENT_BYTES, MAX_TOOL_CALLS,
     OllamaClient, OllamaError, OllamaProtocolError,
 )
@@ -58,7 +58,7 @@ class Connection:
 class NativeToolTransportTests(unittest.TestCase):
     def setUp(self):
         self.client = OllamaClient()
-        self.messages = [{"role": "system", "content": "Aqua"}, {"role": "user", "content": "Open Notepad."}]
+        self.messages = [{"role": "system", "content": "Noria"}, {"role": "user", "content": "Open Notepad."}]
         for target in ("socket.create_connection", "socket.socket.connect", "socket.getaddrinfo", "subprocess.Popen"):
             manager = patch(target, side_effect=AssertionError("Tests must not contact a server or launch apps."))
             manager.start()
@@ -67,7 +67,7 @@ class NativeToolTransportTests(unittest.TestCase):
     def request(self, body, *, messages=None, tools=TOOLS):
         response = Response(body)
         connection = Connection(response)
-        with patch("aqua.brain.ollama.HTTPConnection", return_value=connection):
+        with patch("noria.brain.ollama.HTTPConnection", return_value=connection):
             events = list(self.client.stream_chat(self.messages if messages is None else messages,
                                                  model="local-instruct", settings=GenerationSettings(), tools=tools))
         self.assertTrue(response.closed and connection.closed)
@@ -175,7 +175,7 @@ class NativeToolTransportTests(unittest.TestCase):
             [*self.messages, assistant, {**result, "tool_name": "different"}],
             [*self.messages, {"role": "tool", "content": "success"}],
         )
-        with patch("aqua.brain.ollama.HTTPConnection") as factory:
+        with patch("noria.brain.ollama.HTTPConnection") as factory:
             for messages in cases:
                 with self.subTest(messages=messages), self.assertRaises(ValueError):
                     list(self.client.stream_chat(messages, model="local", settings=GenerationSettings(), tools=TOOLS))
@@ -191,7 +191,7 @@ class NativeToolTransportTests(unittest.TestCase):
                      wire({"message": {"tool_calls": [call()]}, "done": True, "done_reason": "length"})):
             response = Response(body)
             connection = Connection(response)
-            with self.subTest(body=body), patch("aqua.brain.ollama.HTTPConnection", return_value=connection):
+            with self.subTest(body=body), patch("noria.brain.ollama.HTTPConnection", return_value=connection):
                 events = self.client.stream_chat(self.messages, model="local", settings=GenerationSettings(), tools=TOOLS)
                 exposed = []
                 with self.assertRaises(OllamaError):
@@ -219,7 +219,7 @@ class NativeToolTransportTests(unittest.TestCase):
                 self.request(body)
 
     def test_invalid_tool_definition_values_fail_before_http(self):
-        with patch("aqua.brain.ollama.HTTPConnection") as factory:
+        with patch("noria.brain.ollama.HTTPConnection") as factory:
             for tools in ("not a list", [None], [{}] * (MAX_TOOL_CALLS + 1), [{"bad": float("nan")}]):
                 with self.subTest(tools=tools), self.assertRaises(ValueError):
                     list(self.client.stream_chat(self.messages, model="local", settings=GenerationSettings(), tools=tools))
@@ -266,7 +266,7 @@ class NativeToolFramingTests(unittest.TestCase):
         socket = ClosingSocket(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body)
         connection = WireHTTPConnection("127.0.0.1", 11434)
         connection._create_connection = Mock(return_value=socket)
-        with patch("socket.create_connection", side_effect=AssertionError("No real network")), patch("aqua.brain.ollama.HTTPConnection", return_value=connection):
+        with patch("socket.create_connection", side_effect=AssertionError("No real network")), patch("noria.brain.ollama.HTTPConnection", return_value=connection):
             events = list(OllamaClient().stream_chat([{"role": "user", "content": "Open Notepad."}],
                                                    model="local", settings=GenerationSettings(), tools=TOOLS))
         self.assertEqual(events[-1].tool_calls, (call(),))

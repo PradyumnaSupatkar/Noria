@@ -6,8 +6,8 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 
-from aqua import chat, cli
-from aqua.brain.ollama import ChatEvent, GenerationSettings, OllamaClient
+from noria import chat, cli
+from noria.brain.ollama import ChatEvent, GenerationSettings, OllamaClient
 
 from offline_engine import respond
 from test_ollama import Connection, Response, stream
@@ -15,7 +15,7 @@ from test_ollama import Connection, Response, stream
 
 class LlmThreadsCliTests(unittest.TestCase):
     def options(self, arguments, target):
-        with patch(f"aqua.cli.{target}", return_value=0) as run, \
+        with patch(f"noria.cli.{target}", return_value=0) as run, \
                 redirect_stdout(StringIO()), redirect_stderr(StringIO()):
             self.assertEqual(cli.main(arguments), 0)
         return run.call_args.kwargs
@@ -39,7 +39,7 @@ class LlmThreadsCliTests(unittest.TestCase):
         self.assertEqual(self.options(["chat", "--llm-threads", "6"], "run_text_chat")["llm_threads"], 6)
         self.assertEqual(self.options(["handsfree", "--llm-threads", "8"], "run_handsfree")["llm_threads"], 8)
         for value in ("0", "65", "many", "-2"):
-            with self.subTest(value=value), patch("aqua.cli.run_text_chat") as run, \
+            with self.subTest(value=value), patch("noria.cli.run_text_chat") as run, \
                     redirect_stdout(StringIO()), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 cli.main(["chat", "--llm-threads", value])
             run.assert_not_called()
@@ -48,7 +48,7 @@ class LlmThreadsCliTests(unittest.TestCase):
 class OllamaNumThreadTests(unittest.TestCase):
     def request(self, client):
         connection = Connection(Response(stream({"done": True})))
-        with patch("aqua.brain.ollama.HTTPConnection", return_value=connection):
+        with patch("noria.brain.ollama.HTTPConnection", return_value=connection):
             list(client.stream_chat([{"role": "user", "content": "Hi."}], model="qwen3:4b", settings=GenerationSettings()))
         return json.loads(connection.request.call_args.kwargs["body"])
 
@@ -72,7 +72,7 @@ class SessionTests(unittest.TestCase):
     def test_start_passes_threads_only_when_chosen(self):
         client = Mock()
         client.check_model.return_value = Mock(version="t", name="m", thinking_control="non_thinking")
-        with patch("aqua.chat.session.OllamaClient", return_value=client) as factory, redirect_stdout(StringIO()):
+        with patch("noria.chat.session.OllamaClient", return_value=client) as factory, redirect_stdout(StringIO()):
             chat._start(model="m", timeout=9, settings=None, llm_threads=4)
             chat._start(model="m", timeout=9, settings=None)
         self.assertEqual(factory.call_args_list[0].kwargs, {"timeout": 9, "keep_alive": "5m", "num_thread": 4})

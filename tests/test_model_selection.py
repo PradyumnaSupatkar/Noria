@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from aqua.speech.models import (
+from noria.speech.models import (
     BASE_MODEL_DIR,
     DEFAULT_MODEL,
     DEFAULT_MODEL_DIR,
@@ -42,7 +42,7 @@ class ModelSelectionTests(unittest.TestCase):
         self.assertEqual(resolve_model_dir(), DEFAULT_MODEL_DIR)
         self.assertEqual(resolve_model_dir("base"), BASE_MODEL_DIR)
         self.assertEqual(
-            resolve_model_dir("small"), Path(r"D:\Aqua\models\faster-whisper-small")
+            resolve_model_dir("small"), Path(__file__).resolve().parents[1] / "models" / "faster-whisper-small"
         )
 
     def test_selecting_an_uninstalled_model_does_not_create_or_download_it(self):

@@ -3,9 +3,9 @@
     .venv\\Scripts\\python.exe tools\\asr_models.py          download + verify the pinned models once
     .venv\\Scripts\\python.exe tools\\benchmark_asr.py       run every model, write benchmarks/asr-v1/
 
-Each model runs in its own process (clean load time and RAM), with 4 CPU threads like Aqua's
+Each model runs in its own process (clean load time and RAM), with 4 CPU threads like Noria's
 Whisper, and one warm-up utterance that is not timed. Results (no audio) go to
-benchmarks/asr-v1/results.json and report.md. Aqua's default recogniser is not changed.
+benchmarks/asr-v1/results.json and report.md. Noria's default recogniser is not changed.
 """
 
 import argparse
@@ -30,11 +30,11 @@ HOTWORDS = ["write", "pause", "Notepad", "VS Code", "Visual Studio Code", "Spoti
             "YouTube"]
 
 MODELS = {
-    "whisper-small": {"kind": "whisper", "dir": r"D:\Aqua\models\faster-whisper-small", "language": None,
+    "whisper-small": {"kind": "whisper", "dir": str(ROOT / "models" / "faster-whisper-small"), "language": None,
                       "label": "Whisper Small (current: auto language, no hints)", "licence": "MIT"},
-    "whisper-small-lang-en": {"kind": "whisper", "dir": r"D:\Aqua\models\faster-whisper-small", "language": "en",
+    "whisper-small-lang-en": {"kind": "whisper", "dir": str(ROOT / "models" / "faster-whisper-small"), "language": "en",
                               "label": "Whisper Small, language=en", "licence": "MIT"},
-    "whisper-small-hints": {"kind": "whisper", "dir": r"D:\Aqua\models\faster-whisper-small", "language": "en",
+    "whisper-small-hints": {"kind": "whisper", "dir": str(ROOT / "models" / "faster-whisper-small"), "language": "en",
                             "hotwords": True, "label": "Whisper Small, language=en + hotwords", "licence": "MIT"},
     "whisper-small.en": {"kind": "whisper", "dir": "faster-whisper-small.en", "language": None,
                          "label": "Whisper small.en", "licence": "MIT"},
@@ -183,7 +183,7 @@ def load(spec: dict):
     """A function audio -> text for this model."""
     kind, model_dir = spec["kind"], _model_dir(spec)
     if kind == "whisper":
-        from aqua.speech.recognizer import OfflineRecognizer
+        from noria.speech.recognizer import OfflineRecognizer
         recognizer = OfflineRecognizer(model_dir)
         hotwords = ", ".join(HOTWORDS) if spec.get("hotwords") else None
         return lambda pcm, _audio: recognizer.transcribe(pcm, 16000, language=spec.get("language"),
@@ -277,7 +277,7 @@ def report(results: list[dict], prompts: list[dict], meta: dict) -> str:
                     f"{result['median_seconds']:.2f} | {result['p90_seconds']:.2f} | {result['load_seconds']:.1f} | "
                     f"{result['model_ram_mb']} / {result['peak_ram_mb']} | {spec['licence']} |")
     lines = [
-        "# asr-v1: speech recognisers on Aqua commands", "",
+        "# asr-v1: speech recognisers on Noria commands", "",
         f"{len(prompts)} utterances recorded by the user ({meta['seconds']:.0f} s of audio, {meta['microphone']}), "
         f"16 kHz. CPU only, {THREADS} threads, one untimed warm-up. {meta['finished']}.", "",
         "WER and exact match use the same normalisation for reference and transcript (case, punctuation, "

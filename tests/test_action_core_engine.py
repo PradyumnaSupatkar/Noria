@@ -6,12 +6,12 @@ The first class is the milestone 1 "must work" list.
 import json
 import unittest
 
-from aqua.agent.loop import MAX_DECISIONS, MAX_OPERATIONS, first_sentence, join_phrases, strip_emoji
-from aqua.agent.prompt import SYSTEM_PROMPT
-from aqua.agent.registry import DISRUPTIVE, Registry, Tool, ToolOutcome
-from aqua.brain.ollama import OllamaConnectionError
-from aqua.tools import build_registry
-from aqua.tools.fake import FakeDesktop
+from noria.agent.loop import MAX_DECISIONS, MAX_OPERATIONS, first_sentence, join_phrases, strip_emoji
+from noria.agent.prompt import SYSTEM_PROMPT
+from noria.agent.registry import DISRUPTIVE, Registry, Tool, ToolOutcome
+from noria.brain.ollama import OllamaConnectionError
+from noria.tools import build_registry
+from noria.tools.fake import FakeDesktop
 
 from action_core_helpers import Clock, call, make_engine
 
@@ -23,24 +23,24 @@ def results(model, index=-1):
 class MustWorkScenarios(unittest.TestCase):
     def test_open_notepad_and_write(self):
         engine, desktop, model = make_engine(
-            [call("launch_app", app="Notepad")], [call("type_text", text="Hello I am Aqua")],
+            [call("launch_app", app="Notepad")], [call("type_text", text="Hello I am Noria")],
             "Opened Notepad and typed your text.")
         spoken = []
-        result = engine.respond("Open Notepad and write Hello I am Aqua", on_text=spoken.append)
+        result = engine.respond("Open Notepad and write Hello I am Noria", on_text=spoken.append)
         self.assertEqual(result.text, "Opened Notepad and typed your text.")
         self.assertEqual("".join(spoken), result.text)
         self.assertEqual((result.ok, result.outcome, result.requests), (True, "action", 2))  # Host-written reply.
         self.assertEqual(desktop.launched, ["Notepad"])
-        self.assertEqual(list(desktop.text.values()), ["Hello I am Aqua"])
+        self.assertEqual(list(desktop.text.values()), ["Hello I am Noria"])
         self.assertEqual([op.status for op in result.task.operations], ["ok", "ok"])
         self.assertEqual(model.requests[0]["tools"][:2], ["launch_app", "type_text"])
 
     def test_open_notepad_and_write_in_one_round_with_silent_model(self):
         engine, desktop, model = make_engine(
-            [call("launch_app", app="notepad"), call("type_text", text="Hello I am Aqua")], "")
-        result = engine.respond("Open Notepad and write Hello I am Aqua")
+            [call("launch_app", app="notepad"), call("type_text", text="Hello I am Noria")], "")
+        result = engine.respond("Open Notepad and write Hello I am Noria")
         self.assertEqual(result.text, "Opened Notepad and typed your text.")  # Host fallback from the steps.
-        self.assertEqual(list(desktop.text.values()), ["Hello I am Aqua"])
+        self.assertEqual(list(desktop.text.values()), ["Hello I am Noria"])
 
     def test_write_into_the_already_open_notepad_window(self):
         desktop = FakeDesktop()
@@ -70,7 +70,7 @@ class MustWorkScenarios(unittest.TestCase):
         self.assertEqual(results(model)[0]["status"], "failed")
         self.assertIn("blocked", results(model)[0]["message"])
         self.assertEqual(result.task.operations[0].status, "denied")
-        self.assertEqual(result.text, "Not done: Command Prompt is blocked by Aqua's safety settings.")
+        self.assertEqual(result.text, "Not done: Command Prompt is blocked by Noria's safety settings.")
 
     def test_system_requests(self):
         cases = (
@@ -180,7 +180,7 @@ class LoopBehaviourTests(unittest.TestCase):
         self.assertEqual(history[0], {"role": "system", "content": SYSTEM_PROMPT})
         self.assertEqual(history[1], {"role": "user", "content": "Hi, I'm Sam"})
         self.assertEqual(history[2]["content"], "Hi Sam. Nice to meet you.")
-        self.assertTrue(history[3]["content"].startswith("what's my name\n\n[Aqua host context"))
+        self.assertTrue(history[3]["content"].startswith("what's my name\n\n[Noria host context"))
 
     def test_system_message_is_identical_across_requests(self):
         engine, _, model = make_engine("One.", "Two.")
@@ -193,7 +193,7 @@ class LoopBehaviourTests(unittest.TestCase):
         self.assertEqual(engine.respond("mute and tell me when it's done").text, "Muted!")
 
     def test_ambiguous_app_asks_a_question_and_launches_nothing(self):
-        from aqua.tools.adapter import AppEntry
+        from noria.tools.adapter import AppEntry
         desktop = FakeDesktop(apps=[AppEntry("Visual Studio Code", "a"), AppEntry("Visual Studio 2022", "b")])
         engine, _, _ = make_engine([call("launch_app", app="visual studio")], desktop=desktop)
         result = engine.respond("open visual studio")
@@ -264,7 +264,7 @@ class LoopBehaviourTests(unittest.TestCase):
         self.assertEqual(result.text, "Sorry, I couldn't do that.")
 
     def test_claims_backed_by_tools_or_negated_attempts_pass(self):
-        from aqua.agent.loop import unsupported_claim
+        from noria.agent.loop import unsupported_claim
         self.assertFalse(unsupported_claim("Opened Notepad and typed your text.", {"launch_app", "type_text"}))
         self.assertTrue(unsupported_claim("Opened Notepad and typed your text.", {"launch_app"}))
         self.assertFalse(unsupported_claim("Command Prompt was not opened; it is blocked.", {"launch_app"}))
@@ -273,7 +273,7 @@ class LoopBehaviourTests(unittest.TestCase):
         self.assertTrue(unsupported_claim("The volume change has been undone.", set()))
 
     def test_plain_text_tool_call_is_accepted_only_for_visible_tools(self):
-        from aqua.agent.loop import parse_text_tool_call
+        from noria.agent.loop import parse_text_tool_call
         # A plain-text call carries no request argument, so the host asks before acting.
         engine, desktop, _ = make_engine('{"name": "volume", "arguments": {"action": "mute"}}', "Muted.")
         # A direct command ("mute") is asked for whatever the model wrote; this one is not direct.

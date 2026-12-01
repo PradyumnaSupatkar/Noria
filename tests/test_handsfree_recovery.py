@@ -7,8 +7,8 @@ from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from unittest.mock import patch
 
-from aqua import handsfree
-from aqua.audio.streaming import MicrophoneFailure
+from noria import handsfree
+from noria.audio.streaming import MicrophoneFailure
 
 import test_voice_handsfree as base
 from test_voice_handsfree import COMMAND, Microphone, frame, utterance, wake_turn
@@ -42,15 +42,15 @@ class RecoveryTests(unittest.TestCase):
     def run_with(self, microphones, texts):
         self.microphones = list(microphones)
         texts = iter(texts)
-        from aqua.speech.recognizer import Transcript
+        from noria.speech.recognizer import Transcript
         self.recognizer.transcribe.side_effect = lambda *_a, **_k: Transcript(next(texts), "en", .99, .32, -10, -20,
                                                                               0, -.1, .01, 1)
         options = dict(end_silence=.128, initial_timeout=.512, max_utterance=1.024, pre_roll=.064, wake_cooldown=0,
                        speak=False)
         output, errors = StringIO(), StringIO()
-        with patch("aqua.handsfree.MicrophoneStream", side_effect=self.microphones), \
-                patch("aqua.chat._open_speaker", return_value=None), \
-                patch("aqua.handsfree.time.sleep"), \
+        with patch("noria.handsfree.MicrophoneStream", side_effect=self.microphones), \
+                patch("noria.chat._open_speaker", return_value=None), \
+                patch("noria.handsfree.time.sleep"), \
                 redirect_stdout(output), redirect_stderr(errors):
             status = handsfree.run_handsfree(**options)
         return status, output.getvalue(), errors.getvalue()
@@ -65,7 +65,7 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(self.recognizer.transcribe.call_count, 1)  # Only the later, complete turn.
 
     def test_a_small_loss_keeps_the_capture_and_says_how_much(self):
-        # Live: an overflow while Aqua spoke cost a spoken answer. A few lost blocks keep the capture.
+        # Live: an overflow while Noria spoke cost a spoken answer. A few lost blocks keep the capture.
         partial = [frame(COMMAND) for _ in range(4)]
         items = [frame(.9), *partial, "gap:input_overflow:0.04", *utterance(), *wake_turn()]
         status, output, errors = self.run_with([GapMicrophone(items)], ["Hello there.", "Hello again."])

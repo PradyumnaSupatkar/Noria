@@ -5,13 +5,13 @@ commands, short spoken confirmations, the Downloads route, and push-to-talk."""
 import unittest
 from unittest.mock import Mock
 
-from aqua.agent.policy import Policy
-from aqua.audio.hotkey import parse_hotkey
-from aqua.audio.vad import UtteranceCollector, UtteranceConfig
-from aqua.brain.ollama import GenerationSettings, OllamaClient
-from aqua.chat.speech import prepare_spoken
-from aqua.handsfree import CONFIRM_ANSWER_SECONDS, _answer_window
-from aqua.speech.postprocess import fix_app_name, phonetic_key
+from noria.agent.policy import Policy
+from noria.audio.hotkey import parse_hotkey
+from noria.audio.vad import UtteranceCollector, UtteranceConfig
+from noria.brain.ollama import GenerationSettings, OllamaClient
+from noria.chat.speech import prepare_spoken
+from noria.handsfree import CONFIRM_ANSWER_SECONDS, _answer_window
+from noria.speech.postprocess import fix_app_name, phonetic_key
 
 from action_core_helpers import call, make_engine
 
@@ -100,7 +100,7 @@ class LatencyTests(unittest.TestCase):
         self.assertGreater(silence_until_end(60), .79)  # two seconds of speech keep the full 0.8 s
 
     def test_host_actions_are_spoken_as_short_confirmations(self):
-        from aqua.browser.fake import FakeBrowserBridge
+        from noria.browser.fake import FakeBrowserBridge
         engine, _desktop, _model = make_engine()
         bridge = FakeBrowserBridge()
         bridge.add_tab("chrome", 100)
@@ -114,8 +114,8 @@ class LatencyTests(unittest.TestCase):
     def test_open_downloads_folder_needs_no_model_round(self):
         import shutil
         import tempfile
-        from aqua.files.sandbox import make_sandbox
-        root = tempfile.mkdtemp(prefix="aqua-dl-")
+        from noria.files.sandbox import make_sandbox
+        root = tempfile.mkdtemp(prefix="noria-dl-")
         self.addCleanup(shutil.rmtree, root, True)
         engine, desktop, model = make_engine()
         engine.context.files = make_sandbox(root, desktop=desktop)
@@ -134,7 +134,7 @@ class PushToTalkTests(unittest.TestCase):
                 parse_hotkey(bad)
 
     def test_push_to_talk_starts_a_capture_like_the_wake_word(self):
-        from aqua.handsfree import HandsfreeFrontend
+        from noria.handsfree import HandsfreeFrontend
         frontend = HandsfreeFrontend(Mock(), Mock(), UtteranceConfig(pre_roll=0), cooldown=0)
         self.assertFalse(frontend.active)
         frontend.start_capture(keep_context=False)
@@ -143,7 +143,7 @@ class PushToTalkTests(unittest.TestCase):
 
     def test_auto_uses_the_first_hotkey_that_registers(self):
         from unittest.mock import patch
-        from aqua.audio import hotkey as module
+        from noria.audio import hotkey as module
 
         def fake(taken):
             class Fake(module.PushToTalk):

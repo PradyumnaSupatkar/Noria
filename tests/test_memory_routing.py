@@ -1,10 +1,10 @@
 """Remembered browser routing, applied by host code: YouTube -> Brave, other sites -> Chrome; the
-user's own words still win, and AQUA_BROWSER / preferred-browser.txt stay below memory."""
+user's own words still win, and NORIA_BROWSER / preferred-browser.txt stay below memory."""
 
 import unittest
 
-from aqua.browser.fake import FakeBrowserBridge
-from aqua.tools.fake import DEFAULT_APPS, FakeDesktop
+from noria.browser.fake import FakeBrowserBridge
+from noria.tools.fake import DEFAULT_APPS, FakeDesktop
 
 from action_core_helpers import call, make_engine
 from test_action_core_round4 import BRAVE

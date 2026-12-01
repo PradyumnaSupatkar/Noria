@@ -2,7 +2,7 @@
 
 import unittest
 
-from aqua.speech.postprocess import fix_write, prepare, spoken_numbers, words_to_int
+from noria.speech.postprocess import fix_write, prepare, spoken_numbers, words_to_int
 
 
 class WriteTests(unittest.TestCase):
@@ -11,7 +11,7 @@ class WriteTests(unittest.TestCase):
             "Right, this is a second line into notepad.": "Write this is a second line into notepad.",
             "Ride by milk and eggs in the notepad.": "Write by milk and eggs in the notepad.",
             "Right, buy milk and eggs into notepad": "Write buy milk and eggs into notepad",
-            "bright hello I am Aqua into the notepad window": "write hello I am Aqua into the notepad window",
+            "bright hello I am Noria into the notepad window": "write hello I am Noria into the notepad window",
             "Rite this down to my notes please.": "Write this down to my notes please.",
             "Wright meeting at noon in VS Code.": "Write meeting at noon in VS Code.",
         }
@@ -21,7 +21,7 @@ class WriteTests(unittest.TestCase):
             self.assertIn("-> 'write'", note)
 
     def test_nothing_else_changes(self):
-        for heard in ("Right, hello I am Aqua.", "Right meeting at noon.", "Right, turn it up to eleven.",
+        for heard in ("Right, hello I am Noria.", "Right meeting at noon.", "Right, turn it up to eleven.",
                       "Right, go to the kitchen", "right now open notepad", "Bright colours look good in the sun",
                       "Write hello into notepad", "Alright, put it into notepad", "Open notepad and write right away"):
             self.assertEqual(fix_write(heard), (heard, None), heard)
@@ -74,7 +74,7 @@ class SessionWiringTests(unittest.TestCase):
         import io
         import types
         from contextlib import redirect_stdout
-        from aqua.chat import prepare_spoken
+        from noria.chat import prepare_spoken
         agent = types.SimpleNamespace(awaiting_app=True, context=types.SimpleNamespace(
             apps=types.SimpleNamespace(find=lambda name: types.SimpleNamespace(kind="found" if name == "obsidian"
                                                                                else "none"))))
@@ -84,7 +84,7 @@ class SessionWiringTests(unittest.TestCase):
         agent.awaiting_app = False
         self.assertEqual(prepare_spoken("Right hello into Obsidian", agent), "Write hello into Obsidian")
         with redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(prepare_spoken("Right hello I am Aqua", None, diagnostics=True), "Right hello I am Aqua")
+            self.assertEqual(prepare_spoken("Right hello I am Noria", None, diagnostics=True), "Right hello I am Noria")
         self.assertEqual(out.getvalue(), "")
 
     def test_engine_reports_awaiting_app(self):
@@ -100,7 +100,7 @@ class SessionWiringTests(unittest.TestCase):
 
 class FillerTests(unittest.TestCase):
     def test_leading_fillers_go_before_the_other_fixes(self):
-        from aqua.speech.postprocess import strip_fillers
+        from noria.speech.postprocess import strip_fillers
         # Live Parakeet transcripts from hands-free mode.
         self.assertEqual(prepare("Well jump to one minute thirty seconds")[0], "jump to 1:30")
         self.assertEqual(prepare("Well Right meeting at noon into notepad")[0], "Write meeting at noon into notepad")
@@ -109,7 +109,7 @@ class FillerTests(unittest.TestCase):
         self.assertEqual(strip_fillers("Hey, pause the video")[0], "pause the video")
 
     def test_a_lone_filler_or_a_filler_inside_a_word_stays(self):
-        from aqua.speech.postprocess import strip_fillers
+        from noria.speech.postprocess import strip_fillers
         for text in ("okay", "Okay.", "well", "Wellington is in New Zealand", "Sonos speaker off", "open notepad",
                      "Oklahoma weather"):
             self.assertEqual(strip_fillers(text), (text, None), text)

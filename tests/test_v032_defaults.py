@@ -8,10 +8,10 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from aqua import chat
-from aqua.audio.levels import AudioLevels
-from aqua.audio.recording import Recording
-from aqua.brain.ollama import (
+from noria import chat
+from noria.audio.levels import AudioLevels
+from noria.audio.recording import Recording
+from noria.brain.ollama import (
     DEFAULT_CHAT_MODEL,
     DEFAULT_CONTEXT_SIZE,
     DEFAULT_KEEP_ALIVE,
@@ -21,9 +21,9 @@ from aqua.brain.ollama import (
     ModelInfo,
     OllamaClient,
 )
-from aqua.cli import main
-from aqua.speech.models import DEFAULT_MODEL_DIR, MODEL_DIRS
-from aqua.speech.recognizer import Transcript
+from noria.cli import main
+from noria.speech.models import DEFAULT_MODEL_DIR, MODEL_DIRS
+from noria.speech.recognizer import Transcript
 
 from offline_engine import isolate
 
@@ -47,7 +47,7 @@ class FinalizedConversationDefaultsTests(unittest.TestCase):
 
     def test_both_cli_modes_still_allow_explicit_thinking_model(self):
         for command, function in (("chat", "run_text_chat"), ("voice-chat", "run_voice_chat")):
-            with self.subTest(command=command), patch(f"aqua.cli.{function}", return_value=0) as run:
+            with self.subTest(command=command), patch(f"noria.cli.{function}", return_value=0) as run:
                 with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
                     status = main([command, "--model", "qwen3:4b"])
                 self.assertEqual(status, 0)
@@ -58,7 +58,7 @@ class FinalizedConversationDefaultsTests(unittest.TestCase):
         client = Mock()
         client.check_model.return_value = ModelInfo(DEFAULT_CHAT_MODEL, "test", "qwen3", "non_thinking")
         client.stream_chat.side_effect = lambda *_args, **_kwargs: iter([ChatEvent("Noted."), ChatEvent(done=True)])
-        with patch("aqua.chat.session.OllamaClient", return_value=client), patch(
+        with patch("noria.chat.session.OllamaClient", return_value=client), patch(
             "builtins.input", side_effect=["Remember teal.", "Which color?", "/quit"]
         ), redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()) as errors:
             self.assertEqual(chat.run_text_chat(), 0)
@@ -75,11 +75,11 @@ class FinalizedConversationDefaultsTests(unittest.TestCase):
         client.stream_chat.side_effect = lambda *_args, **_kwargs: iter([ChatEvent("Hello."), ChatEvent(done=True)])
         recording = Recording(bytes(1000), 100, AudioLevels(.1, .05, 0), 0)
         recognizer = Mock()
-        recognizer.transcribe.return_value = Transcript("Hello Aqua.", "en", .95, 1, -20, -30, 0)
-        with patch("aqua.chat.session.OllamaClient", return_value=client), patch(
-            "aqua.chat.OfflineRecognizer", return_value=recognizer
-        ) as load, patch("aqua.chat.record_test", return_value=recording) as capture, patch(
-            "aqua.chat.transcript_rejection_reason", return_value=None
+        recognizer.transcribe.return_value = Transcript("Hello Noria.", "en", .95, 1, -20, -30, 0)
+        with patch("noria.chat.session.OllamaClient", return_value=client), patch(
+            "noria.chat.OfflineRecognizer", return_value=recognizer
+        ) as load, patch("noria.chat.record_test", return_value=recording) as capture, patch(
+            "noria.chat.transcript_rejection_reason", return_value=None
         ), patch("builtins.input", side_effect=["", "", "/quit"]), redirect_stdout(StringIO()), redirect_stderr(StringIO()) as errors:
             self.assertEqual(chat.run_voice_chat(), 0)
         client.check_model.assert_called_once_with(DEFAULT_CHAT_MODEL)
@@ -96,10 +96,10 @@ class FinalizedConversationDefaultsTests(unittest.TestCase):
         before = deepcopy(tags)
         for command in ("chat", "voice-chat"):
             with self.subTest(command=command), patch(
-                "aqua.brain.ollama.OllamaClient._json", side_effect=[{"version": "test"}, tags]
-            ) as requests, patch("aqua.brain.ollama.HTTPConnection") as connection, patch(
-                "aqua.chat.OfflineRecognizer"
-            ) as speech, patch("aqua.chat.record_test") as capture, patch("builtins.input") as prompt, redirect_stdout(StringIO()), redirect_stderr(StringIO()) as errors:
+                "noria.brain.ollama.OllamaClient._json", side_effect=[{"version": "test"}, tags]
+            ) as requests, patch("noria.brain.ollama.HTTPConnection") as connection, patch(
+                "noria.chat.OfflineRecognizer"
+            ) as speech, patch("noria.chat.record_test") as capture, patch("builtins.input") as prompt, redirect_stdout(StringIO()), redirect_stderr(StringIO()) as errors:
                 self.assertEqual(main([command]), 1)
             self.assertIn(DEFAULT_CHAT_MODEL, errors.getvalue())
             self.assertIn("not installed", errors.getvalue())
@@ -119,7 +119,7 @@ class FinalizedConversationDefaultsTests(unittest.TestCase):
         )
         connection = Mock(sock=None)
         connection.getresponse.return_value = response
-        with patch("aqua.brain.ollama.OllamaClient._connection", return_value=connection):
+        with patch("noria.brain.ollama.OllamaClient._connection", return_value=connection):
             events = list(OllamaClient().stream_chat(
                 [{"role": "user", "content": "Hello"}], model=DEFAULT_CHAT_MODEL, settings=GenerationSettings()
             ))

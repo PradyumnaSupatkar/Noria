@@ -1,7 +1,7 @@
-"""Pinned speech models for tools/benchmark_asr.py (benchmark only; Aqua's default is unchanged).
+"""Pinned speech models for tools/benchmark_asr.py (benchmark only; Noria's default is unchanged).
 
-Every file is pinned, like `aqua setup-voice`: nothing is extracted or loaded unless its size and
-hash match. Models live in D:\\Aqua\\.cache\\asr-models (gitignored).
+Every file is pinned, like `noria setup-voice`: nothing is extracted or loaded unless its size and
+hash match. Models live in the checkout's .cache\\asr-models (gitignored).
 
 Sources (the k2-fsa GitHub release served ~60-80 KB/s on this connection, Hugging Face ~3 MB/s):
 - Parakeet TDT 0.6B v3 / v2 int8: the sherpa-onnx author's own Hugging Face repos
@@ -32,7 +32,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ROOT / ".cache" / "asr-models"
 RELEASE_PAGE = "https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models"
-USER_AGENT = "aqua-asr-benchmark"
+USER_AGENT = "noria-asr-benchmark"
 
 # name: (archive file, bytes, SHA-256, licence note) -- official GitHub release assets, local only.
 ARCHIVES = {

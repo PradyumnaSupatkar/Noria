@@ -3,8 +3,8 @@ no destination, named-app phrasings, host-written replies, new lines in editors,
 
 import unittest
 
-from aqua.tools.adapter import AppEntry
-from aqua.tools.fake import DEFAULT_APPS, FakeDesktop
+from noria.tools.adapter import AppEntry
+from noria.tools.fake import DEFAULT_APPS, FakeDesktop
 
 from action_core_helpers import call, make_engine
 
@@ -26,9 +26,9 @@ class BrowserChoiceTests(unittest.TestCase):
         self.assertEqual(desktop.url_browsers, ["Brave"])
 
     def test_a_browser_launched_earlier_in_the_request_is_used(self):
-        from aqua.agent.context import Launch, ToolContext
-        from aqua.tools.app_index import AppIndex
-        from aqua.tools.web import browser_choice
+        from noria.agent.context import Launch, ToolContext
+        from noria.tools.app_index import AppIndex
+        from noria.tools.web import browser_choice
         context = ToolContext(desktop=browser_desktop(), apps=AppIndex((BRAVE,)))
         context.begin_request("start my usual browser then go to github.com")
         context.launches.append(Launch("Brave", 7))
@@ -49,20 +49,20 @@ class BrowserChoiceTests(unittest.TestCase):
         import os
         import tempfile
         from pathlib import Path
-        from aqua.tools.web import read_preferred_browser
+        from noria.tools.web import read_preferred_browser
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "preferred-browser.txt"
             self.assertIsNone(read_preferred_browser(path))
             path.write_text("# my browser\nBrave\n", encoding="utf-8")
-            saved = os.environ.pop("AQUA_BROWSER", None)
+            saved = os.environ.pop("NORIA_BROWSER", None)
             try:
                 self.assertEqual(read_preferred_browser(path), "Brave")
             finally:
                 if saved is not None:
-                    os.environ["AQUA_BROWSER"] = saved
+                    os.environ["NORIA_BROWSER"] = saved
 
     def test_named_browser(self):
-        from aqua.tools.web import named_browser
+        from noria.tools.web import named_browser
         self.assertEqual(named_browser("open brave browser and open youtube.com"), "brave browser")
         self.assertEqual(named_browser("search cats in Google Chrome"), "google chrome")
         self.assertIsNone(named_browser("open youtube.com"))
@@ -70,7 +70,7 @@ class BrowserChoiceTests(unittest.TestCase):
 
 class SiteSearchFillTests(unittest.TestCase):
     def test_named_site_and_query(self):
-        from aqua.tools.web import named_site, site_query
+        from noria.tools.web import named_site, site_query
         self.assertEqual(named_site("open youtube and search sidemen sunday"), "youtube")
         self.assertEqual(named_site("search sidemen sunday in you tube"), "youtube")
         self.assertIsNone(named_site("search for youtube alternatives"))
@@ -142,7 +142,7 @@ class HostReplyTests(unittest.TestCase):
         self.assertEqual(result.text, "Brought Notepad to the front and typed your text into Notepad.")
 
     def test_helpers(self):
-        from aqua.agent.loop import host_summary, steps_asked
+        from noria.agent.loop import host_summary, steps_asked
         self.assertEqual(steps_asked("mute"), 1)
         self.assertEqual(steps_asked("open brave browser and open youtube.com"), 2)
         self.assertEqual(steps_asked("open notepad type hello"), 2)  # No "and": the verbs count.
@@ -159,7 +159,7 @@ class HonestWebReplyTests(unittest.TestCase):
         self.assertEqual(result.text, "Searched the web for sidemen sunday.")
 
     def test_a_reply_naming_the_wrong_browser_is_replaced(self):
-        from aqua.agent.loop import Operation, web_mismatch
+        from noria.agent.loop import Operation, web_mismatch
         ops = [Operation("open_url", {}, "ok", "Opened youtube.com in the browser.", "opened YouTube")]
         self.assertTrue(web_mismatch("Opened YouTube in Brave.", ops))
         self.assertFalse(web_mismatch("Opened YouTube.", ops))
@@ -211,7 +211,7 @@ class Round4BenchmarkFixTests(unittest.TestCase):
             self.assertEqual(engine.respond(request).outcome, "action", request)
 
     def test_dont_forget_reaches_the_model_as_a_command(self):
-        from aqua.agent.prompt import model_text
+        from noria.agent.prompt import model_text
         self.assertEqual(model_text("don't forget to open Notepad"), "Please open Notepad")
         self.assertEqual(model_text("Please do not forget to mute"), "Please mute")
         self.assertEqual(model_text("don't open Notepad"), "don't open Notepad")
@@ -240,13 +240,13 @@ class HowToTests(unittest.TestCase):
         self.assertFalse(desktop.locked)
 
     def test_refusal_detection(self):
-        from aqua.agent.howto import is_refusal
+        from noria.agent.howto import is_refusal
         self.assertTrue(is_refusal("I don't know how to lock the screen."))
         self.assertTrue(is_refusal("I'm not sure how to do that."))
         self.assertFalse(is_refusal("Press Windows + L."))
 
     def test_prompt_asks_for_steps(self):
-        from aqua.agent.prompt import SYSTEM_PROMPT
+        from noria.agent.prompt import SYSTEM_PROMPT
         self.assertIn("answer them with the steps", SYSTEM_PROMPT)
 
 
@@ -260,9 +260,9 @@ class UnplacedDictationTests(unittest.TestCase):
         self.assertEqual(list(desktop.text.values()), ["meeting at noon"])
 
     def test_composing_or_a_window_in_front_goes_to_the_model(self):
-        from aqua.agent.context import ToolContext
-        from aqua.tools.app_index import AppIndex
-        from aqua.tools.input import unplaced_dictation
+        from noria.agent.context import ToolContext
+        from noria.tools.app_index import AppIndex
+        from noria.tools.input import unplaced_dictation
         desktop = FakeDesktop()
         context = ToolContext(desktop=desktop, apps=AppIndex(desktop.app_entries))
         for request in ("write a poem about rain", "write me an email", "write hello into notepad",
@@ -277,9 +277,9 @@ class UnplacedDictationTests(unittest.TestCase):
 
 class NamedAppTests(unittest.TestCase):
     def test_named_app_phrasings(self):
-        from aqua.agent.context import ToolContext
-        from aqua.tools.app_index import AppIndex
-        from aqua.tools.input import requested_app
+        from noria.agent.context import ToolContext
+        from noria.tools.app_index import AppIndex
+        from noria.tools.input import requested_app
         desktop = FakeDesktop()
         context = ToolContext(desktop=desktop, apps=AppIndex(desktop.app_entries))
         for request in ("Write hello I am your assistant into the notepad window", "type hi in notepad",

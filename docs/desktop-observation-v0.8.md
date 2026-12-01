@@ -1,4 +1,4 @@
-# Aqua V0.8 Stage 2A — read-only desktop observation
+# Noria V0.8 Stage 2A — read-only desktop observation
 
 Implemented and verified November 15, 2026. This stage adds scoped Windows UI
 Automation discovery and control inspection. Stage 1 launches, ordinary chat,
@@ -94,7 +94,7 @@ launch tool; an injected launch proposal is denied without arming confirmation.
 Later tasks need fresh original-user consent, even for a valid old window ID.
 
 To avoid fabricated UI claims, Qwen interprets relevance by selecting returned
-window/control IDs in a small final JSON structure. Aqua renders those selections
+window/control IDs in a small final JSON structure. Noria renders those selections
 using the actual properties. Unknown IDs or arbitrary descriptive claims are not
 accepted as evidence; a bounded host report of real facts is the fallback. Excess
 valid selections are bounded, preferring actual named controls. This deliberately
@@ -118,7 +118,7 @@ complete after discovery and cannot authorize control inspection.
 Wheels totaled approximately **7.6 MB**. Installed package-file inventory is
 approximately **24.8 MiB**, excluding pip/generated caches. No inference models,
 CUDA, PyTorch or agent framework was installed. The `desktop` extra is optional
-and Windows-only. Aqua never installs a missing dependency at runtime.
+and Windows-only. Noria never installs a missing dependency at runtime.
 
 ## Automated verification
 
@@ -184,17 +184,17 @@ Repeat only with an already-open approved app and explicit scope:
 ## Chat and hands-free commands
 
 ```powershell
-.\.venv\Scripts\python.exe -m aqua chat --temperature 0.2 --diagnostics
+.\.venv\Scripts\python.exe -m noria chat --temperature 0.2 --diagnostics
 # You: What can you see in my VS Code window?
 # You: List my VS Code windows.
-.\.venv\Scripts\python.exe -m aqua handsfree --language en --hints --temperature 0.2 --diagnostics
-# Say: Hey Aqua, what can you see in my VS Code window?
+.\.venv\Scripts\python.exe -m noria handsfree --language en --hints --temperature 0.2 --diagnostics
+# Say: Hey Noria, what can you see in my VS Code window?
 ```
 
 Manual voice uses the same controller:
 
 ```powershell
-.\.venv\Scripts\python.exe -m aqua voice-chat --language en --temperature 0.2 --diagnostics
+.\.venv\Scripts\python.exe -m noria voice-chat --language en --temperature 0.2 --diagnostics
 ```
 
 On another Windows installation, install the optional extra only with dependency
@@ -221,16 +221,16 @@ approval: `python -m pip install -e ".[desktop]"`. No model download is involved
 
 ## Files changed
 
-- `src/aqua/desktop/__init__.py`
-- `src/aqua/desktop/authorization.py`
-- `src/aqua/desktop/backend.py`
-- `src/aqua/desktop/session.py`
-- `src/aqua/desktop/worker.py`
-- `src/aqua/desktop/reporting.py`
-- `src/aqua/actions/tools.py`
-- `src/aqua/brain/controller.py`
-- `src/aqua/brain/conversation.py`
-- `src/aqua/brain/task.py`
+- `src/noria/desktop/__init__.py`
+- `src/noria/desktop/authorization.py`
+- `src/noria/desktop/backend.py`
+- `src/noria/desktop/session.py`
+- `src/noria/desktop/worker.py`
+- `src/noria/desktop/reporting.py`
+- `src/noria/actions/tools.py`
+- `src/noria/brain/controller.py`
+- `src/noria/brain/conversation.py`
+- `src/noria/brain/task.py`
 - `pyproject.toml`
 - `README.md`
 - `docs/desktop-observation-v0.8.md`

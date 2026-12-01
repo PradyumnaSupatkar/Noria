@@ -1,8 +1,8 @@
-"""Manual live smoke test of file actions (ability 1b) on this PC, only inside Documents\\AquaSmokeTest.
+"""Manual live smoke test of file actions (ability 1b) on this PC, only inside Documents\\NoriaSmokeTest.
 
 NOT part of the offline suite. It uses the real file backend (the user's scope, the real Recycle Bin
 and File Explorer) and the real engine with its policy and two-step confirmation; a scripted stand-in
-for the model chooses each tool call, so no model is needed. Nothing outside Documents\\AquaSmokeTest is
+for the model chooses each tool call, so no model is needed. Nothing outside Documents\\NoriaSmokeTest is
 created, renamed, moved or deleted. The delete goes to the Recycle Bin and "undo that" restores it.
 
 Steps: create a folder and a file, rename the file, move it into the folder, find it by a misspelled
@@ -22,18 +22,18 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from aqua.agent.context import ToolContext  # noqa: E402
-from aqua.agent.loop import AgentEngine  # noqa: E402
-from aqua.agent.policy import Policy  # noqa: E402
-from aqua.brain.conversation import Conversation  # noqa: E402
-from aqua.brain.ollama import ChatEvent, GenerationSettings  # noqa: E402
-from aqua.files.disk import Files  # noqa: E402
-from aqua.files.scope import FileScope  # noqa: E402
-from aqua.files.shell import WindowsShell  # noqa: E402
-from aqua.tools import build_registry  # noqa: E402
-from aqua.tools.app_index import AppIndex  # noqa: E402
+from noria.agent.context import ToolContext  # noqa: E402
+from noria.agent.loop import AgentEngine  # noqa: E402
+from noria.agent.policy import Policy  # noqa: E402
+from noria.brain.conversation import Conversation  # noqa: E402
+from noria.brain.ollama import ChatEvent, GenerationSettings  # noqa: E402
+from noria.files.disk import Files  # noqa: E402
+from noria.files.scope import FileScope  # noqa: E402
+from noria.files.shell import WindowsShell  # noqa: E402
+from noria.tools import build_registry  # noqa: E402
+from noria.tools.app_index import AppIndex  # noqa: E402
 
-BASE = "AquaSmokeTest"
+BASE = "NoriaSmokeTest"
 
 
 class Script:
@@ -67,7 +67,7 @@ def main(argv=None) -> int:
             print("Nothing was done.")
             return 1
     base.mkdir(exist_ok=True)
-    from aqua.tools.win32 import Win32Desktop
+    from noria.tools.win32 import Win32Desktop
     desktop = Win32Desktop()
     script = Script()
     context = ToolContext(desktop=desktop, apps=AppIndex(desktop.app_entries), policy=Policy())
@@ -86,16 +86,16 @@ def main(argv=None) -> int:
     def say(text, *rounds):
         script.rounds = list(rounds)
         result = engine.respond(text)
-        print(f"    you: {text}\n    aqua: {result.text}", flush=True)
+        print(f"    you: {text}\n    noria: {result.text}", flush=True)
         return result
 
     where = f"Documents\\{BASE}"
     say(f"make a folder called {folder} in {where}", call("create_folder", name=folder, folder=where), "Done.")
     check("create a folder", (base / folder).is_dir())
-    say(f"create a file called {note} in {where} that says hello from aqua",
-        call("create_file", name=note, folder=where, text="hello from aqua"), "Done.")
+    say(f"create a file called {note} in {where} that says hello from noria",
+        call("create_file", name=note, folder=where, text="hello from noria"), "Done.")
     check("create a file with text", (base / note).is_file()
-          and (base / note).read_text(encoding="utf-8") == "hello from aqua")
+          and (base / note).read_text(encoding="utf-8") == "hello from noria")
     say(f"rename {note} to {renamed}", call("rename_file", name=note, folder=where, new_name=renamed), "Done.")
     check("rename it", (base / renamed).is_file() and not (base / note).exists())
     say(f"move {renamed} into the {folder} folder", call("move_file", name=renamed, folder=where,
@@ -127,7 +127,7 @@ def main(argv=None) -> int:
           record.description if record else "no undo record")
     result = say("undo that", call("undo_last"), "Put it back.")
     check("undo puts it back from the Recycle Bin", moved.is_file()
-          and moved.read_text(encoding="utf-8") == "hello from aqua", result.text)
+          and moved.read_text(encoding="utf-8") == "hello from noria", result.text)
 
     # Refusals.
     result = say("open C:\\Windows\\win.ini", call("open_file", name="C:\\Windows\\win.ini"), "Okay.")

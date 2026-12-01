@@ -1,5 +1,5 @@
-"""Support ``python -m aqua``."""
+"""``python -m aqua``: a one-line notice, then exactly ``python -m noria``."""
 
-from aqua.cli import main
+from aqua import main
 
 raise SystemExit(main())

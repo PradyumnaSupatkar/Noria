@@ -6,7 +6,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from aqua import cli
+from noria import cli
 
 
 class ConsoleOutputTests(unittest.TestCase):
@@ -14,7 +14,7 @@ class ConsoleOutputTests(unittest.TestCase):
         output_bytes, error_bytes = BytesIO(), BytesIO()
         output = TextIOWrapper(output_bytes, encoding="cp1252", newline="")
         errors = TextIOWrapper(error_bytes, encoding="cp1252", newline="")
-        answer = "Aqua: Hello 🙂 — नमस्ते"
+        answer = "Noria: Hello 🙂 — नमस्ते"
         status_text = "Status: café ✓"
         original_parser = cli._parser
 
@@ -29,8 +29,8 @@ class ConsoleOutputTests(unittest.TestCase):
             return 0
 
         with redirect_stdout(output), redirect_stderr(errors), patch(
-            "aqua.cli._parser", side_effect=parser_after_configuration
-        ), patch("aqua.cli.run_text_chat", side_effect=respond):
+            "noria.cli._parser", side_effect=parser_after_configuration
+        ), patch("noria.cli.run_text_chat", side_effect=respond):
             self.assertEqual(cli.main(["chat"]), 0)
         output.flush()
         errors.flush()
@@ -41,7 +41,7 @@ class ConsoleOutputTests(unittest.TestCase):
         output_bytes = BytesIO()
         output = TextIOWrapper(output_bytes, encoding="cp1252", newline="")
         stdin = StringIO("unchanged input")
-        text = "Recognized text: नमस्ते — Aqua 🙂"
+        text = "Recognized text: नमस्ते — Noria 🙂"
 
         def respond(**_kwargs):
             self.assertIs(sys.stdin, stdin)
@@ -49,7 +49,7 @@ class ConsoleOutputTests(unittest.TestCase):
             return 0
 
         with patch.object(sys, "stdin", stdin), redirect_stdout(output), redirect_stderr(StringIO()), patch(
-            "aqua.cli.run_voice_chat", side_effect=respond
+            "noria.cli.run_voice_chat", side_effect=respond
         ):
             self.assertEqual(cli.main(["voice-chat"]), 0)
         output.flush()
@@ -60,7 +60,7 @@ class ConsoleOutputTests(unittest.TestCase):
     def test_stringio_streams_work_without_reconfigure(self):
         output, errors = StringIO(), StringIO()
         with redirect_stdout(output), redirect_stderr(errors), patch(
-            "aqua.cli.run_text_chat", side_effect=lambda **_kwargs: print("Hello 🙂") or 0
+            "noria.cli.run_text_chat", side_effect=lambda **_kwargs: print("Hello 🙂") or 0
         ):
             self.assertEqual(cli.main(["chat"]), 0)
         self.assertEqual(output.getvalue(), "Hello 🙂\n")
@@ -75,7 +75,7 @@ class ConsoleOutputTests(unittest.TestCase):
             with self.subTest(error=type(failure).__name__):
                 output, errors = UnsupportedStream(), UnsupportedStream()
                 with redirect_stdout(output), redirect_stderr(errors), patch(
-                    "aqua.cli.run_text_chat", side_effect=lambda **_kwargs: print("Hello 🙂") or 0
+                    "noria.cli.run_text_chat", side_effect=lambda **_kwargs: print("Hello 🙂") or 0
                 ):
                     self.assertEqual(cli.main(["chat"]), 0)
                 self.assertEqual(output.getvalue(), "Hello 🙂\n")
@@ -86,7 +86,7 @@ class ConsoleOutputTests(unittest.TestCase):
 
         output = EmbeddedStream()
         with redirect_stdout(output), redirect_stderr(StringIO()), patch(
-            "aqua.cli.run_text_chat", return_value=0
+            "noria.cli.run_text_chat", return_value=0
         ):
             self.assertEqual(cli.main(["chat"]), 0)
 

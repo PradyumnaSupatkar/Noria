@@ -7,8 +7,8 @@ import math
 import unittest
 from unittest.mock import Mock, patch
 
-from aqua.brain.ollama import ChatEvent, GenerationSettings, OllamaClient, OllamaProtocolError
-from aqua.chat import _respond_agent
+from noria.brain.ollama import ChatEvent, GenerationSettings, OllamaClient, OllamaProtocolError
+from noria.chat import _respond_agent
 
 from action_core_helpers import make_engine
 
@@ -20,8 +20,8 @@ class BackendMetricsTests(unittest.TestCase):
         connection = Mock()
         connection.getresponse.return_value = response
         clock = clock or list(range(1 + 2 * len(items)))
-        with patch("aqua.brain.ollama.HTTPConnection", return_value=connection), patch(
-            "aqua.brain.ollama.perf_counter", side_effect=clock
+        with patch("noria.brain.ollama.HTTPConnection", return_value=connection), patch(
+            "noria.brain.ollama.perf_counter", side_effect=clock
         ):
             events = list(OllamaClient().stream_chat(
                 [{"role": "user", "content": "A question"}], model="qwen3:4b", settings=GenerationSettings()

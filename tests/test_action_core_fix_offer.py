@@ -4,10 +4,10 @@
 import json
 import unittest
 
-from aqua.agent.policy import CONFIRM, RUN, Policy
-from aqua.agent.registry import REQUEST_PARAMETER
-from aqua.tools import build_registry
-from aqua.tools.fake import FakeDesktop
+from noria.agent.policy import CONFIRM, RUN, Policy
+from noria.agent.registry import REQUEST_PARAMETER
+from noria.tools import build_registry
+from noria.tools.fake import FakeDesktop
 
 from action_core_helpers import call, make_engine
 

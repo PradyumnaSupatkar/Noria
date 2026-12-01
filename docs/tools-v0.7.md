@@ -1,4 +1,4 @@
-# Aqua V0.7: one conversation with approved tools
+# Noria V0.7: one conversation with approved tools
 
 Implemented and checked on Windows 11 with the existing Ollama 0.40.16 and
 `qwen3:4b-instruct-2507-q4_K_M`. No dependencies or models were downloaded,
@@ -12,7 +12,7 @@ actions. Consequently, harmless introductions such as “Well. Open VS Code.”
 could be rejected after Qwen had correctly identified VS Code. The old voice
 route also returned after printing the launcher result, without putting that
 result into conversational history. The conversational system prompt claimed
-that Aqua had no tools. Finally, ordinary voice conversation first made a
+that Noria had no tools. Finally, ordinary voice conversation first made a
 classifier request and then a separate conversational request.
 
 All three input modes now use the same `ConversationController`:
@@ -84,7 +84,7 @@ Before launching, the controller reserves enough history space for the action
 record. Immediately after launching it commits the verified result, before
 requesting the explanation. A subsequent timeout, protocol error, or cancelled
 explanation cannot erase the action. Cancellation inside process creation is
-recorded as an unknown outcome; Aqua never automatically retries it.
+recorded as an unknown outcome; Noria never automatically retries it.
 
 The terminal always displays the host's authoritative result. Success means the
 launcher reported process creation, **not** that a window is visible or ready.
@@ -182,7 +182,7 @@ first token at 4.883 s. No deliberate unload/cold-state control was performed;
 this must not be described as a controlled cold benchmark.
 
 For hands-free verification, an existing Windows System.Speech test helper
-created a fixed “Hey Aqua, what is Formula One?” waveform **in memory**. This
+created a fixed “Hey Noria, what is Formula One?” waveform **in memory**. This
 helper is not a TTS product feature. It replaced only the microphone source and
 fed paced frames through actual sherpa-onnx, Silero VAD, Whisper Small, the shared
 controller, and local Qwen. No human microphone was recorded.
@@ -212,16 +212,16 @@ count include all generation attempts for that turn.
 
 | Area | Files |
 | --- | --- |
-| Shared controller / history / transport | `src/aqua/brain/controller.py` (new), `conversation.py`, `ollama.py` |
-| Trusted tool boundary | `src/aqua/actions/tools.py` (new) |
-| Session integration | `src/aqua/chat.py`, `src/aqua/handsfree.py` |
-| Retired legacy entry points | `src/aqua/actions/semantic.py`, `router.py`, `intents.py`, `tools/smoke_semantic.py` (retirement notes) |
-| Version and documentation | `src/aqua/__init__.py`, `pyproject.toml`, `README.md`, this report |
+| Shared controller / history / transport | `src/noria/brain/controller.py` (new), `conversation.py`, `ollama.py` |
+| Trusted tool boundary | `src/noria/actions/tools.py` (new) |
+| Session integration | `src/noria/chat.py`, `src/noria/handsfree.py` |
+| Retired legacy entry points | `src/noria/actions/semantic.py`, `router.py`, `intents.py`, `tools/smoke_semantic.py` (retirement notes) |
+| Version and documentation | `src/noria/__init__.py`, `pyproject.toml`, `README.md`, this report |
 | Explicit verification tools | `tools/smoke_tools.py`, `tools/test_offline.py` (new) |
 | New tests | `test_controller.py`, `test_tool_history.py`, `test_tool_transport.py`, `test_tools.py`, `test_tools_smoke.py` |
 | Migrated integration tests | `test_chat.py`, `test_voice_semantic_integration.py`, `test_handsfree.py`, `test_action_router.py`, `test_v032_defaults.py` |
 
-## Limits and running Aqua
+## Limits and running Noria
 
 Qwen and speech recognition can still make semantic errors. The independent
 guards are conservative English checks, not a proof of intent: unfamiliar
@@ -236,12 +236,12 @@ one, require choosing a single app; no partial subset is launched. Harmless
 conjunctions in preceding discussion do not trigger that rule.
 
 ```powershell
-D:\Aqua\.venv\Scripts\python.exe -m aqua handsfree --language en --diagnostics --wake-threshold 0.15
+D:\Aqua\.venv\Scripts\python.exe -m noria handsfree --language en --diagnostics --wake-threshold 0.15
 ```
 
 Text and manual voice use the same engine:
 
 ```powershell
-D:\Aqua\.venv\Scripts\python.exe -m aqua chat --diagnostics
-D:\Aqua\.venv\Scripts\python.exe -m aqua voice-chat --language en --hints --diagnostics
+D:\Aqua\.venv\Scripts\python.exe -m noria chat --diagnostics
+D:\Aqua\.venv\Scripts\python.exe -m noria voice-chat --language en --hints --diagnostics
 ```

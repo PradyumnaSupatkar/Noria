@@ -5,7 +5,7 @@ from contextlib import redirect_stdout
 from io import StringIO
 import unittest
 
-from aqua.audio.console import ConsoleCommands
+from noria.audio.console import ConsoleCommands
 
 
 class Keyboard:

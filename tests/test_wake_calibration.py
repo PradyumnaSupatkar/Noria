@@ -9,29 +9,29 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from aqua.handsfree import HandsfreeFrontend, command_text
-from aqua.audio.vad import UtteranceConfig
-from aqua.voice import text as voice_text
-from aqua.wake import calibrate, phrase, settings
-from aqua.wake.calibrate import Result
-from aqua.wake.models import WakeError
+from noria.handsfree import HandsfreeFrontend, command_text
+from noria.audio.vad import UtteranceConfig
+from noria.voice import text as voice_text
+from noria.wake import calibrate, phrase, settings
+from noria.wake.calibrate import Result
+from noria.wake.models import WakeError
 
-MODEL = Path(r"D:\Aqua\models\sherpa-kws-en-int8")
+MODEL = Path(__file__).resolve().parents[1] / "models" / "sherpa-kws-en-int8"
 
 
 class PhraseTests(unittest.TestCase):
     @unittest.skipUnless((MODEL / "bpe.model").is_file(), "local wake model not installed")
-    def test_spelling_matches_the_pinned_hey_aqua_definition_and_any_phrase_works(self):
-        from aqua.wake.keyword import WAKE_TOKENS
-        self.assertEqual(phrase.tokens("Hey Aqua", MODEL), WAKE_TOKENS)
-        self.assertEqual(phrase.tokens("hi aqua", MODEL), ("\u2581HI", "\u2581A", "QU", "A"))
+    def test_spelling_matches_the_pinned_hey_noria_definition_and_any_phrase_works(self):
+        from noria.wake.keyword import WAKE_TOKENS
+        self.assertEqual(phrase.tokens("Hey Noria", MODEL), WAKE_TOKENS)
+        self.assertEqual(phrase.tokens("hi noria", MODEL), ("\u2581HI", "\u2581NO", "RI", "A"))
         self.assertEqual(phrase.tokens("Hey Jarvis", MODEL)[:2], ("\u2581HE", "Y"))
         with self.assertRaises(WakeError):
             phrase.tokens("123 !!", MODEL)
 
     def test_labels_variants_and_patterns(self):
-        self.assertEqual(phrase.label("Hey, Aqua!"), "HEY_AQUA")
-        self.assertEqual(phrase.variants("Hey Aqua"), ["hey akwa", "hi aqua", "hi akwa"])
+        self.assertEqual(phrase.label("Hey, Noria!"), "HEY_NORIA")
+        self.assertEqual(phrase.variants("Hey Noria"), ["hey norya", "hi noria", "hi norya"])
         self.assertEqual(phrase.variants("Jarvis"), [])
         self.assertIn("okay computer", phrase.variants("OK Computer"))
         lead = phrase.leading_pattern(["Hey Nova", "hi nova"])
@@ -41,8 +41,8 @@ class PhraseTests(unittest.TestCase):
 
     def test_command_text_and_speech_follow_the_configured_phrase(self):
         self.assertEqual(command_text("Hey Nova, open Chrome.", ["Hey Nova"]), "open Chrome.")
-        self.assertEqual(command_text("Hey Aqua, open Chrome.", ["Hey Nova"]), "Hey Aqua, open Chrome.")
-        self.assertEqual(command_text("Hey Aqua, open Chrome."), "open Chrome.")
+        self.assertEqual(command_text("Hey Noria, open Chrome.", ["Hey Nova"]), "Hey Noria, open Chrome.")
+        self.assertEqual(command_text("Hey Noria, open Chrome."), "open Chrome.")
         saved = voice_text._WAKE, voice_text._WAKE_LEADS
         self.addCleanup(lambda: setattr(voice_text, "_WAKE", saved[0]) or setattr(voice_text, "_WAKE_LEADS", saved[1]))
         voice_text.set_wake_phrases(["OK Nova"])
@@ -57,7 +57,7 @@ class FrontendTests(unittest.TestCase):
         detector.feed.return_value = SimpleNamespace(keyword="Hey Nova")
         self.assertEqual(frontend.feed(np.zeros(512, np.float32), now=1).status, "wake")
         frontend.collector = None
-        detector.feed.return_value = SimpleNamespace(keyword="Hey Aqua")
+        detector.feed.return_value = SimpleNamespace(keyword="Hey Noria")
         with self.assertRaises(WakeError):
             frontend.feed(np.zeros(512, np.float32), now=5)
 
@@ -88,17 +88,17 @@ class ChoiceTests(unittest.TestCase):
         self.assertIsNone(calibrate.choose([result(.1, detected=6), result(.05, false_wakes=1)]))
 
     def test_most_sensitive_eligible_setting_wins(self):
-        results = [result(.25), result(.15), result(.1, false_wakes=2), result(.15, variants=["hi aqua"]),
+        results = [result(.25), result(.15), result(.1, false_wakes=2), result(.15, variants=["hi noria"]),
                    result(.2, detected=7), result(.15, score=2.0), result(.15, blanks=2)]
-        self.assertEqual(calibrate.choose(results), result(.15, variants=["hi aqua"]))
+        self.assertEqual(calibrate.choose(results), result(.15, variants=["hi noria"]))
         self.assertEqual(calibrate.choose([result(.3, detected=7), result(.35)]), result(.35))
         self.assertEqual(calibrate.default_result(results), result(.25))
 
     def test_variant_sets_start_with_the_phrase_alone(self):
-        sets = calibrate.variant_sets("Hey Aqua")
+        sets = calibrate.variant_sets("Hey Noria")
         self.assertEqual(sets[0], ())
-        self.assertIn(("hi aqua",), sets)
-        self.assertEqual(sets[-1], ("hey akwa", "hi aqua", "hi akwa"))
+        self.assertIn(("hi noria",), sets)
+        self.assertEqual(sets[-1], ("hey norya", "hi noria", "hi norya"))
 
     def test_sweep_job_counts_takes_and_false_wakes(self):
         class Spotter:
@@ -117,19 +117,19 @@ class ChoiceTests(unittest.TestCase):
                 stream.decoded += 1
 
             def get_result(self, stream):
-                return "HEY_AQUA" if stream.audio[stream.decoded - 1].max() > .5 else ""
+                return "HEY_NORIA" if stream.audio[stream.decoded - 1].max() > .5 else ""
 
             def reset_stream(self, stream):
                 pass
 
         loud, quiet = np.full(8000, .9, np.float32), np.zeros(8000, np.float32)
-        with patch("aqua.wake.keyword.make_spotter", return_value=Spotter()), \
+        with patch("noria.wake.keyword.make_spotter", return_value=Spotter()), \
                 patch.object(phrase, "keyword_lines", side_effect=lambda phrases, _p, name: [f"{p} @{name}" for p in phrases]):
-            job = ("model", "Hey Aqua", .25, 1, [(1.0, ()), (2.0, ("hi aqua",))], [loud] * 7 + [quiet],
+            job = ("model", "Hey Noria", .25, 1, [(1.0, ()), (2.0, ("hi noria",))], [loud] * 7 + [quiet],
                    np.concatenate([quiet, loud, quiet, loud]), 7)
             first, second = calibrate._sweep_job(job)
         self.assertEqual((first.detected, first.false_wakes), (7, 2))
-        self.assertEqual(second.variants, ("hi aqua",))
+        self.assertEqual(second.variants, ("hi noria",))
 
 
 class LevelTests(unittest.TestCase):

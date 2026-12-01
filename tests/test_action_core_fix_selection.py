@@ -2,9 +2,9 @@
 
 import unittest
 
-from aqua.agent.prompt import SYSTEM_PROMPT
-from aqua.agent.selection import CORE_TOOLS, FALLBACK_TOOLS, MAX_VISIBLE_TOOLS, matched_groups, select_tools
-from aqua.tools import build_registry
+from noria.agent.prompt import SYSTEM_PROMPT
+from noria.agent.selection import CORE_TOOLS, FALLBACK_TOOLS, MAX_VISIBLE_TOOLS, matched_groups, select_tools
+from noria.tools import build_registry
 
 from action_core_helpers import call, make_engine
 
@@ -13,7 +13,7 @@ class FallbackSelectionTests(unittest.TestCase):
     registry = build_registry()
 
     def test_unmatched_requests_get_the_likely_actions(self):
-        for text in ("sign me out", "right hello I am aqua into the notepad",
+        for text in ("sign me out", "right hello I am noria into the notepad",
                      "I'd like somewhere to jot down a few thoughts", "hello there"):
             self.assertEqual(matched_groups(text), (), text)
             names = select_tools(text, self.registry)

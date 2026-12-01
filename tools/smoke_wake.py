@@ -1,7 +1,7 @@
 """Opt-in local wake-model diagnostics, never application or chat actions.
 
 --synthetic uses Windows' installed System.Speech voice solely to generate
-fixed in-memory test fixtures. It is not an Aqua TTS feature. --microphone
+fixed in-memory test fixtures. It is not an Noria TTS feature. --microphone
 measures ambient listening separately and requires explicit user invocation.
 No audio, transcript, or fixture files are written, and no model is downloaded.
 """
@@ -18,10 +18,10 @@ import sys
 from time import perf_counter, process_time
 import wave
 
-from aqua.audio.backend import AudioError
-from aqua.audio.processing import to_16khz
-from aqua.audio.streaming import FRAME_SAMPLES, SAMPLE_RATE, MicrophoneStream
-from aqua.wake.models import WakeError
+from noria.audio.backend import AudioError
+from noria.audio.processing import to_16khz
+from noria.audio.streaming import FRAME_SAMPLES, SAMPLE_RATE, MicrophoneStream
+from noria.wake.models import WakeError
 
 
 # Fixed code: phrases are data on stdin, never interpolated into PowerShell.
@@ -82,12 +82,12 @@ def _synthesize(text: str):
 def _fixtures() -> tuple[Fixture, ...]:
     import numpy as np
 
-    wake = _synthesize("Hey Aqua.")
+    wake = _synthesize("Hey Noria.")
     paused = np.concatenate((wake, np.zeros(round(1.5 * SAMPLE_RATE), dtype=np.float32), _synthesize("Open Chrome.")))
     return (
-        Fixture("exact Hey Aqua", wake, 1),
-        Fixture("Hey Aqua, open Chrome (continuous)", _synthesize("Hey Aqua, open Chrome."), 1),
-        Fixture("Hey Aqua, then 1.5-second pause and Open Chrome", paused, 1),
+        Fixture("exact Hey Noria", wake, 1),
+        Fixture("Hey Noria, open Chrome (continuous)", _synthesize("Hey Noria, open Chrome."), 1),
+        Fixture("Hey Noria, then 1.5-second pause and Open Chrome", paused, 1),
         Fixture("ordinary Formula One question", _synthesize("What is Formula One?"), 0),
         Fixture("ordinary programming speech", _synthesize("I feel like programming."), 0),
         Fixture("different wake phrase Hey Jarvis", _synthesize("Hey Jarvis, open Chrome."), 0),
@@ -95,7 +95,7 @@ def _fixtures() -> tuple[Fixture, ...]:
 
 
 def _detector(args):
-    from aqua.wake.keyword import SherpaWakeDetector
+    from noria.wake.keyword import SherpaWakeDetector
 
     return SherpaWakeDetector(args.wake_model_dir, threshold=args.wake_threshold)
 
@@ -193,7 +193,7 @@ def _microphone(detector, args) -> int:
     rss = _resident_memory_mib()
     if rss is not None:
         print(f"Wake diagnostic process working set: {rss:.1f} MiB (excludes Whisper and Ollama).")
-    print("Wake events count as false activations only if nobody said Hey Aqua during this interval. No audio was saved.")
+    print("Wake events count as false activations only if nobody said Hey Noria during this interval. No audio was saved.")
     return 0
 
 

@@ -6,9 +6,9 @@ from unittest.mock import Mock
 
 import numpy as np
 
-from aqua.speech.models import SpeechError
-from aqua.speech.recognizer import OfflineRecognizer
-from aqua.speech.vocabulary import (
+from noria.speech.models import SpeechError
+from noria.speech.recognizer import OfflineRecognizer
+from noria.speech.vocabulary import (
     DEFAULT_HOTWORDS,
     DEFAULT_VOCABULARY,
     normalize_hotwords,
@@ -18,15 +18,15 @@ from aqua.speech.vocabulary import (
 class VocabularyTests(unittest.TestCase):
     def test_default_vocabulary_preserves_requested_spellings(self):
         self.assertEqual(DEFAULT_VOCABULARY, (
-            "Aqua", "Ollama", "Qwen", "Python", "VS Code", "GitHub", "Whisper", "ChatGPT",
+            "Noria", "Ollama", "Qwen", "Python", "VS Code", "GitHub", "Whisper", "ChatGPT",
         ))
         self.assertEqual(DEFAULT_HOTWORDS, ", ".join(DEFAULT_VOCABULARY))
 
     def test_custom_multiword_terms_are_preserved_with_normalized_spacing(self):
-        self.assertEqual(normalize_hotwords("  Aqua,\n VS   Code, C++ \t"), "Aqua, VS Code, C++")
+        self.assertEqual(normalize_hotwords("  Noria,\n VS   Code, C++ \t"), "Noria, VS Code, C++")
 
     def test_empty_nontext_and_control_char_hints_are_rejected(self):
-        for value in ("", " \n\t ", None, 42, "Aqua\x00", "Aqua\x7f"):
+        for value in ("", " \n\t ", None, 42, "Noria\x00", "Noria\x7f"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 normalize_hotwords(value)
 

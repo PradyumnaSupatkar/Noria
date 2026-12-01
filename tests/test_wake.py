@@ -11,8 +11,8 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from aqua.wake import keyword, models, privacy
-from aqua.wake.models import WakeError
+from noria.wake import keyword, models, privacy
+from noria.wake.models import WakeError
 
 
 class WakeModelTests(unittest.TestCase):
@@ -122,7 +122,7 @@ class WakeDetectorTests(unittest.TestCase):
         self.assertEqual(options["max_active_paths"], 4)
         self.assertEqual(options["keywords_threshold"], .4)
         self.assertEqual(options["keywords_score"], 1.5)
-        self.assertEqual(Path(options["keywords_file"]).read_text(encoding="utf-8").strip(), "\u2581HE Y \u2581A QU A @HEY_AQUA")
+        self.assertEqual(Path(options["keywords_file"]).read_text(encoding="utf-8").strip(), "\u2581HE Y \u2581NO RI A @HEY_NORIA")
         detector.feed(self.frame())
         detector.reset()
         detector.reset()
@@ -139,9 +139,9 @@ class WakeDetectorTests(unittest.TestCase):
         detector = keyword.SherpaWakeDetector()
         detector.feed(self.frame())
         self.engine.is_ready.return_value = True
-        self.engine.get_result.return_value = "HEY_AQUA"
+        self.engine.get_result.return_value = "HEY_NORIA"
         event = detector.feed(self.frame())
-        self.assertEqual(event.keyword, "Hey Aqua")
+        self.assertEqual(event.keyword, "Hey Noria")
         self.assertAlmostEqual(event.audio_seconds, 1024 / 16000)
         self.assertEqual(event.timestamps, (.1, .2, .3, .4, .5))
         self.engine.reset_stream.assert_called_once()
@@ -152,7 +152,7 @@ class WakeDetectorTests(unittest.TestCase):
         detector = keyword.SherpaWakeDetector()
         self.engine.is_ready.return_value = True
         self.engine.get_result.return_value = "HEY_JARVIS"
-        with self.assertRaisesRegex(WakeError, "other than Hey Aqua"):
+        with self.assertRaisesRegex(WakeError, "other than Hey Noria"):
             detector.feed(self.frame())
         self.engine.reset_stream.assert_called_once()
 
@@ -172,7 +172,7 @@ class WakeDetectorTests(unittest.TestCase):
         self.module.KeywordSpotter.assert_not_called()
 
     def test_missing_optional_dependency_produces_setup_error(self):
-        with patch.dict("sys.modules", {"sherpa_onnx": None}), self.assertRaisesRegex(WakeError, "reinstall Aqua"):
+        with patch.dict("sys.modules", {"sherpa_onnx": None}), self.assertRaisesRegex(WakeError, "reinstall Noria"):
             keyword.SherpaWakeDetector()
 
     def test_missing_target_token_rejects_model_before_native_load(self):
@@ -233,7 +233,7 @@ class WakePrivacyTests(unittest.TestCase):
         get_api.assert_called_once_with(1)
         self.assertEqual(owner[1].value, 1234)
         api.DisableTelemetryEvents.assert_called_once_with(owner[1])
-        self.assertEqual(api.CreateEnv.call_args.args[:2], (3, b"Aqua-wake-private"))
+        self.assertEqual(api.CreateEnv.call_args.args[:2], (3, b"Noria-wake-private"))
 
     def test_native_telemetry_error_fails_closed(self):
         def create(_level, _label, output):

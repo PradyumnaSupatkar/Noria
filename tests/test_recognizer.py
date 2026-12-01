@@ -10,8 +10,8 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from aqua.speech.models import MODEL_FILES, ModelSetupError, SpeechError
-from aqua.speech.recognizer import OfflineRecognizer, _whisper_model_class
+from noria.speech.models import MODEL_FILES, ModelSetupError, SpeechError
+from noria.speech.recognizer import OfflineRecognizer, _whisper_model_class
 
 
 class RecognizerTests(unittest.TestCase):
@@ -34,7 +34,7 @@ class RecognizerTests(unittest.TestCase):
         )
         self.model_class = Mock(return_value=self.model)
         factory = patch(
-            "aqua.speech.recognizer._whisper_model_class", return_value=self.model_class
+            "noria.speech.recognizer._whisper_model_class", return_value=self.model_class
         )
         self.factory = factory.start()
         self.addCleanup(factory.stop)
@@ -169,7 +169,7 @@ class RecognizerTests(unittest.TestCase):
         self.model.transcribe.assert_not_called()
 
     def test_preprocessing_dependency_errors_are_friendly(self):
-        with patch("aqua.speech.recognizer.to_16khz", side_effect=ImportError("test PyAV unavailable")):
+        with patch("noria.speech.recognizer.to_16khz", side_effect=ImportError("test PyAV unavailable")):
             with self.assertRaises(SpeechError) as error:
                 self.recognizer().transcribe(self.tone(44100), 44100)
         self.assertIn("Offline speech recognition failed", str(error.exception))

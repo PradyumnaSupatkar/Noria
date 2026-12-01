@@ -21,7 +21,7 @@ COMMANDS = ("pause the music", "close Brave", "open Notepad", "mute the sound", 
 
 def frames_of(audio, rate):
     import numpy as np
-    from aqua.audio.streaming import FRAME_SAMPLES
+    from noria.audio.streaming import FRAME_SAMPLES
     if rate != 16000:
         steps = np.arange(0, len(audio), rate / 16000)
         audio = np.interp(steps, np.arange(len(audio)), audio).astype(np.float32)
@@ -32,7 +32,7 @@ def frames_of(audio, rate):
 def end_of_speech(frames, config):
     """Seconds of silence waited after the last voiced frame before the collector ended the utterance."""
     import numpy as np
-    from aqua.audio.vad import StreamingVad, UtteranceCollector
+    from noria.audio.vad import StreamingVad, UtteranceCollector
     vad, collector = StreamingVad(), UtteranceCollector(config)
     collector.begin(np.empty(0, np.float32))
     last_voiced = None
@@ -48,13 +48,13 @@ def end_of_speech(frames, config):
 
 def main() -> int:
     import numpy as np
-    from aqua.agent import loop
-    from aqua.audio.vad import UtteranceConfig
-    from aqua.brain.ollama import DEFAULT_CHAT_MODEL, GenerationSettings, OllamaClient
-    from aqua.handsfree import SHORT_END_SILENCE
-    from aqua.speech.parakeet import ParakeetRecognizer
-    from aqua.tools.fake import FakeDesktop
-    from aqua.voice.engines import load_engine
+    from noria.agent import loop
+    from noria.audio.vad import UtteranceConfig
+    from noria.brain.ollama import DEFAULT_CHAT_MODEL, GenerationSettings, OllamaClient
+    from noria.handsfree import SHORT_END_SILENCE
+    from noria.speech.parakeet import ParakeetRecognizer
+    from noria.tools.fake import FakeDesktop
+    from noria.voice.engines import load_engine
 
     tts = load_engine("kokoro")
     recognizer = ParakeetRecognizer()
