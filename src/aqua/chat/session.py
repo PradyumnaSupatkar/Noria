@@ -1,5 +1,6 @@
 """One chat session: Ollama and the action engine, and rendering each engine turn (text and speech)."""
 
+from time import perf_counter
 import sys
 
 from aqua.brain.ollama import DEFAULT_KEEP_ALIVE, GenerationSettings, OllamaClient, OllamaError
@@ -74,13 +75,17 @@ def _respond_agent(agent, user_text: str, *, diagnostics: bool, speaker=None, wa
 
     def on_text(content):
         print(content, end="", flush=True)
+
+    def on_speech(content):
         if speaker is not None:
             speaker.feed(content)
 
     print("Aqua: ", end="", flush=True)
     result = None
+    started = perf_counter()
     try:
-        result = agent.respond(user_text, on_text=on_text)
+        result = agent.respond(user_text, on_text=on_text, on_speech=on_speech)
+        agent.last_engine_seconds = perf_counter() - started
     finally:
         if speaker is not None:
             if result is not None and result.completion is not None:

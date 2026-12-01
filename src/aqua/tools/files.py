@@ -1141,3 +1141,16 @@ def open_in_route(text: str) -> tuple[str, dict] | None:
     if re.search(r"\.[a-z0-9]{1,5}$", name, re.I):
         return "open_file", {"name": name, "folder": within}
     return "open_folder", {"folder": f"{name} in {within}"}
+
+
+# "open Downloads folder", "open my documents", "show me the pictures folder": one of the user's places, opened by
+# the host without a model round (live: 10.5 s, most of it the first model request).
+_OPEN_PLACE = re.compile(r"^\W*(?:please\s+)?(?:open|show(?:\s+me)?)\s+(?:up\s+)?(?:my\s+|the\s+)?(?:(?P<named>downloads|documents)"
+                         r"(?:\s+folder)?|(?P<other>desktop|pictures|music|videos|downloads|documents)\s+folder)\W*$", re.I)
+
+
+def open_place_route(text: str) -> tuple[str, dict] | None:
+    match = _OPEN_PLACE.match(" ".join(text.replace("\u2019", "'").split()))
+    if match is None:
+        return None
+    return "open_folder", {"folder": (match.group("named") or match.group("other")).capitalize()}

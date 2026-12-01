@@ -2414,6 +2414,101 @@
      }
     ]
    }
+  },
+  {
+   "id": "files-delete-ask-again",
+   "category": "files-delete",
+   "setup": {
+    "files": [
+     {
+      "path": "Documents/Thesis Abstract.docx",
+      "text": "abstract"
+     }
+    ]
+   },
+   "turns": [
+    {
+     "text": "delete Thesis Abstract",
+     "expect": [
+      {
+       "effects": [],
+       "outcome": [
+        "confirm"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "no",
+     "expect": [
+      {
+       "effects": [],
+       "outcome": [
+        "declined"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "delete Thesis Abstract",
+     "expect": [
+      {
+       "effects": [],
+       "outcome": [
+        "confirm"
+       ],
+       "reply_any": [
+        "delete thesis abstract"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "yes",
+     "expect": [
+      {
+       "effects": [],
+       "outcome": [
+        "confirm"
+       ],
+       "reply_any": [
+        "yes, delete it"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "yes, delete it",
+     "expect": [
+      {
+       "effects": [
+        "file:-documents/thesis abstract\\.docx",
+        "file:recycle:documents/thesis abstract\\.docx"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "files-open-downloads-plain",
+   "category": "files-open",
+   "setup": {},
+   "turns": [
+    {
+     "text": "open Downloads folder",
+     "expect": [
+      {
+       "effects": [
+        "file:open:downloads"
+       ],
+       "reply_none": [
+        "did not|didn't"
+       ]
+      }
+     ]
+    }
+   ]
   }
  ]
 }

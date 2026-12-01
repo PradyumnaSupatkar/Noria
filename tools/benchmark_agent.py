@@ -465,7 +465,12 @@ def run_case(case: dict, suite: dict, client, model: str, settings, guards, run:
         started = perf_counter()
         error, result = None, None
         try:
-            result = engine.respond(spec["text"])
+            text = spec["text"]
+            if spec.get("spoken"):
+                # A hands-free transcript: the same voice fixes as handsfree applies (e.g. misheard app names).
+                from aqua.chat.speech import prepare_spoken
+                text = prepare_spoken(text, engine)
+            result = engine.respond(text)
             error = result.error
         except Exception as exc:  # noqa: BLE001 - recorded, the suite continues
             error = f"{type(exc).__name__}: {exc}"

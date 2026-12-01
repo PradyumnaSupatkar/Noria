@@ -83,10 +83,21 @@ def app_named(request: str, query: str, entry: AppEntry) -> bool:
                for candidate in names)
 
 
+def sounds_like(context: ToolContext, app: str, *, running_only: bool = False) -> str:
+    """" Did you mean Brave?" when a misheard name sounds like an open (or installed) app; "" otherwise."""
+    from aqua.chat.speech import app_names
+    from aqua.speech.postprocess import resolve_app_name
+    names, running = app_names(context)
+    _best, alike = resolve_app_name(app, running if running_only else names, running=running)
+    alike = [name for name in alike if name.casefold() != app.casefold()]
+    return f" Did you mean {alike[0]}?" if alike else ""
+
+
 def _run(args: dict, context: ToolContext) -> ToolOutcome:
     match = context.apps.find(args["app"])
     if match.entry is None:
-        return ToolOutcome("failed", f"No installed app called {args['app']} was found.")
+        return ToolOutcome("failed", f"No installed app called {args['app']} was found."
+                           + sounds_like(context, args["app"]))
     entry, desktop = match.entry, context.desktop
     existing = desktop.windows()
     before = {w.handle for w in existing}
@@ -174,7 +185,7 @@ def _check_close(args: dict, context: ToolContext):
 def _close(args: dict, context: ToolContext) -> ToolOutcome:
     desktop, windows = context.desktop, app_windows(context, args["app"])[:MAX_CLOSE]
     if not windows:
-        return ToolOutcome("failed", f"{args['app']} is not open.")
+        return ToolOutcome("failed", f"{args['app']} is not open." + sounds_like(context, args["app"], running_only=True))
     name = _app_label(windows, args["app"])
     for window in windows:
         try:

@@ -46,11 +46,31 @@ def prepare_spoken(text: str, agent=None, *, diagnostics: bool = False) -> str:
                 return apps.find(name).kind == "found"
             except Exception:  # noqa: BLE001 - an app index problem must not lose the turn
                 return False
-    prepared, notes = prepare(text, awaiting_app=awaiting, is_app=is_app)
+    names, running = app_names(getattr(agent, "context", None))
+    prepared, notes = prepare(text, awaiting_app=awaiting, is_app=is_app, apps=names, running=running)
     if diagnostics:
         for note in notes:
             print(f"Speech fix: {note}")
     return prepared
+
+
+def app_names(context) -> tuple[list[str], list[str]]:
+    """(installed and running app names, running ones) for fixing misheard app names; ([], []) without a session."""
+    if context is None:
+        return [], []
+    running = []
+    try:
+        for window in context.desktop.windows():
+            stem = window.process.rsplit(".", 1)[0]
+            suffix = window.title.rsplit(" - ", 1)[-1].strip() if " - " in window.title else ""
+            running += [name for name in (suffix, stem.capitalize()) if name and len(name) <= 30]
+    except Exception:  # noqa: BLE001 - no window list: only installed names
+        running = []
+    try:
+        installed = [entry.name for entry in context.apps.entries()]
+    except Exception:  # noqa: BLE001
+        installed = []
+    return list(dict.fromkeys([*running, *installed])), list(dict.fromkeys(running))
 
 
 def prepare_typed(text: str, *, diagnostics: bool = False) -> str:

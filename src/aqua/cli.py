@@ -82,6 +82,17 @@ def _finite_range(minimum: float, maximum: float, *, include_minimum: bool = Tru
 HANDSFREE_KEEP_ALIVE = "30m"
 
 
+def _push_to_talk(value: str) -> str | None:
+    if value.strip().casefold() in {"off", "none", "no"}:
+        return None
+    from aqua.audio.hotkey import parse_hotkey
+    try:
+        parse_hotkey(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+    return value.strip().casefold()
+
+
 def _follow_up_seconds(value: str) -> float:
     seconds = float(value)
     if not isfinite(seconds) or not (seconds == 0 or .5 <= seconds <= 10):
@@ -333,7 +344,10 @@ def _parser() -> argparse.ArgumentParser:
     handsfree.add_argument("--vad-threshold", type=_finite_range(.01, 1), default=.5, help="speech activity threshold, 0.01 to 1; default: 0.5")
     # Mirrors aqua.handsfree.FOLLOW_UP_SECONDS (tested); not imported so parsing stays lightweight.
     handsfree.add_argument("--follow-up", type=_follow_up_seconds, default=3.0, metavar="SECONDS",
-                           help="after Aqua asks a question, listen this long for an answer without the wake word; 0 disables; default: 3")
+                           help="after Aqua asks a question, listen this long for an answer without the wake word; 0 disables; default: 3 "
+                                "(a yes/no confirmation always gets at least 8)")
+    handsfree.add_argument("--push-to-talk", type=_push_to_talk, default="ctrl+alt+space", metavar="KEYS|off",
+                           help="global hotkey that starts listening like the wake word; off disables; default: ctrl+alt+space")
     return parser
 
 
@@ -526,7 +540,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 wake_cooldown=args.wake_cooldown, end_silence=args.end_silence,
                 initial_timeout=args.initial_timeout, max_utterance=args.max_utterance,
                 pre_roll=args.pre_roll, vad_threshold=args.vad_threshold,
-                follow_up=args.follow_up,
+                follow_up=args.follow_up, push_to_talk=args.push_to_talk, preload=True,
             )
         if args.command == "setup-browser":
             from aqua.browser.setup import run as setup_browser

@@ -55,8 +55,16 @@ class UtteranceConfig:
     pre_roll: float = .5
     min_speech: float = .16
     speech_threshold: float = .5
+    # A shorter end-of-speech silence while the voiced speech so far is under short_speech seconds (a short
+    # command); None keeps end_silence throughout.
+    short_end_silence: float | None = None
+    short_speech: float = 1.2
 
     def __post_init__(self) -> None:
+        if self.short_end_silence is not None and (
+                isinstance(self.short_end_silence, bool) or not isinstance(self.short_end_silence, (int, float))
+                or not isfinite(self.short_end_silence) or not .1 <= self.short_end_silence <= self.end_silence):
+            raise ValueError("short_end_silence must be between 0.1 s and end_silence.")
         bounds = {
             "end_silence": (.1, 3.0), "initial_timeout": (.5, 15.0),
             "max_utterance": (1.0, 30.0), "pre_roll": (0.0, 2.0),
@@ -76,6 +84,7 @@ class UtteranceEvent:
     samples: object | None
     speech_seconds: float
     duration: float
+    end_silence: float = 0.0    # The silence waited for before this utterance ended (end-of-speech detection).
 
 
 class UtteranceCollector:
@@ -101,6 +110,15 @@ class UtteranceCollector:
     def speech_seconds(self) -> float:
         return self._speech_samples / SAMPLE_RATE
 
+    @property
+    def end_silence_now(self) -> float:
+        """The silence that ends this utterance now: shorter while what was said is still a short command
+        ("pause", "close Brave"), so a command is acted on sooner; the full end_silence once it is longer."""
+        short = self.config.short_end_silence
+        if short is not None and self._speech_samples < round(self.config.short_speech * SAMPLE_RATE):
+            return short
+        return self.config.end_silence
+
     def begin(self, pre_roll) -> None:
         import numpy as np
 
@@ -119,7 +137,8 @@ class UtteranceCollector:
         import numpy as np
 
         samples = np.concatenate(self._parts) if status == "complete" else None
-        event = UtteranceEvent(status, samples, self.speech_seconds, self.duration)
+        event = UtteranceEvent(status, samples, self.speech_seconds, self.duration,
+                               self.end_silence_now if status == "complete" else 0.0)
         self._active = False
         self._parts = []  # Release audio promptly for rejected turns as well.
         return event
@@ -148,7 +167,7 @@ class UtteranceCollector:
         # with the cap. A safe action cannot be inferred from a cut-off suffix.
         if self._post_samples >= round(self.config.max_utterance * SAMPLE_RATE):
             return self._finish("too_long")
-        if self._speaking and self._quiet_samples >= round(self.config.end_silence * SAMPLE_RATE):
+        if self._speaking and self._quiet_samples >= round(self.end_silence_now * SAMPLE_RATE):
             if self._speech_samples >= round(self.config.min_speech * SAMPLE_RATE):
                 return self._finish("complete")
             # A short noise burst is not an utterance. Continue waiting for

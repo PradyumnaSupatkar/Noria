@@ -145,11 +145,11 @@ class ConfirmationFlowTests(unittest.TestCase):
         self.assertEqual(results(model)[-1]["status"], "ok")
 
     def test_no_declines_and_unrelated_speech_cancels(self):
-        engine, desktop, _ = make_engine([call("power", action="shutdown")], [call("power", action="shutdown")],
-                                         "Hello!")
+        engine, desktop, _ = make_engine([call("power", action="shutdown")], "Hello!")
         engine.respond("shut down")
         self.assertEqual(engine.respond("no").text, "Okay, I won't.")
-        engine.respond("shut down")
+        # The same request again: the host asks the same question afresh (no model call needed).
+        self.assertEqual(engine.respond("shut down").outcome, "confirm")
         self.assertEqual(engine.respond("what's the weather like").outcome, "answer")
         self.assertIsNone(engine.pending)
         self.assertEqual(desktop.power, [])

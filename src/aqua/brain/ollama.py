@@ -492,6 +492,17 @@ class OllamaClient:
         finally:
             _close(connection, response)
 
+    def preload(self, model: str, settings: GenerationSettings) -> bool:
+        """Load the model now (an empty chat request with the same options every request sends, so Ollama keeps
+        it loaded and never reloads it for the first real request). True when Ollama answered."""
+        payload = {"model": _model_name(model), "messages": [], "stream": False, "options": self._options(settings),
+                   "keep_alive": self.keep_alive}
+        try:
+            self._json("/api/chat", body=payload)
+            return True
+        except OllamaError:
+            return False
+
     def loaded_split(self, model: str) -> str | None:
         """"100% GPU" / "34% CPU, 66% GPU" for the loaded model, from /api/ps (None when not loaded)."""
         try:
@@ -650,6 +661,19 @@ class OllamaClient:
         answer = guard.feed(events[0].content) + guard.finish()
         return replace(events[0], content=answer)
 
+    def _options(self, settings: GenerationSettings) -> dict:
+        """The model options every request sends (any difference would make Ollama reload the model)."""
+        options = {"temperature": settings.temperature, "num_predict": settings.num_predict, "num_ctx": settings.num_ctx}
+        if self.num_thread is not None:
+            options["num_thread"] = self.num_thread
+        if self.num_gpu is not None:
+            options["num_gpu"] = self.num_gpu
+        for option in ("seed", "top_p", "top_k", "presence_penalty", "repeat_penalty"):
+            value = getattr(settings, option)
+            if value is not None:
+                options[option] = value
+        return options
+
     def _payload(self, messages, *, model, settings, tools, streaming) -> dict:
         name = _model_name(model)
         copied = _copy_messages(messages)
@@ -659,17 +683,9 @@ class OllamaClient:
             "model": name,
             "messages": copied,
             "stream": streaming,
-            "options": {"temperature": settings.temperature, "num_predict": settings.num_predict, "num_ctx": settings.num_ctx},
+            "options": self._options(settings),
             "keep_alive": self.keep_alive,
         }
-        if self.num_thread is not None:
-            payload["options"]["num_thread"] = self.num_thread
-        if self.num_gpu is not None:
-            payload["options"]["num_gpu"] = self.num_gpu
-        for option in ("seed", "top_p", "top_k", "presence_penalty", "repeat_penalty"):
-            value = getattr(settings, option)
-            if value is not None:
-                payload["options"][option] = value
         if definitions is not None:
             payload["tools"] = definitions
         if think is not None:

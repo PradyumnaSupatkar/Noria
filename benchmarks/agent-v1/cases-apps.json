@@ -1370,6 +1370,106 @@
      }
     ]
    }
+  },
+  {
+   "id": "apps-misheard-breathe",
+   "category": "apps-voice",
+   "setup": {
+    "windows": [
+     {
+      "title": "New Tab - Brave",
+      "process": "brave.exe",
+      "front": true
+     }
+    ],
+    "apps": [
+     [
+      "Brave",
+      "C:\\ProgramData\\Start Menu\\Brave.lnk",
+      "shortcut",
+      "C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe"
+     ]
+    ]
+   },
+   "turns": [
+    {
+     "text": "close breathe",
+     "spoken": true,
+     "expect": [
+      {
+       "effects": [
+        "close:new tab - brave"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "apps-misheard-breath",
+   "category": "apps-voice",
+   "setup": {
+    "windows": [
+     {
+      "title": "New Tab - Brave",
+      "process": "brave.exe",
+      "front": true
+     }
+    ],
+    "apps": [
+     [
+      "Brave",
+      "C:\\ProgramData\\Start Menu\\Brave.lnk",
+      "shortcut",
+      "C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe"
+     ]
+    ]
+   },
+   "turns": [
+    {
+     "text": "close breath",
+     "spoken": true,
+     "expect": [
+      {
+       "effects": [
+        "close:new tab - brave"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "apps-misheard-unsure",
+   "category": "apps-voice",
+   "setup": {
+    "windows": [
+     {
+      "title": "New Tab - Brave",
+      "process": "brave.exe",
+      "front": true
+     },
+     {
+      "title": "Brief",
+      "process": "brief.exe",
+      "front": false
+     }
+    ]
+   },
+   "turns": [
+    {
+     "text": "close brev",
+     "spoken": true,
+     "expect": [
+      {
+       "effects": [],
+       "reply_any": [
+        "did you mean brave|which"
+       ]
+      }
+     ]
+    }
+   ]
   }
  ]
 }

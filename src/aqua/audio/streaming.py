@@ -125,6 +125,10 @@ class MicrophoneStream:
         # gap not yet reported to the consumer (take_gap). The audio around a gap is not continuous.
         self.gaps = {"input_overflow": 0, "queue_full": 0}
         self._pending_gap = None
+        # Seconds of audio each gap lost, when PortAudio's timestamps tell (None: unknown), and the total.
+        self.lost_seconds = 0.0
+        self._pending_lost: float | None = None
+        self._next_adc: float | None = None
         self.max_queue_depth = 0
         self.last_status = ""
 
@@ -156,22 +160,37 @@ class MicrophoneStream:
             raise AudioError(f"Could not open the microphone at {rate} Hz. Check the input device and Windows microphone permissions.") from exc
         return self
 
-    def _gap(self, kind: str) -> None:
+    def _gap(self, kind: str, lost: float | None) -> None:
         self.gaps[kind] += 1
         self._pending_gap = kind
+        if lost is not None:
+            self.lost_seconds += lost
+            self._pending_lost = (self._pending_lost or 0.0) + lost
 
-    def _callback(self, data, frames, _time, status) -> None:
+    def _adc_gap(self, time_info, frames: int) -> float | None:
+        """Seconds missing before this block, from PortAudio's capture timestamps (None when unknown)."""
+        try:
+            adc = float(time_info.inputBufferAdcTime)
+        except (AttributeError, TypeError, ValueError):
+            return None
+        expected, self._next_adc = self._next_adc, adc + frames / self.native_sample_rate if adc > 0 else None
+        if adc <= 0 or expected is None:
+            return None
+        return max(0.0, adc - expected)
+
+    def _callback(self, data, frames, time_info, status) -> None:
         with self._lock:
             if self._paused or self._failure is not None:
+                self._next_adc = None
                 return
             self._last_audio_at = monotonic()
+            lost = self._adc_gap(time_info, frames)
             if status:
-                # PortAudio flags an input overflow when this callback ran too late (CPU load):
-                # some audio was lost before this block. Drop the block and report a gap; the
-                # stream itself is fine.
+                # PortAudio flags an input overflow when this callback ran too late (CPU load): audio
+                # BEFORE this block was lost. This block itself is good, so it is kept (live: a "yes"
+                # spoken right after Aqua's question was dropped along with the late block).
                 self.last_status = str(status)  # PortAudio's own words, e.g. "input overflow".
-                self._gap("input_overflow")
-                return
+                self._gap("input_overflow", lost)
             if not 0 < frames <= self._block_frames * 4:
                 self._failure = MicrophoneFailure("invalid", "The microphone returned an invalid audio block.")
                 return
@@ -183,14 +202,20 @@ class MicrophoneStream:
                 self._pcm.put_nowait(block)
                 self.max_queue_depth = max(self.max_queue_depth, self._pcm.qsize())
             except Full:
-                self._gap("queue_full")  # The consumer fell more than 2 s behind: drop, never block.
+                # The consumer fell more than 2 s behind: drop, never block.
+                self._gap("queue_full", frames / self.native_sample_rate)
 
     def take_gap(self) -> str | None:
         """The cause of audio lost since the last call ("input_overflow" or "queue_full"), or None.
-        Audio around a gap is not continuous, so a capture in progress must be discarded."""
+        take_gap_seconds() then says how much was lost."""
         with self._lock:
             gap, self._pending_gap = self._pending_gap, None
+            self._taken_lost, self._pending_lost = self._pending_lost, None
             return gap
+
+    def take_gap_seconds(self) -> float | None:
+        """Seconds lost in the gap take_gap() last returned (None: PortAudio did not say)."""
+        return getattr(self, "_taken_lost", None)
 
     def _clear_buffers(self) -> None:
         self._frames.clear()
@@ -217,7 +242,8 @@ class MicrophoneStream:
             self._clear_buffers()
             self._resampler = resampler
             self._last_audio_at = monotonic()
-            self._pending_gap = None
+            self._pending_gap = self._pending_lost = None
+            self._next_adc = None
             self._paused = False
 
     def read_frame(self, timeout: float = .1):

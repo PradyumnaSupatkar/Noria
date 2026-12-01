@@ -103,6 +103,37 @@ _BARE_DONE = re.compile(r"^\W*(?:all\s+)?(?:done|set|finished|complete|completed
 # A vague promise ("I'll open a note-taking app for you") that the offer round still named no action for:
 # ask, never a bare "Okay." (benchmark: "I'd like somewhere to jot down a few thoughts." got "Okay.").
 _ASK_WHAT = "What would you like me to do?"
+# Short spoken confirmations for host-handled actions (the printed reply stays complete).
+_SHORT = {"paused": "Paused.", "played": "Playing.", "resumed": "Resumed.", "muted": "Muted.", "unmuted": "Unmuted.",
+          "closed": "Closed.", "opened": "Opened.", "showed": "Done.", "moved": "Moved.", "copied": "Copied.",
+          "renamed": "Renamed.", "created": "Created.", "liked": "Liked.", "disliked": "Disliked.",
+          "skipped": "Skipped.", "locked": "Locked.", "clicked": "Done.", "pressed": "Done.", "scrolled": "Done.",
+          "restarted": "Restarted.", "minimised": "Done.", "minimized": "Done.", "maximised": "Done.",
+          "maximized": "Done.", "restored": "Done.", "brought": "Done.", "typed": "Typed.", "searched": "Searching."}
+
+
+def short_confirmation(reply: str, operations) -> str | None:
+    """"Paused." for "Paused the video." when every step worked and the reply is longer than a few words; None
+    keeps the full reply (numbers, questions, several different steps, or anything not plainly done)."""
+    words = reply.split()
+    if len(words) <= 2 or "?" in reply or any(ch.isdigit() for ch in reply):
+        return None
+    if any(op.status not in {"ok", "unverified", "duplicate"} for op in operations):
+        return None
+    first = words[0].strip(",.").casefold()
+    if first not in _SHORT or " and " in reply.casefold():
+        return None
+    return _SHORT[first]
+
+
+def _same_request(earlier: str, now: str) -> bool:
+    """The same request again, whatever the punctuation, case or a leading "hey aqua" / "please"."""
+    def norm(text: str) -> str:
+        words = re.findall(r"[a-z0-9']+", text.casefold().replace("\u2019", "'"))
+        while words and words[0] in {"hey", "aqua", "please", "ok", "okay"}:
+            words.pop(0)
+        return " ".join(words)
+    return bool(norm(earlier)) and norm(earlier) == norm(now)
 # "pause", "paws the music", "resume the video", "play it": playback commands that always run a tool.
 _PLAY_PAUSE = re.compile(r"^(?:hey\s+)?(?:aqua\s+)?(?:please\s+)?(?P<verb>pause|paws|resume|unpause|play)(?:\s+(?:the|my|this))?"
                          r"(?:\s+(?P<what>music|song|video|youtube(?:\s+video)?|it|playback|track|audio|spotify))?"
@@ -649,31 +680,36 @@ class AgentEngine:
 
     # -- one user utterance -------------------------------------------------
 
-    def respond(self, text: str, *, on_text=None) -> AgentTurnResult:
-        result = self._respond(text, on_text=on_text)
+    def respond(self, text: str, *, on_text=None, on_speech=None) -> AgentTurnResult:
+        """``on_text`` gets the reply as printed; ``on_speech`` (when given) gets what is spoken, which for a
+        host-handled action is a short confirmation ("Paused.") instead of the full sentence."""
+        result = self._respond(text, on_text=on_text, on_speech=on_speech)
         # When Aqua ended with a question, the next request answers it: keep this request (and
         # what it answered) so dictated text in it still counts as the user's own words.
         asked = result.outcome in {"clarify", "confirm"} or result.text.rstrip().endswith("?")
         self._asked_after = ((*self._asked_after[-1:], text.strip()) if asked else ())
         return result
 
-    def _respond(self, text: str, *, on_text=None) -> AgentTurnResult:
+    def _respond(self, text: str, *, on_text=None, on_speech=None) -> AgentTurnResult:
         self.last_memory = ()
         started = self.clock()
         state = {"requests": 0, "first": None, "completion": None, "spoken": []}
 
-        def emit(chunk: str, *, segment: bool = False) -> None:
-            """``segment`` marks a whole host or buffered sentence, spaced from earlier text."""
+        def emit(chunk: str, *, segment: bool = False, spoken: str | None = None) -> None:
+            """``segment`` marks a whole host or buffered sentence, spaced from earlier text; ``spoken`` is a
+            shorter form for the voice (on_speech) when the host wrote the reply."""
             chunk = strip_emoji(chunk)
             if not chunk:
                 return
-            if segment and state["spoken"] and not state["spoken"][-1][-1:].isspace():
-                chunk = " " + chunk
+            space = " " if segment and state["spoken"] and not state["spoken"][-1][-1:].isspace() else ""
+            chunk = space + chunk
             if state["first"] is None:
                 state["first"] = self.clock() - started
             state["spoken"].append(chunk)
             if on_text is not None:
                 on_text(chunk)
+            if on_speech is not None:
+                on_speech(space + spoken if spoken else chunk)
 
         def result(outcome, stage, turn, *, ok=True, error=None, status="done", reason=None):
             task = None if turn is None else AgentTask(turn.request, turn.decisions, tuple(turn.operations), status, reason)
@@ -725,6 +761,15 @@ class AgentEngine:
 
         text = text.strip()
         self.context.begin_request(text, self._asked_after)
+        repeat = next((action for action in reversed(self.gate.dropped)
+                       if _same_request(action.request, text) and self.registry.get(action.tool) is not None), None)
+        if repeat is not None and not wants_no_action(text):
+            # "delete Thesis Abstract" again after its confirmation got no answer or timed out: a fresh
+            # confirmation for the same action, never a refusal (live: the answer was lost, then the repeat was
+            # refused as "not confirmed").
+            self.gate.dropped.remove(repeat)
+            group = self.registry.get(repeat.tool).group
+            return self._host_call(text, repeat.tool, dict(repeat.args), (group,), emit, result)
         awaiting, self._awaiting_text = self._awaiting_text, None
         app = self._named_app(text) if awaiting is not None else None
         if app is not None:
@@ -799,8 +844,8 @@ class AgentEngine:
                 # "delete these files": File Explorer's selection; the policy still asks (twice to delete).
                 tool_name, args = selected
                 return self._host_call(text, tool_name, {**args, "request": "asked"}, ("files",), emit, result)
-            from aqua.tools.files import open_in_route
-            opened = open_in_route(text)
+            from aqua.tools.files import open_in_route, open_place_route
+            opened = open_in_route(text) or open_place_route(text)
             if opened is not None:
                 # "open Archive in Documents\AquaSmokeTest": that item, not its folder as well.
                 tool_name, args = opened
@@ -1275,7 +1320,7 @@ class AgentEngine:
         return reply
 
     def _finish_host(self, turn: _Turn, utterance: str, reply: str, emit, result) -> AgentTurnResult:
-        emit(reply, segment=True)
+        emit(reply, segment=True, spoken=short_confirmation(reply, turn.operations))
         self._remember(utterance, reply, turn)
         return result("action", "host-reply", turn)
 
@@ -1608,7 +1653,8 @@ class AgentEngine:
         if last.status not in {"ok", "unverified"}:
             reason = ("Not done: " + last.message) if last.status == "denied" else last.message
             reply = f"{reply} {reason}".strip()
-        emit(reply)
+        worked = [op for op in turn.operations if op.status in {"ok", "unverified"}]
+        emit(reply, spoken=short_confirmation(reply, worked) if done and last.status in {"ok", "unverified"} else None)
         self._remember(text, reply, turn)
         return result("action" if done else "answer", "host-reply", turn)
 
@@ -1628,7 +1674,7 @@ class AgentEngine:
         reply = host_summary([op.done]) if done else (op.message or "Sorry, I couldn't do that.")
         if op.status == "denied":
             reply = "Not done: " + op.message
-        emit(reply)
+        emit(reply, spoken=short_confirmation(reply, [op]) if done else None)
         self._remember(text, reply, turn)
         return result("action" if done else "answer", "host-reply", turn)
 

@@ -15,20 +15,25 @@ from test_voice_handsfree import COMMAND, Microphone, frame, utterance, wake_tur
 
 
 class GapMicrophone(Microphone):
-    """A string item "gap:<kind>" marks audio lost just before the next frame."""
+    """A string item "gap:<kind>[:<seconds lost>]" marks audio lost just before the next frame."""
 
     def __init__(self, items):
         super().__init__(items)
         self._gap = None
+        self._lost = None
 
     def read_frame(self, **options):
         while self.items and isinstance(self.items[0], str):
-            self._gap = self.items.popleft().split(":", 1)[1]
+            parts = self.items.popleft().split(":")
+            self._gap, self._lost = parts[1], (float(parts[2]) if len(parts) > 2 else None)
         return super().read_frame(**options)
 
     def take_gap(self):
         gap, self._gap = self._gap, None
         return gap
+
+    def take_gap_seconds(self):
+        return self._lost
 
 
 class RecoveryTests(unittest.TestCase):
@@ -52,12 +57,22 @@ class RecoveryTests(unittest.TestCase):
 
     def test_audio_lost_during_a_capture_discards_only_that_turn(self):
         partial = [frame(COMMAND) for _ in range(4)]
-        items = [frame(.9), *partial, "gap:input_overflow", *utterance(), *wake_turn()]
+        items = [frame(.9), *partial, "gap:input_overflow:0.6", *utterance(), *wake_turn()]
         status, output, errors = self.run_with([GapMicrophone(items)], ["Hello there."])
         self.assertEqual(status, 0)
-        self.assertIn("Audio was lost (input overflow: the audio callback ran late, likely CPU load) during a capture; "
-                      "this turn was discarded", errors)
+        self.assertIn("Audio was lost (input overflow: the audio callback ran late, likely CPU load; about 600 ms) "
+                      "during a capture; this turn was discarded", errors)
         self.assertEqual(self.recognizer.transcribe.call_count, 1)  # Only the later, complete turn.
+
+    def test_a_small_loss_keeps_the_capture_and_says_how_much(self):
+        # Live: an overflow while Aqua spoke cost a spoken answer. A few lost blocks keep the capture.
+        partial = [frame(COMMAND) for _ in range(4)]
+        items = [frame(.9), *partial, "gap:input_overflow:0.04", *utterance(), *wake_turn()]
+        status, output, errors = self.run_with([GapMicrophone(items)], ["Hello there.", "Hello again."])
+        self.assertEqual(status, 0)
+        self.assertNotIn("discarded", errors)
+        self.assertIn("about 40 ms of audio lost during a capture; the capture continues", output)
+        self.assertEqual(self.recognizer.transcribe.call_count, 2)
 
     def test_a_gap_while_idle_is_not_an_error(self):
         items = ["gap:queue_full", frame(), *wake_turn()]

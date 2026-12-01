@@ -210,14 +210,30 @@ class MicrophoneStreamTests(unittest.TestCase):
             self.assertIsNotNone(stream.read_frame(0))  # The stream keeps working.
             stream.resume()
 
+    def test_an_overflow_says_how_much_audio_was_lost(self):
+        from types import SimpleNamespace
+        with MicrophoneStream() as stream:
+            rate = stream.native_sample_rate
+            stream._callback(np.zeros(512, dtype=np.int16).tobytes(), 512, SimpleNamespace(inputBufferAdcTime=10.0),
+                             False)
+            late = 10.0 + 512 / rate + .08  # 80 ms of audio never arrived.
+            stream._callback(np.zeros(512, dtype=np.int16).tobytes(), 512, SimpleNamespace(inputBufferAdcTime=late),
+                             True)
+            self.assertEqual(stream.take_gap(), "input_overflow")
+            self.assertAlmostEqual(stream.take_gap_seconds(), .08, places=3)
+            self.assertAlmostEqual(stream.lost_seconds, .08, places=3)
+            self.assertEqual(stream._pcm.qsize(), 2)
+
     def test_input_overflow_is_a_gap_and_incomplete_audio_is_a_failure(self):
         from aqua.audio.streaming import MicrophoneFailure
         with MicrophoneStream() as stream:
             self.feed(stream, status=True)
             self.assertEqual(stream.gaps["input_overflow"], 1)
-            self.assertEqual(stream._pcm.qsize(), 0)  # The late block is dropped, never used.
+            # Audio before the late block was lost; the block itself is good and is kept (live: an answer
+            # spoken just after Aqua's question was lost with it).
+            self.assertEqual(stream._pcm.qsize(), 1)
             self.assertEqual(stream.take_gap(), "input_overflow")
-            self.assertIsNone(stream.read_frame(0))
+            self.assertIsNone(stream.take_gap_seconds())  # No timestamps here: the loss is unknown.
         with MicrophoneStream() as stream:
             stream._callback(b"\x00" * 100, 512, None, False)
             with self.assertRaises(MicrophoneFailure) as caught:

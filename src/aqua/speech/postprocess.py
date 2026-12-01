@@ -141,7 +141,59 @@ def strip_fillers(text: str) -> tuple[str, str | None]:
     return stripped, f"dropped leading filler '{removed}'"
 
 
-def prepare(text: str, *, awaiting_app: bool = False, is_app=None) -> tuple[str, list[str]]:
+def phonetic_key(text: str) -> str:
+    """A rough sound key for app names misheard by speech recognition: "brave", "breathe" and "breath" all give
+    "brf" (th, v, ph and f sound alike to the recogniser); "spot if i" and "spotify" both give "sptf"."""
+    t = re.sub(r"[^a-z]", "", text.casefold())
+    if not t:
+        return ""
+    for old, new in (("ph", "f"), ("th", "f"), ("gh", "g"), ("ck", "k"), ("wr", "r"), ("kn", "n"), ("dg", "j"),
+                     ("q", "k"), ("x", "ks"), ("z", "s"), ("v", "f")):
+        t = t.replace(old, new)
+    t = re.sub(r"c(?=[eiy])", "s", t).replace("c", "k")
+    head, rest = t[0], re.sub(r"[aeiouwyh]", "", t[1:])
+    key = head + rest
+    return re.sub(r"(.)\1+", r"\1", key)
+
+
+# "close breathe" (Brave), "open spot if I" (Spotify): an app command whose app is not a known app.
+_APP_COMMAND = re.compile(r"^(?P<lead>\W*(?:please\s+)?(?:open|close|launch|start|quit|exit|kill|switch\s+to|focus(?:\s+on)?|"
+                          r"bring\s+up|minimi[sz]e|maximi[sz]e|restore|force\s+quit)\s+(?:the\s+)?)(?P<app>[a-z][a-z ]{1,30}?)"
+                          r"(?P<tail>(?:\s+(?:app|browser|window|tabs?))?\W*)$", re.I)
+
+
+def resolve_app_name(spoken: str, candidates, *, running=()) -> tuple[str | None, list[str]]:
+    """(the app the words most likely meant, or None; the apps that sound alike). Confident only when the sound
+    key matches exactly one app, preferring apps that are running."""
+    key = phonetic_key(spoken)
+    if len(key) < 3:  # "all", "it": too short to sound like any app safely.
+        return None, []
+    alike = list(dict.fromkeys(name for name in candidates if phonetic_key(name) == key))
+    alike_running = [name for name in alike if name in set(running)]
+    if len(alike_running) == 1:
+        return alike_running[0], alike
+    if len(alike) == 1:
+        return alike[0], alike
+    return None, alike
+
+
+def fix_app_name(text: str, *, is_app=None, candidates=(), running=()) -> tuple[str, str | None]:
+    """'close breathe' -> 'close Brave' when the spoken name is not a known app but sounds like exactly one
+    running (else installed) app; anything less confident is left for the tools, which ask "Did you mean ...?"."""
+    match = _APP_COMMAND.match(text)
+    if match is None or not candidates:
+        return text, None
+    spoken = match.group("app").strip()
+    if is_app is not None and is_app(spoken) or spoken.casefold() in {name.casefold() for name in candidates}:
+        return text, None
+    name, _alike = resolve_app_name(spoken, candidates, running=running)
+    if name is None:
+        return text, None
+    fixed = f"{match.group('lead')}{name}{match.group('tail')}"
+    return fixed, f"app name: {spoken!r} -> {name!r} (sounds alike)"
+
+
+def prepare(text: str, *, awaiting_app: bool = False, is_app=None, apps=(), running=()) -> tuple[str, list[str]]:
     """The transcript the engine should see, and notes for --diagnostics. Fillers go first, so
     "Well Right meeting at noon into notepad" still gets the write fix."""
     notes = []
@@ -149,6 +201,9 @@ def prepare(text: str, *, awaiting_app: bool = False, is_app=None) -> tuple[str,
     if note:
         notes.append(note)
     text, note = fix_write(text, awaiting_app=awaiting_app, is_app=is_app)
+    if note:
+        notes.append(note)
+    text, note = fix_app_name(text, is_app=is_app, candidates=apps, running=running)
     if note:
         notes.append(note)
     text, note = spoken_numbers(text)

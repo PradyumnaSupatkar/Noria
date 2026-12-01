@@ -28,6 +28,14 @@ from aqua.wake.models import WakeError
 # word. The window opens only once playback has fully finished plus a short
 # tail, counted in microphone frames so Aqua never hears its own last syllable.
 FOLLOW_UP_SECONDS = 3.0
+# A confirmation ("Delete Thesis Abstract? Yes or no.") gets longer: people think before agreeing to an action,
+# and a lost answer means asking again (live: "no answer detected" for a spoken yes).
+CONFIRM_ANSWER_SECONDS = 8.0
+# A short command ("pause", "close Brave") ends after this much silence; longer speech keeps end_silence.
+SHORT_END_SILENCE = .45
+# A gap of up to this much lost audio inside a capture keeps the capture (a few PortAudio blocks during CPU
+# load); a longer one discards it, since words may be missing.
+SMALL_GAP_SECONDS = .25
 FOLLOW_UP_TAIL_SECONDS = .25
 FOLLOW_UP_TAIL_FRAMES = ceil(FOLLOW_UP_TAIL_SECONDS * SAMPLE_RATE / FRAME_SAMPLES)
 # Spoken commands arrive minutes apart; keep the model loaded between them.
@@ -65,6 +73,7 @@ class FrontendEvent:
     duration: float = 0.0
     detector_seconds: float = 0.0
     follow_up: bool = False
+    end_silence: float = 0.0
 
 
 class HandsfreeFrontend:
@@ -108,6 +117,18 @@ class HandsfreeFrontend:
         self._pre_roll.clear()
         self.vad.reset()
 
+    def start_capture(self, *, keep_context: bool = True) -> None:
+        """Start capturing a command now: after the wake word, or on the push-to-talk hotkey."""
+        import numpy as np
+
+        self.collector = UtteranceCollector(self.config)
+        context = (np.concatenate(tuple(self._pre_roll)) if self._pre_roll and keep_context
+                   else np.empty(0, dtype=np.float32))
+        self.collector.begin(context)
+        self.follow_up = False
+        self._pre_roll.clear()
+        self.vad.reset()
+
     def feed(self, frame, *, now: float, keep_context: bool = True) -> FrontendEvent | None:
         """``keep_context=False`` (used while Aqua is speaking) means a wake
         starts a capture without pre-roll, so no playback audio reaches Whisper."""
@@ -119,7 +140,7 @@ class HandsfreeFrontend:
                 return None
             follow_up, self.collector, self.follow_up = self.follow_up, None, False
             return FrontendEvent(event.status, event.samples, event.speech_seconds, event.duration,
-                                 follow_up=follow_up)
+                                 follow_up=follow_up, end_silence=getattr(event, "end_silence", 0.0))
         self._pre_roll.append(frame.copy())
         started = perf_counter()
         detection = self.detector.feed(frame)
@@ -129,12 +150,7 @@ class HandsfreeFrontend:
         if detection.keyword.replace("_", " ").casefold() != "hey aqua":
             raise WakeError("The wake detector returned an unexpected keyword; no turn was activated.")
         self._next_wake = now + self.cooldown
-        self.collector = UtteranceCollector(self.config)
-        context = (np.concatenate(tuple(self._pre_roll)) if self._pre_roll and keep_context
-                   else np.empty(0, dtype=np.float32))
-        self.collector.begin(context)
-        self._pre_roll.clear()
-        self.vad.reset()
+        self.start_capture(keep_context=keep_context)
         return FrontendEvent("wake", detector_seconds=elapsed)
 
 
@@ -148,6 +164,37 @@ def _recording(samples, device_info) -> Recording:
 def _help() -> None:
     print('Say "Hey Aqua", followed by a command or question. No Enter is needed.')
     print("Type /clear, /help, or /quit then Enter; Ctrl+C stops speech, cancels a capture, or exits while idle.")
+
+
+def _answer_window(agent, follow_up: float) -> float:
+    """How long to listen for an answer: longer while a confirmation is waiting for it."""
+    if agent is not None and (getattr(agent, "pending", None) is not None or getattr(agent, "awaiting_phrase", False)):
+        return max(follow_up, CONFIRM_ANSWER_SECONDS)
+    return follow_up
+
+
+class _Preload:
+    """Ollama, the action engine (with its app index) and the model, made ready in the background at startup,
+    so the first command does not pay for loading them (live: ~8 s). The model is loaded with exactly the
+    options every request sends (num_gpu included), so Ollama never reloads it."""
+
+    def __init__(self, start) -> None:
+        import threading
+        self.agent = None
+        self.error = ""
+        self._thread = threading.Thread(target=self._run, args=(start,), name="aqua-preload", daemon=True)
+        self._thread.start()
+
+    def _run(self, start) -> None:
+        try:
+            self.agent = start()
+        except Exception as exc:  # noqa: BLE001 - the first command then starts it the normal way
+            self.error = f"{type(exc).__name__}: {exc}"
+
+    def take(self, timeout: float = 60.0):
+        self._thread.join(timeout)
+        agent, self.agent = self.agent, None
+        return agent
 
 
 def _asked_question(result, agent=None) -> bool:
@@ -174,6 +221,9 @@ def run_handsfree(
     voice_model_dir: Path | None = None, speech_rate: float = 1.0,
     follow_up: float = FOLLOW_UP_SECONDS,
     keep_alive: str = HANDSFREE_KEEP_ALIVE,
+    push_to_talk: str | None = None,
+    preload: bool = False,
+    short_end_silence: float | None = SHORT_END_SILENCE,
     tts_threads: int | None = None,
     llm_threads: int | None = None,
     engine: str = "new",
@@ -200,6 +250,7 @@ def run_handsfree(
         config = UtteranceConfig(
             end_silence=end_silence, initial_timeout=initial_timeout,
             max_utterance=max_utterance, pre_roll=pre_roll, speech_threshold=vad_threshold,
+            short_end_silence=None if short_end_silence is None else min(short_end_silence, end_silence),
         )
         generation = settings if settings is not None else GenerationSettings()
         detector = SherpaWakeDetector(wake_model_dir, threshold=wake_threshold, score=wake_score)
@@ -214,8 +265,30 @@ def run_handsfree(
                                      voice_model_dir=voice_model_dir, speech_rate=speech_rate,
                                      tts_threads=tts_threads)
         commands = ConsoleCommands()
-        # No Ollama request, including metadata, is made until a valid awakened
-        # command survives recognition. A silent idle session stays acoustic-only.
+
+        def start_agent():
+            session = chat._start(model=model, timeout=timeout, settings=generation, keep_alive=keep_alive,
+                                  llm_threads=llm_threads)
+            if session is None:
+                return None
+            client, settings_used = session
+            made = chat._start_agent(client, model=model, settings=settings_used, max_turns=max_turns,
+                                     max_chars=max_chars, lookup=lookup, **({} if memory else {"memory": False}))
+            if made is not None and hasattr(client, "preload"):
+                client.preload(model, settings_used)  # Load the model now, with the options every request uses.
+            return made
+
+        # The model and the engine load in the background while Aqua listens for the wake word (only Aqua's own
+        # setup is sent to the local Ollama; no audio or text leaves the microphone loop until a command).
+        warmup = _Preload(start_agent) if preload else None
+        hotkey = None
+        if push_to_talk:
+            from aqua.audio.hotkey import PushToTalk
+            hotkey = PushToTalk(push_to_talk).start()
+            if hotkey.error:
+                print(f"Push-to-talk is off: {hotkey.error}.", file=sys.stderr)
+                hotkey = None
+        turn = {}                   # Latency parts of the current turn (--diagnostics).
         wake_started = 0.0
         vad_started = False
         follow_up_due = False       # Aqua asked a question; open the window after playback.
@@ -260,19 +333,35 @@ def run_handsfree(
                                 microphone.resume()
                                 print('Listening for "Hey Aqua"...', flush=True)
                                 continue
+                            if hotkey is not None and hotkey.pressed() and not frontend.active:
+                                # Push-to-talk: exactly like the wake word, without it.
+                                silence("Speech stopped.")
+                                follow_up_due = False
+                                frontend.start_capture(keep_context=False)
+                                wake_started, vad_started = perf_counter(), False
+                                print("Push-to-talk.\nListening...", flush=True)
+                                continue
                             frame = microphone.read_frame(timeout=.1)
                             gap = take_gap() if (take_gap := getattr(microphone, "take_gap", None)) else None
                             if gap is not None:
-                                # Audio was dropped (the input callback ran late, or the queue was full):
-                                # never stitch a capture across it, and never send it to the recogniser.
+                                # Audio was lost (the input callback ran late, or the queue was full). A small
+                                # loss inside a capture is kept (the late block itself is good); a larger one,
+                                # or a full queue, discards it, since words may be missing.
                                 where = _where(speaking(), frontend.active)
-                                if frontend.active:
-                                    print(f"Audio was lost ({GAP_TEXT[gap]}{_status(microphone)}) {where}; this turn was discarded. "
-                                          "Please say it again.", file=sys.stderr, flush=True)
-                                elif diagnostics:
-                                    print(f"Microphone: audio gap ({GAP_TEXT[gap]}{_status(microphone)}) {where}.", flush=True)
-                                frontend.reset()
-                                continue
+                                lost = getattr(microphone, "take_gap_seconds", lambda: None)()
+                                amount = f"about {lost * 1000:.0f} ms" if lost is not None else "an unknown amount"
+                                small = gap == "input_overflow" and (lost is None or lost <= SMALL_GAP_SECONDS)
+                                if frontend.active and not small:
+                                    print(f"Audio was lost ({GAP_TEXT[gap]}; {amount}{_status(microphone)}) {where}; "
+                                          "this turn was discarded. Please say it again.", file=sys.stderr, flush=True)
+                                    frontend.reset()
+                                    continue
+                                if frontend.active or diagnostics:
+                                    print(f"Microphone: {GAP_TEXT[gap]}; {amount} of audio lost {where}"
+                                          f"{'; the capture continues' if frontend.active else ''}.", flush=True)
+                                if not frontend.active:
+                                    frontend.reset()
+                                    continue
                             if frame is None:
                                 continue
                             playing = speaking()
@@ -290,14 +379,19 @@ def run_handsfree(
                                     if follow_up:
                                         follow_up_due, tail_frames = True, FOLLOW_UP_TAIL_FRAMES
                                     continue
+                            if frame is None:
+                                continue
                             if follow_up_due and not playing and not frontend.active:
                                 if tail_frames > 0:
                                     tail_frames -= 1
                                 else:
                                     follow_up_due = False
-                                    frontend.arm_follow_up(follow_up)
+                                    window = _answer_window(agent, follow_up)
+                                    frontend.arm_follow_up(window)
                                     wake_started, vad_started = perf_counter(), False
                                     print("Listening for your answer...", flush=True)
+                                    if diagnostics:
+                                        print(f"Answer window: {window:g}s", flush=True)
                             event = frontend.feed(frame, now=perf_counter(), keep_context=not playing)
                         except KeyboardInterrupt:
                             if speaking() and not frontend.active:
@@ -355,16 +449,20 @@ def run_handsfree(
                                 continue
                             print("Speech ended.", flush=True)
                             recording = _recording(event.samples, microphone.device_info)
+                            asr_started = perf_counter()
                             transcript = chat._transcribe_recording(
                                 recognizer, recording, capture_seconds=capture_seconds,
                                 gain_db=gain_db, language=language, hotwords=hotwords,
                                 diagnostics=diagnostics, text_transform=command_text,
                             )
+                            turn = {"end_of_speech": event.end_silence, "asr": perf_counter() - asr_started}
                             reason = transcript_rejection_reason(recording, transcript)
                             if reason is not None:
                                 clear_consent()
                                 print(f"Skipped: {reason}.")
                                 continue
+                            if agent is None and warmup is not None:
+                                agent, warmup = warmup.take(), None  # Ready in the background since startup.
                             if agent is None:
                                 session = chat._start(model=model, timeout=timeout, settings=generation,
                                                       keep_alive=keep_alive, llm_threads=llm_threads)
@@ -379,6 +477,11 @@ def run_handsfree(
                             spoken = chat.prepare_spoken(transcript.text, agent, diagnostics=diagnostics)
                             result = chat._respond_agent(agent, spoken, diagnostics=diagnostics,
                                                          speaker=speaker, wait_for_speech=False)
+                            turn["engine"] = getattr(agent, "last_engine_seconds", 0.0)
+                            if diagnostics:
+                                to_action = turn["end_of_speech"] + turn["asr"] + turn["engine"]
+                                print(f"Turn: end of speech {turn['end_of_speech']:.2f}s + ASR {turn['asr']:.2f}s + "
+                                      f"engine {turn['engine']:.3f}s = {to_action:.2f}s from end of speech to action")
                             # Playback may continue; the loop resumes wake-only listening meanwhile.
                             report_speech = diagnostics and speaker is not None
                             if follow_up and _asked_question(result, agent):
@@ -422,4 +525,6 @@ def run_handsfree(
         return 0
     finally:
         chat._close_speaker(speaker)
+        if "hotkey" in locals() and hotkey is not None:
+            hotkey.close()
 
