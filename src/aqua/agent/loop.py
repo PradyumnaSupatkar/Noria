@@ -754,6 +754,15 @@ class AgentEngine:
                 # "open youtube": a website, never an app the PC does not have or the YouTube
                 # control tool (live: three wrong routes). The browser preference applies.
                 return self._host_call(text, "open_url", {"url": site[1], "request": "asked"}, ("web",), emit, result)
+        if "set_field" in self.registry.names and not wants_no_action(text) and not wants_explanation(text):
+            from aqua.tools.ui import window_route
+            window_command = window_route(text)
+            if window_command is not None:
+                # "scroll down in Settings", "search bluetooth in settings": the words name the tool and
+                # every argument, so the host calls it (live and benchmark: the model refused to scroll,
+                # or opened the Bluetooth page instead of searching).
+                tool_name, args = window_command
+                return self._host_call(text, tool_name, {**args, "request": "asked"}, ("ui",), emit, result)
         names = select_tools(text, self.registry, negation_guard=self.guards.negation_guard,
                              question_guard=self.guards.question_guard, previous=self._last_groups,
                              video_active=self._video_active())

@@ -927,6 +927,44 @@ scroll = Tool(
 )
 
 
+# -- explicit window commands the host routes itself -----------------------------------------------
+
+_LEAD = r"^\W*(?:(?:hey\s+)?aqua\W+)?(?:please\s+)?(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?"
+_WINDOW = r"(?:\s+(?:in|on)\s+(?:the\s+)?(?P<window>[\w &'.+-]{2,40}?)(?:\s+(?:window|app))?)?"
+_SCROLL_ROUTE = re.compile(_LEAD + r"scroll\s+(?P<direction>up|down|left|right)(?:\s+(?:a\s+(?:bit|little)|some(?:\s+more)?|"
+                           r"more|again))?" + _WINDOW + r"\W*$", re.I)
+_SEARCH_SETTINGS = re.compile(_LEAD + r"search\s+(?:for\s+)?(?P<text>.{1,80}?)\s+in\s+(?:the\s+)?(?:windows\s+)?settings"
+                              r"(?:\s+(?:app|window))?\W*$", re.I)
+_PUT_IN_FIELD = re.compile(_LEAD + r"(?:put|type|enter|write)\s+(?P<text>.{1,120}?)\s+(?:in|into)\s+(?:the\s+)?"
+                           r"(?P<field>[\w &'-]{2,40}?)\s+(?:box|field|text\s+box)" + _WINDOW + r"\W*$", re.I)
+
+
+def window_route(text: str) -> tuple[str, dict] | None:
+    """(tool, args) for an explicit window command whose words already say everything: "scroll down
+    (in Settings)", "search bluetooth in settings", "put display in the Find a setting box in Settings".
+    The host runs it through the usual policy, so nothing is decided by the model. None otherwise."""
+    text = " ".join(text.replace("\u2019", "'").split())
+    match = _SCROLL_ROUTE.match(text)
+    if match:
+        args = {"direction": match.group("direction").casefold()}
+        if match.group("window"):
+            args["window"] = match.group("window")
+        return "scroll", args
+    match = _SEARCH_SETTINGS.match(text) or _PUT_IN_FIELD.match(text)
+    if match is None:
+        return None
+    from .input import vague_payload
+    value = match.group("text").strip().strip("\"'")
+    if not value or vague_payload(value):
+        return None  # "put that in the search box": what "that" is stays the model's question.
+    if match.re is _SEARCH_SETTINGS:
+        return "set_field", {"field": "Search", "text": value, "window": "Settings"}
+    args = {"field": match.group("field").strip(), "text": value}
+    if match.group("window"):
+        args["window"] = match.group("window")
+    return "set_field", args
+
+
 # -- press_shortcut ------------------------------------------------------------------------------
 
 _KEY_NAMES = {"control": "ctrl", "ctl": "ctrl", "ctrl": "ctrl", "alt": "alt", "option": "alt", "shift": "shift",

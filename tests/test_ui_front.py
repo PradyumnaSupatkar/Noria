@@ -7,7 +7,7 @@ import unittest
 
 from aqua.tools.fake import FakeDesktop
 from aqua.tools.ui import (bring_forward, click, humanize, open_app, press_shortcut, read_window, scroll, set_field,
-                           visible_names)
+                           visible_names, window_route)
 
 from action_core_helpers import call, make_engine
 
@@ -188,7 +188,7 @@ class HonestFailureTests(unittest.TestCase):
         desktop, _ = desktop_with(("Settings", "systemsettings.exe", SETTINGS_UI))
         engine, _, model = make_engine("The available tools do not support scrolling.",
                                        "The available tools do not support scrolling.", desktop=desktop)
-        result = engine.respond("scroll down in the settings window")
+        result = engine.respond("please scroll the settings page down")
         self.assertNotIn("do not support", result.text)
         self.assertIn("scroll", " ".join(model.requests[1]["tools"]))
 
@@ -202,6 +202,45 @@ class HonestFailureTests(unittest.TestCase):
         names = visible_names(engine.context.ui_reads[handles["Untitled - Notepad"]])
         self.assertEqual(names[:2], ["File", "View"])
         self.assertNotIn("Minimize", names)
+
+
+class WindowRouteTests(unittest.TestCase):
+    """Explicit window commands are run by the host (benchmark: the model refused to scroll Settings,
+    opened the Bluetooth page for "search bluetooth in settings", and only talked about a box)."""
+
+    def test_the_route_reads_every_argument_from_the_words(self):
+        self.assertEqual(window_route("scroll down"), ("scroll", {"direction": "down"}))
+        self.assertEqual(window_route("Scroll up a bit in the Settings window"),
+                         ("scroll", {"direction": "up", "window": "Settings"}))
+        self.assertEqual(window_route("search bluetooth in settings"),
+                         ("set_field", {"field": "Search", "text": "bluetooth", "window": "Settings"}))
+        self.assertEqual(window_route("put display in the Find a setting box in Settings"),
+                         ("set_field", {"field": "Find a setting", "text": "display", "window": "Settings"}))
+
+    def test_anything_less_explicit_stays_with_the_model(self):
+        for text in ("put that in the search box", "scroll down and click next", "search for weather in London",
+                     "how do I scroll down in settings", "type something into the subject field"):
+            with self.subTest(text=text):
+                self.assertIsNone(window_route(text))
+
+    def test_scroll_down_in_settings_scrolls_without_asking_the_model(self):
+        desktop, handles = desktop_with(("Settings", "systemsettings.exe", SETTINGS_UI))
+        engine, _, model = make_engine("I cannot scroll there.", desktop=desktop)
+        result = engine.respond("scroll down in the Settings window")
+        self.assertEqual(model.requests, [])
+        self.assertIn(("scroll", handles["Settings"]), [effect[:2] for effect in desktop.ui_effects])
+        self.assertIn("scrolled", result.text.casefold())
+
+    def test_search_in_minimised_settings_restores_it_and_fills_the_search_box(self):
+        desktop, handles = desktop_with(("Settings", "systemsettings.exe", SETTINGS_UI))
+        desktop.show(handles["Settings"], "minimise")
+        engine, _, model = make_engine([call("open_settings", page="bluetooth")], "Opened Bluetooth.", desktop=desktop)
+        engine.respond("search bluetooth in settings")
+        self.assertEqual(model.requests, [])
+        self.assertEqual(desktop.settings_opened, [])
+        self.assertFalse(desktop.window(handles["Settings"]).minimized)
+        field = next(c for c in desktop.controls[handles["Settings"]] if c.get("control_type") == "Edit")
+        self.assertEqual(field["text"], "bluetooth")
 
 
 class SettingsHomeTests(unittest.TestCase):
