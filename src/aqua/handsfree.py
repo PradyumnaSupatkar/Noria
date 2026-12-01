@@ -283,11 +283,9 @@ def run_handsfree(
         warmup = _Preload(start_agent) if preload else None
         hotkey = None
         if push_to_talk:
-            from aqua.audio.hotkey import PushToTalk
-            hotkey = PushToTalk(push_to_talk).start()
-            if hotkey.error:
-                print(f"Push-to-talk is off: {hotkey.error}.", file=sys.stderr)
-                hotkey = None
+            from aqua.audio.hotkey import start_push_to_talk
+            hotkey, note = start_push_to_talk(push_to_talk)
+            print(note, file=sys.stderr if hotkey is None else sys.stdout, flush=True)
         turn = {}                   # Latency parts of the current turn (--diagnostics).
         wake_started = 0.0
         vad_started = False
@@ -339,7 +337,7 @@ def run_handsfree(
                                 follow_up_due = False
                                 frontend.start_capture(keep_context=False)
                                 wake_started, vad_started = perf_counter(), False
-                                print("Push-to-talk.\nListening...", flush=True)
+                                print(f"Push-to-talk ({hotkey.label}).\nListening...", flush=True)
                                 continue
                             frame = microphone.read_frame(timeout=.1)
                             gap = take_gap() if (take_gap := getattr(microphone, "take_gap", None)) else None
@@ -422,6 +420,7 @@ def run_handsfree(
                             print("Wake word detected.\nListening...", flush=True)
                             if diagnostics:
                                 print(f"Wake detector: {event.detector_seconds:.4f}s on triggering frame; CPU; cooldown {wake_cooldown:g}s")
+                                print(f"Push-to-talk: {hotkey.label if hotkey is not None else 'off'}")
                             continue
                         if event.follow_up and event.status == "no_speech":
                             if agent is not None and getattr(agent, "awaiting_phrase", False) is True:

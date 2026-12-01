@@ -141,6 +141,30 @@ class PushToTalkTests(unittest.TestCase):
         self.assertTrue(frontend.active)
         self.assertFalse(frontend.follow_up)
 
+    def test_auto_uses_the_first_hotkey_that_registers(self):
+        from unittest.mock import patch
+        from aqua.audio import hotkey as module
+
+        def fake(taken):
+            class Fake(module.PushToTalk):
+                def start(self):
+                    self.error = "already used by another program" if self.hotkey in taken else ""
+                    return self
+            return Fake
+
+        with patch.object(module, "PushToTalk", fake({"ctrl+alt+space"})):
+            active, note = module.start_push_to_talk("auto")
+            self.assertEqual(active.label, "Ctrl+Alt+Q")
+            self.assertIn("Push-to-talk: Ctrl+Alt+Q", note)
+        with patch.object(module, "PushToTalk", fake(set(module.AUTO_HOTKEYS))):
+            active, note = module.start_push_to_talk("auto")
+            self.assertIsNone(active)
+            self.assertIn("Ctrl+Alt+F9", note)
+        with patch.object(module, "PushToTalk", fake({"ctrl+alt+space"})):
+            active, note = module.start_push_to_talk("ctrl+alt+space")
+            self.assertIsNone(active)  # An explicit choice is not replaced by another combination.
+        self.assertEqual(module.start_push_to_talk(None), (None, "Push-to-talk: off."))
+
 
 if __name__ == "__main__":
     unittest.main()

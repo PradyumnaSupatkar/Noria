@@ -8,6 +8,8 @@ this one registered combination.
 import threading
 
 DEFAULT_HOTKEY = "ctrl+alt+space"
+# "auto": the first of these that no other program holds (Ctrl+Alt+Space is often taken).
+AUTO_HOTKEYS = ("ctrl+alt+space", "ctrl+alt+q", "ctrl+alt+f9")
 _MODIFIERS = {"ctrl": 0x2, "control": 0x2, "alt": 0x1, "shift": 0x4, "win": 0x8}
 _KEYS = {"space": 0x20, "enter": 0x0D, "tab": 0x09, "home": 0x24, "end": 0x23, "insert": 0x2D, "pause": 0x13,
          "scrolllock": 0x91, **{f"f{n}": 0x6F + n for n in range(1, 13)}}
@@ -83,6 +85,10 @@ class PushToTalk:
         finally:
             user32.UnregisterHotKey(None, 1)
 
+    @property
+    def label(self) -> str:
+        return "+".join(part.capitalize() if len(part) > 1 else part.upper() for part in self.hotkey.split("+"))
+
     def close(self) -> None:
         if self._thread_id is not None:
             try:
@@ -90,3 +96,17 @@ class PushToTalk:
                 ctypes.windll.user32.PostThreadMessageW(self._thread_id, WM_QUIT, 0, 0)
             except (AttributeError, OSError):
                 pass
+
+
+def start_push_to_talk(choice: str | None) -> tuple["PushToTalk | None", str]:
+    """(the registered hotkey or None, a line saying which is active or why none is). ``choice``: "auto" tries
+    AUTO_HOTKEYS in order and keeps the first that registers; a combination tries only that; None is off."""
+    if not choice:
+        return None, "Push-to-talk: off."
+    tried = []
+    for keys in (AUTO_HOTKEYS if choice == "auto" else (choice,)):
+        hotkey = PushToTalk(keys).start()
+        if not hotkey.error:
+            return hotkey, f"Push-to-talk: {hotkey.label} (press it instead of saying the wake phrase)."
+        tried.append(f"{hotkey.label} ({hotkey.error})")
+    return None, "Push-to-talk is off: " + "; ".join(tried) + "."

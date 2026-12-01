@@ -85,6 +85,8 @@ HANDSFREE_KEEP_ALIVE = "30m"
 def _push_to_talk(value: str) -> str | None:
     if value.strip().casefold() in {"off", "none", "no"}:
         return None
+    if value.strip().casefold() == "auto":
+        return "auto"
     from aqua.audio.hotkey import parse_hotkey
     try:
         parse_hotkey(value)
@@ -346,8 +348,9 @@ def _parser() -> argparse.ArgumentParser:
     handsfree.add_argument("--follow-up", type=_follow_up_seconds, default=3.0, metavar="SECONDS",
                            help="after Aqua asks a question, listen this long for an answer without the wake word; 0 disables; default: 3 "
                                 "(a yes/no confirmation always gets at least 8)")
-    handsfree.add_argument("--push-to-talk", type=_push_to_talk, default="ctrl+alt+space", metavar="KEYS|off",
-                           help="global hotkey that starts listening like the wake word; off disables; default: ctrl+alt+space")
+    handsfree.add_argument("--push-to-talk", type=_push_to_talk, default="auto", metavar="KEYS|auto|off",
+                           help="global hotkey that starts listening like the wake word; auto (default) uses the first "
+                                "free one of ctrl+alt+space, ctrl+alt+q, ctrl+alt+f9; off disables")
     return parser
 
 
