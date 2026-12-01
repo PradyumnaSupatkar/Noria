@@ -119,8 +119,8 @@ def grounded(args: dict, context: ToolContext) -> dict:
         if pattern.search(request):
             args["when"] = value
             break
-    if args.get("folder") and not _said(args["folder"], said) and not re.search(r"[\\/:]", str(args["folder"])):
-        args.pop("folder")
+    if args.get("folder") and not _said(args["folder"], said):
+        args.pop("folder")  # A path too (benchmark: an unsaid "Documents\Taxes" hid the file in Downloads).
     if args.get("kind"):
         from aqua.files.disk import KIND_WORDS
         kind_words = {word for word, kind in KIND_WORDS.items() if kind == args["kind"]} | {args["kind"]}

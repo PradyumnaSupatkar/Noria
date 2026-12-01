@@ -54,6 +54,8 @@ class ToolContext:
     file_last: list = field(default_factory=list)
     file_choices: list = field(default_factory=list)
     file_memo: dict = field(default_factory=dict)
+    # The last web page read (aqua.tools.page): url, title, payment flag and its elements' ids and names.
+    page: object = None
 
     def begin_request(self, request: str = "", earlier: tuple[str, ...] = ()) -> None:
         self.launches.clear()

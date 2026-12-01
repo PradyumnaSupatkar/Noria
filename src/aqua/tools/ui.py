@@ -1033,10 +1033,13 @@ def _keys_check(args: dict, context: ToolContext):
         return deny("Aqua never presses Windows-key shortcuts (such as Win+R).")
     if keys and {"ctrl", "alt"} <= set(keys) and keys[-1] in {"delete", "end"}:
         return deny("Aqua never presses Ctrl+Alt+Del.")
-    if not keys or combo not in SHORTCUTS:
-        return deny(f"{args['keys']} is not a shortcut Aqua presses. It presses common ones such as Ctrl+S, Ctrl+Z, "
-                    "Ctrl+F, Ctrl+T, Escape, Tab and the arrow keys.")
     window = _shortcut_window(args, context)
+    from .appcmd import APP_SHORTCUTS
+    app_keys = APP_SHORTCUTS.get(window.process.casefold(), frozenset()) if window is not None else frozenset()
+    if not keys or (combo not in SHORTCUTS and combo not in app_keys):
+        return deny(f"{args['keys']} is not a shortcut Aqua presses. It presses common ones such as Ctrl+S, Ctrl+Z, "
+                    "Ctrl+F, Ctrl+T, Escape, Tab and the arrow keys, and a few documented ones per app (VS Code's "
+                    "Ctrl+Shift+P).")
     if args.get("window") and any(context.desktop.is_terminal(w) for w in find_windows(context.desktop, args["window"])):
         return deny("Aqua does not press shortcuts in terminals or the window it is running in.")
     if window is None:

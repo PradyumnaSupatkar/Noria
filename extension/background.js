@@ -1,4 +1,6 @@
-// Aqua Browser Bridge: lets Aqua on this PC control YouTube through the page's own player.
+// Aqua Browser Bridge: lets Aqua on this PC control YouTube through the page's own player, and read and
+// use ordinary web pages (links, buttons, fields) in the front tab. Aqua's own Python policy decides every
+// click and fill before it is sent; the page scripts below only ever read names, never what a field holds.
 // Messages come only from Aqua's native host (com.aqua.browser_bridge); nothing here listens to
 // web pages, and every command is checked against a fixed list before it runs.
 
@@ -11,6 +13,7 @@ const ACTIONS = new Set([
   "volume", "mute", "search", "play_result", "now_playing", "skip_ad", "play_latest",
 ]);
 const MAX_TEXT = 200;
+const WEB_ACTIONS = new Set(["read_page", "click_page", "fill_page", "scroll_page", "navigate"]);
 
 // Connection lifetime. An open native port keeps the service worker running; the host itself
 // waits for Aqua (retrying its pipe), so start order does not matter. If the port fails (host not
@@ -85,6 +88,8 @@ async function onMessage(message) {
       reply(id, {ok: true, result: {tab: describe(await newestYouTubeTab())}});
     } else if (message.cmd === "youtube") {
       reply(id, {ok: true, result: await youtube(String(message.action || ""), message.args || {})});
+    } else if (message.cmd === "web") {
+      reply(id, {ok: true, result: await web(String(message.action || ""), message.args || {})});
     } else {
       reply(id, {ok: false, error: "unknown command"});
     }
@@ -219,6 +224,194 @@ async function youtube(action, args) {
     if (win.state === "fullscreen") await chrome.windows.update(best.tab.windowId, {state: "maximized"});
   }
   return result || {error: "no_result"};
+}
+
+// -- ordinary web pages ----------------------------------------------------------------------------------
+
+async function frontTab() {
+  const [tab] = await chrome.tabs.query({active: true, lastFocusedWindow: true});
+  return tab || null;
+}
+
+async function web(action, args) {
+  if (!WEB_ACTIONS.has(action)) throw new Error("unknown action");
+  let tab = await frontTab();
+  if (action === "navigate") {
+    const url = String(args.url || "");
+    if (!/^https?:\/\//i.test(url)) return {error: "bad_url"};
+    if (tab && !/^(chrome|brave|edge|about|devtools):/i.test(tab.url || "") ) await chrome.tabs.update(tab.id, {url});
+    else tab = await chrome.tabs.create({url, active: true});
+    await waitForLoad(tab.id);
+    const now = await chrome.tabs.get(tab.id);
+    return {done: "navigate", url: String(now.url || url).slice(0, 500), title: String(now.title || "").slice(0, MAX_TEXT)};
+  }
+  if (!tab || !/^https?:\/\//i.test(tab.url || "")) return {error: "no_page"};
+  const before = tab.url;
+  const [injection] = await chrome.scripting.executeScript({
+    target: {tabId: tab.id}, world: "ISOLATED", func: pageAction, args: [action, args],
+  });
+  const result = injection ? injection.result : null;
+  if (result && result.clicked) {
+    // The click runs just after the script returned; wait for a new address (a full load or in-page routing).
+    let now = await chrome.tabs.get(tab.id);
+    for (let i = 0; i < 32 && (now.url === before || now.status !== "complete"); i++) {
+      await new Promise((done) => setTimeout(done, 250));
+      now = await chrome.tabs.get(tab.id);
+    }
+    if (now.url !== before) {
+      await new Promise((done) => setTimeout(done, 600));  // The new page's title settles.
+      now = await chrome.tabs.get(tab.id);
+      result.url = String(now.url || "").slice(0, 500);
+      result.title = String(now.title || "").slice(0, MAX_TEXT);
+    }
+    delete result.clicked;
+  }
+  return result || {error: "no_result"};
+}
+
+// Runs in the page (isolated world). Names of links, buttons, fields and headings only: never what a field
+// holds. Sensitive fields (passwords, cards, codes, bank details) are never filled, here as in Aqua's policy.
+async function pageAction(action, args) {
+  const LIMIT = 120, MAX = 150;
+  const text = (value) => String(value == null ? "" : value).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, LIMIT);
+  const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+  const visible = (el) => {
+    if (!el || !el.getClientRects().length) return false;
+    const style = getComputedStyle(el);
+    return style.visibility !== "hidden" && style.display !== "none";
+  };
+  const SENSITIVE = /pass(word|code)?|pwd|card|cc-|cvv|cvc|csc|security.?code|otp|one.?time|verification.?code|2fa|iban|swift|routing|account.?(number|no)|sort.?code|bank|\bpin\b|ssn|social.?security|expir/i;
+  const sensitive = (el) => {
+    if (!el || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return false;
+    const type = (el.getAttribute("type") || "").toLowerCase();
+    if (type === "password") return true;
+    const hints = [el.getAttribute("autocomplete"), el.name, el.id, el.getAttribute("aria-label"),
+                   el.getAttribute("placeholder"), labelOf(el)].join(" ");
+    return /^(cc-|one-time-code|current-password|new-password)/i.test(el.getAttribute("autocomplete") || "") ||
+      SENSITIVE.test(hints);
+  };
+  function labelOf(el) {
+    if (el.labels && el.labels.length) return text(el.labels[0].textContent);
+    const by = el.getAttribute("aria-labelledby");
+    if (by) return text(by.split(/\s+/).map((id) => (document.getElementById(id) || {}).textContent || "").join(" "));
+    return "";
+  }
+  const nameOf = (el) => {
+    const tag = el.tagName;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) {
+      const type = (el.getAttribute("type") || "").toLowerCase();
+      if (/^(submit|button|reset)$/.test(type)) return text(el.value || el.getAttribute("aria-label"));  // a button's caption
+      return text(el.getAttribute("aria-label") || labelOf(el) || el.getAttribute("placeholder") || el.name || el.id);
+    }
+    return text(el.getAttribute("aria-label") || el.innerText || el.getAttribute("title") || el.getAttribute("alt"));
+  };
+  const roleOf = (el) => {
+    const tag = el.tagName, role = el.getAttribute("role");
+    if (/^H[1-3]$/.test(tag)) return "heading";
+    if (tag === "A") return "link";
+    if (tag === "SELECT") return "select";
+    if (tag === "TEXTAREA") return "field";
+    if (tag === "INPUT") {
+      const type = (el.getAttribute("type") || "text").toLowerCase();
+      if (/^(submit|button|reset|image)$/.test(type)) return "button";
+      if (/^(checkbox|radio)$/.test(type)) return type;
+      if (/^(hidden|file)$/.test(type)) return "";
+      return "field";
+    }
+    if (tag === "BUTTON" || role === "button") return "button";
+    if (role === "link") return "link";
+    if (role === "textbox" || role === "searchbox" || role === "combobox" || el.isContentEditable) return "field";
+    return "";
+  };
+  const collect = () => {
+    const out = [], seen = new Set();
+    const nodes = document.querySelectorAll('a[href], button, input, textarea, select, [role=button], [role=link], ' +
+                                            '[role=textbox], [role=searchbox], [role=combobox], h1, h2, h3');
+    for (const el of nodes) {
+      if (out.length >= MAX) break;
+      const role = roleOf(el);
+      if (!role || !visible(el) || el.closest("[aria-hidden=true]")) continue;
+      const name = nameOf(el);
+      if (!name || seen.has(role + name)) continue;
+      seen.add(role + name);
+      if (!el.dataset.aquaId) el.dataset.aquaId = String(Math.random()).slice(2, 10);
+      const row = {id: el.dataset.aquaId, role, name};
+      if (role === "field") { row.sensitive = sensitive(el); row.type = (el.getAttribute("type") || el.tagName).toLowerCase(); }
+      if (role === "link") {
+        try { const url = new URL(el.href, location.href); row.href = (url.host + url.pathname).slice(0, 120); } catch (e) {}
+      }
+      out.push(row);
+    }
+    return out;
+  };
+  const page = () => {
+    const words = (location.host + location.pathname + " " + document.title).toLowerCase();
+    const cardFields = [...document.querySelectorAll("input")].some((el) => visible(el) && sensitive(el) &&
+      /card|cc-|cvv|cvc|iban|account/i.test([el.getAttribute("autocomplete"), el.name, el.id, el.getAttribute("placeholder")].join(" ")));
+    return {url: location.href.slice(0, 500), title: text(document.title),
+            payment: cardFields || /checkout|payment|\bpay\b|billing|\bbank|netbanking|banking|wallet/.test(words)};
+  };
+  const findTarget = async () => {
+    const want = text(args.target).toLowerCase();
+    for (let i = 0; i < 20; i++) {
+      const rows = collect();
+      const byId = args.id ? document.querySelector('[data-aqua-id="' + String(args.id).replace(/[^0-9]/g, "") + '"]') : null;
+      if (byId) return byId;
+      const exact = rows.find((row) => row.name.toLowerCase() === want);
+      const loose = exact || rows.find((row) => want && row.name.toLowerCase().includes(want));
+      if (loose) return document.querySelector('[data-aqua-id="' + loose.id + '"]');
+      await sleep(250);
+    }
+    return null;
+  };
+
+  if (action === "read_page") {
+    let rows = collect();
+    for (let i = 0; i < 8 && rows.filter((row) => row.role !== "heading").length < 3; i++) {  // Pages render late.
+      await sleep(250);
+      rows = collect();
+    }
+    if (args.wait) {
+      for (let i = 0; i < 16 && !rows.some((row) => row.name.toLowerCase().includes(String(args.wait).toLowerCase())); i++) {
+        await sleep(250);
+        rows = collect();
+      }
+    }
+    return {done: "read_page", ...page(), elements: rows, truncated: rows.length >= MAX};
+  }
+  if (action === "scroll_page") {
+    const before = window.scrollY;
+    const step = Math.round(window.innerHeight * 0.85) * (args.direction === "up" ? -1 : 1);
+    window.scrollBy({top: step, behavior: "instant"});
+    await sleep(150);
+    return {done: "scroll_page", direction: args.direction === "up" ? "up" : "down", moved: window.scrollY !== before};
+  }
+  const target = await findTarget();
+  if (!target) return {error: "not_found"};
+  const name = nameOf(target), role = roleOf(target);
+  if (action === "click_page") {
+    target.scrollIntoView({block: "center"});
+    // Clicked after this script returns: a link that leaves the page would otherwise end the script first.
+    setTimeout(() => target.click(), 30);
+    return {done: "click_page", name, role, clicked: true};
+  }
+  if (action === "fill_page") {
+    if (role !== "field") return {error: "not_a_field", name};
+    if (sensitive(target) || page().payment) return {error: "sensitive", name};
+    const value = String(args.text || "").slice(0, 500);
+    target.focus();
+    if (target.isContentEditable) {
+      target.textContent = value;
+    } else {
+      const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(target), "value").set;
+      setter.call(target, value);
+    }
+    target.dispatchEvent(new Event("input", {bubbles: true}));
+    target.dispatchEvent(new Event("change", {bubbles: true}));
+    const now = target.isContentEditable ? target.textContent : target.value;
+    return {done: "fill_page", name, matches: now === value};
+  }
+  return {error: "unknown action"};
 }
 
 // Runs inside a YouTube results or channel page: the videos listed, with their upload age. Self-contained:

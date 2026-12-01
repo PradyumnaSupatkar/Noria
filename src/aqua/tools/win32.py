@@ -378,6 +378,21 @@ class Win32Desktop(Desktop):
                 entries.append(AppEntry(link.stem, str(link), "shortcut", target))
         return entries
 
+    def open_in_editor(self, entry: AppEntry, paths: list[str]) -> None:
+        """VS Code's own Code.exe with a folder and a file (no shell; only Code.exe, only existing paths)."""
+        candidates = [entry.executable or "", os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs",
+                                                           "Microsoft VS Code", "Code.exe"),
+                      os.path.join(os.environ.get("ProgramFiles", ""), "Microsoft VS Code", "Code.exe")]
+        exe = next((path for path in candidates if path and os.path.basename(path).casefold() == "code.exe"
+                    and os.path.isfile(path)), None)
+        if exe is None:
+            raise OSError("VS Code (Code.exe) was not found.")
+        if not paths or not all(os.path.exists(path) for path in paths):
+            raise OSError("Only existing folders and files are opened.")
+        import subprocess
+        subprocess.Popen([exe, *paths], close_fds=True, shell=False,
+                         creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
+
     def launch(self, entry: AppEntry) -> None:
         if entry.kind == "shortcut":
             os.startfile(entry.target)

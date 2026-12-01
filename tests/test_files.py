@@ -312,6 +312,9 @@ class GroundingTests(Sandbox):
         outcome = self.run_tool("find_files", "find my budget file", name="budget", when="today", folder="Documents",
                                 kind="pdf")
         self.assertEqual(outcome.data["found"], 2)  # Not narrowed to today, Documents or PDFs.
+        outcome = self.run_tool("find_files", "where's my tax retrun file?", name="tax retrun",
+                                folder="Documents\\Taxes")
+        self.assertEqual([item["in"] for item in outcome.data["items"]], ["Downloads"])  # Nor to an unsaid path.
 
     def test_play_latest_needs_the_users_own_words(self):
         engine, _desktop, _model = make_engine()

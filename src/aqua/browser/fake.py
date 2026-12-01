@@ -56,6 +56,63 @@ class FakeBrowserBridge:
         self.effects: list[str] = []                    # "youtube:pause", ... (actions that changed something)
         self.error: str | None = None
         self.uploads: list = []                         # Uploads YouTube lists when no tab has its own
+        # Web pages (ability 1c): url (or a url prefix) -> {"title", "payment", "elements": [{"role", "name",
+        # "href" (a url a click opens), "sensitive", "type"}]}; the front tab shows ``url``.
+        self.pages: dict = {}
+        self.url: str = ""
+        self.filled: dict = {}
+
+    def _page(self, url: str) -> dict:
+        page = self.pages.get(url) or next((page for prefix, page in sorted(self.pages.items(), key=lambda kv: -len(kv[0]))
+                                            if url.startswith(prefix)), None)
+        if page is None:
+            from urllib.parse import urlsplit
+            page = {"title": urlsplit(url).hostname or url, "elements": []}
+        return page
+
+    def web(self, action: str, args: dict, *, prefer: str | None = None) -> dict:
+        """Like the extension's web(): the front tab's page, with the same result fields and errors."""
+        if not self.is_connected:
+            raise BridgeUnavailable("not connected")
+        browser = prefer if prefer in self.connected else (self.connected[0] if self.connected else "chrome")
+        self.calls.append((browser, action, dict(args)))
+        if action == "navigate":
+            self.url = str(args.get("url", ""))
+            self.effects.append(f"web:{browser}:navigate={self.url}")
+            return {"done": "navigate", "url": self.url, "title": self._page(self.url)["title"], "browser": browser}
+        if not self.url:
+            return {"error": "no_page", "browser": browser}
+        page = self._page(self.url)
+        rows = [{"id": str(index), **{k: v for k, v in row.items() if k in {"role", "name", "sensitive", "type"}},
+                 **({"href": row["href"].split("://", 1)[-1][:120]} if row.get("href") else {})}
+                for index, row in enumerate(page.get("elements", ()), 1)]
+        info = {"url": self.url, "title": page.get("title", ""), "payment": bool(page.get("payment")), "browser": browser}
+        if action == "read_page":
+            return {"done": "read_page", **info, "elements": rows}
+        if action == "scroll_page":
+            self.effects.append(f"web:{browser}:scroll={args.get('direction')}")
+            return {"done": "scroll_page", "direction": args.get("direction"), "moved": True, "browser": browser}
+        target = next((row for row in page.get("elements", ()) if str(page["elements"].index(row) + 1) == str(args.get("id"))),
+                      None) or next((row for row in page.get("elements", ())
+                                     if row["name"].casefold() == str(args.get("target", "")).casefold()), None)
+        if target is None:
+            return {"error": "not_found", "browser": browser}
+        if action == "click_page":
+            self.effects.append(f"web:{browser}:click={target['name']}")
+            if target.get("href"):
+                self.url = target["href"]
+                return {"done": "click_page", "name": target["name"], "url": self.url,
+                        "title": self._page(self.url)["title"], "browser": browser}
+            return {"done": "click_page", "name": target["name"], "browser": browser}
+        if action == "fill_page":
+            if target.get("role") != "field":
+                return {"error": "not_a_field", "browser": browser}
+            if target.get("sensitive") or page.get("payment"):
+                return {"error": "sensitive", "browser": browser}
+            self.filled[target["name"]] = str(args.get("text", ""))
+            self.effects.append(f"web:{browser}:fill={target['name']}={args.get('text', '')}")
+            return {"done": "fill_page", "name": target["name"], "matches": True, "browser": browser}
+        raise BridgeError("unknown action")
 
     @property
     def connected(self) -> tuple[str, ...]:

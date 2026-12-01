@@ -12,6 +12,7 @@ from . import protocol
 
 STATUS_TIMEOUT = 1.5
 COMMAND_TIMEOUT = 8.0  # play_result waits up to 5 s for results to render.
+WEB_TIMEOUT = 25.0  # A navigation waits for the page to load; play_latest opens up to three pages.
 
 
 class BridgeUnavailable(Exception):
@@ -179,6 +180,22 @@ class BrowserBridge:
         for connection in connections:
             connection.close()
 
+    def web(self, action: str, args: dict, *, prefer: str | None = None) -> dict:
+        """Run a page action (read_page, click_page, fill_page, scroll_page, navigate) in the front tab of
+        ``prefer`` (the browser in front, e.g. "brave") when connected, else of the browser that connected
+        last. Returns the extension's result plus ``browser``; raises BridgeUnavailable or BridgeError."""
+        with self._lock:
+            connections = [c for c in self._connections.values() if not c.closed]
+        if not connections:
+            raise BridgeUnavailable(self.error or "not connected")
+        chosen = next((c for c in connections if prefer and c.browser == prefer), None) or max(
+            connections, key=lambda c: c.connected_at)
+        reply = chosen.request("web", WEB_TIMEOUT, action=action, args=args)
+        if not reply.get("ok"):
+            raise BridgeError(str(reply.get("error") or "failed")[:200])
+        result = reply.get("result")
+        return {**(result if isinstance(result, dict) else {}), "browser": chosen.browser}
+
     def youtube(self, action: str, args: dict, *, prefer: str | None = None) -> dict:
         """Run ``action`` in the most recently active YouTube tab of any connected browser.
         A search runs in ``prefer`` (e.g. "brave", from the user's words or memory) when it is connected.
@@ -189,7 +206,8 @@ class BrowserBridge:
             raise BridgeUnavailable(self.error or "not connected")
         preferred = [c for c in connections if prefer and c.browser == prefer]
         if action == "search" and preferred:
-            reply = preferred[0].request("youtube", COMMAND_TIMEOUT, action=action, args=args)
+            reply = preferred[0].request("youtube", WEB_TIMEOUT if action == "play_latest" else COMMAND_TIMEOUT,
+                                  action=action, args=args)
             if not reply.get("ok"):
                 raise BridgeError(str(reply.get("error") or "failed")[:200])
             result = reply.get("result")
@@ -209,7 +227,8 @@ class BrowserBridge:
                 return {"browser": None, "error": "no_tab"}
             # A search can open a new tab: use the browser that connected most recently.
             best = max(connections, key=lambda c: c.connected_at)
-        reply = best.request("youtube", COMMAND_TIMEOUT, action=action, args=args)
+        reply = best.request("youtube", WEB_TIMEOUT if action == "play_latest" else COMMAND_TIMEOUT,
+                                  action=action, args=args)
         if not reply.get("ok"):
             raise BridgeError(str(reply.get("error") or "failed")[:200])
         result = reply.get("result")

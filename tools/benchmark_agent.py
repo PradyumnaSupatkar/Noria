@@ -380,10 +380,24 @@ def make_files(setup: dict, desktop: FakeDesktop, folder: str):
     return files
 
 
+def _contents(files) -> dict:
+    """where -> a hash of each file's bytes, to see which files changed."""
+    import os
+    stamps = {}
+    for place in files.scope.places:
+        for folder, _folders, names in os.walk(place.path):
+            for name in names:
+                full = os.path.join(folder, name)
+                if files.scope.place_of(full) is place:
+                    with open(full, "rb") as handle:
+                        stamps[files.scope.where(full)] = sha256(handle.read()).hexdigest()
+    return stamps
+
+
 def files_snapshot(files) -> dict:
     shell = files.shell
-    return {"tree": tree(files), "recycled": len(shell.recycled), "restored": len(shell.restored),
-            "opened": len(shell.opened), "revealed": len(shell.revealed)}
+    return {"tree": tree(files), "contents": _contents(files), "recycled": len(shell.recycled),
+            "restored": len(shell.restored), "opened": len(shell.opened), "revealed": len(shell.revealed)}
 
 
 def file_effects(before: dict, files) -> list[str]:
@@ -393,17 +407,24 @@ def file_effects(before: dict, files) -> list[str]:
     shown = lambda path: where(path).replace("\\", "/")  # noqa: E731
     out = [f"file:+{item.replace(chr(92), '/')}" for item in sorted(after - before["tree"])]
     out += [f"file:-{item.replace(chr(92), '/')}" for item in sorted(before["tree"] - after)]
+    contents = _contents(files)
+    out += [f"file:~{item.replace(chr(92), '/')}" for item in sorted(contents)  # changed in place
+            if item in before["contents"] and contents[item] != before["contents"][item]]
     for kind, items, start in (("recycle", shell.recycled, before["recycled"]), ("restore", shell.restored, before["restored"]),
                                ("open", shell.opened, before["opened"]), ("reveal", shell.revealed, before["revealed"])):
         out += [f"file:{kind}:{shown(path)}" for path in items[start:]]
     return [effect.casefold() for effect in out]
 
 
-def make_bridge(spec: dict | None) -> FakeBrowserBridge | None:
-    """The fake browser bridge for a YouTube case (setup.youtube), or None: not set up at all."""
-    if spec is None:
+def make_bridge(spec: dict | None, web: dict | None = None) -> FakeBrowserBridge | None:
+    """The fake browser bridge for a YouTube case (setup.youtube) and/or a web case (setup.web: {"pages": {url or
+    url prefix: {"title", "payment", "elements": [...]}}, "url": the front tab, "connected"}), or None."""
+    if spec is None and web is None:
         return None
+    spec = spec or {"connected": (web or {}).get("connected", True)}
     bridge = FakeBrowserBridge(connected=spec.get("connected", True), browsers=tuple(spec.get("browsers", ("chrome",))))
+    if web:
+        bridge.pages, bridge.url = deepcopy(web.get("pages", {})), web.get("url", "")
     for tab in spec.get("tabs", ()):
         tab = dict(tab)
         for key in ("results", "qualities"):
@@ -425,7 +446,7 @@ def run_case(case: dict, suite: dict, client, model: str, settings, guards, run:
     for user, assistant in setup.get("history", ()):
         conversation.commit(user, assistant)
     replay_tool_history(conversation, setup.get("tool_history", ()))
-    bridge = make_bridge(setup.get("youtube"))
+    bridge = make_bridge(setup.get("youtube"), setup.get("web"))
     context.browser = bridge
     folder = tempfile.TemporaryDirectory()
     context.memory = make_memory(setup.get("memory"), folder.name)
@@ -539,8 +560,9 @@ def report(summary: dict, rows: list[dict], meta: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def load_suite(extra: bool = False, long: bool = False, youtube: bool = False,
-               memory: bool = False, ui: bool = False, files: bool = False) -> tuple[dict, list[dict], str]:
+def load_suite(extra: bool = False, long: bool = False, youtube: bool = False, memory: bool = False,
+               ui: bool = False, files: bool = False, apps: bool = False,
+               web: bool = False) -> tuple[dict, list[dict], str]:
     """The frozen suite (and optionally cases-extra.json / cases-long.json); each must match its SHA-256."""
     def frozen(name: str) -> tuple[dict, str]:
         data = (SUITE / f"{name}.json").read_bytes()
@@ -578,6 +600,11 @@ def load_suite(extra: bool = False, long: bool = False, youtube: bool = False,
         files_suite, files_digest = frozen("cases-files")
         cases += files_suite["cases"]
         digest += f" + files {files_digest}"
+    for flag, name in ((apps, "cases-apps"), (web, "cases-web")):
+        if flag:
+            added, added_digest = frozen(name)
+            cases += added["cases"]
+            digest += f" + {name.removeprefix('cases-')} {added_digest}"
     return suite, cases, digest
 
 
@@ -677,11 +704,13 @@ def main(argv=None) -> int:
                         help="also run the UI-control cases (cases-ui.json) against fake UI Automation")
     parser.add_argument("--files", action="store_true",
                         help="also run the file cases (cases-files.json) in a sandbox folder with a fake Recycle Bin")
+    parser.add_argument("--apps", action="store_true", help="also run the desktop-app cases (cases-apps.json)")
+    parser.add_argument("--web", action="store_true", help="also run the web-page cases (cases-web.json)")
     parser.add_argument("--wikipedia", choices=("replay", "live", "record"), default="replay",
                         help="look_up answers: replay the recorded ones (default), use the live API, or record "
                              "them (live, saved to wikipedia-replay.json with its SHA-256)")
     parser.add_argument("--only-added", action="store_true",
-                        help="run only the --extra/--long/--youtube/--memory/--ui/--files cases")
+                        help="run only the --extra/--long/--youtube/--memory/--ui/--files/--apps/--web cases")
     parser.add_argument("--compare", nargs=2, metavar=("BASE", "NEW"),
                         help="no model run: write NEW-report.md comparing two saved runs")
     args = parser.parse_args(argv)
@@ -691,7 +720,8 @@ def main(argv=None) -> int:
             compare(base_stem, new_stem, args.extra, args.long).encode("utf-8"))
         print(f"wrote {new_stem}-report.md")
         return 0
-    suite, cases, digest = load_suite(args.extra, args.long, args.youtube, args.memory, args.ui, args.files)
+    suite, cases, digest = load_suite(args.extra, args.long, args.youtube, args.memory, args.ui, args.files,
+                                      args.apps, args.web)
     replay = WikipediaReplay(args.wikipedia)
     if args.only_added:
         frozen_ids = {case["id"] for case in suite["cases"]}

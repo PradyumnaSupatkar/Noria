@@ -13,7 +13,7 @@ import time
 from . import protocol
 
 RETRY_SECONDS = 2.0
-COMMANDS = frozenset({"status", "youtube"})
+COMMANDS = frozenset({"status", "youtube", "web"})
 
 
 def parse_args(argv: list[str]) -> tuple[str | None, str | None]:

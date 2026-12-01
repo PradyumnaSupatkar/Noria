@@ -29,9 +29,18 @@ def extension_id_from_key(key: str) -> str:
     return "".join(chr(ord("a") + int(c, 16)) for c in digest)
 
 
+CHANNEL_ENV = "AQUA_BRIDGE_CHANNEL"
+
+
 def pipe_name(user_sid: str) -> str:
-    """One pipe per Windows user; the name hides the SID but does not protect anything (the ACL does)."""
-    return PIPE_PREFIX + hashlib.sha256(user_sid.encode("ascii")).hexdigest()[:16]
+    """One pipe per Windows user; the name hides the SID but does not protect anything (the ACL does).
+    AQUA_BRIDGE_CHANNEL (letters and digits) gives a separate pipe: a smoke test's own browser profile, started
+    with it, talks only to that test, never to the user's own browsers (which never have it)."""
+    import os
+    import re
+    name = PIPE_PREFIX + hashlib.sha256(user_sid.encode("ascii")).hexdigest()[:16]
+    channel = os.environ.get(CHANNEL_ENV, "")
+    return name + "-" + channel if re.fullmatch(r"[a-z0-9]{1,16}", channel) else name
 
 
 def encode(message: dict) -> bytes:

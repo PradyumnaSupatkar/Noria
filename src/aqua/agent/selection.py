@@ -18,7 +18,8 @@ GROUP_KEYWORDS = {
     "ui": ("click", "press", "tap", "select", "choose", "tick", "untick", "uncheck", "check box", "checkbox",
            "toggle", "field", "box", "text box", "textbox", "search box", "fill in", "scroll", "page down", "page up",
            "shortcut", "keyboard shortcut", "ctrl", "control+", "alt+", "escape", "zoom in", "zoom out",
-           "on my screen", "on the screen", "on screen", "this window", "the window say", "this dialog", "dialog",
+           "on my screen", "on the screen", "on screen", "this window", "the window say", "window show",
+           "window shows", "this dialog", "dialog",
            "button", "buttons", "menu", "menus", "tab", "tabs", "controls", "options", "dropdown", "drop-down",
            "drop down", "what's on", "what is on", "inspect", "read the window", "what can you see", "see in",
            "describe the"),
@@ -49,6 +50,13 @@ GROUP_KEYWORDS = {
               "downloads", "downloaded", "download folder", "desktop", "rename", "move", "copy", "delete", "recycle bin",
               "trash", "spreadsheet", "spreadsheets", "screenshot", "screenshots", "d drive", "docx", "xlsx", "txt",
               "this file", "these files", "selected files", "find my", "look for my", "locate my"),
+    # A known command of a known desktop app (app_command): Claude, VS Code, Spotify, Discord, Slack, Teams.
+    "appcmd": ("command palette", "new chat", "new conversation", "quick open", "go to line", "quick switcher",
+               "toggle sidebar", "toggle panel", "source control", "extensions view"),
+    # Web pages in the browser's front tab (read_page, click_page, fill_page, scroll_page, navigate).
+    "page": ("page", "web page", "webpage", "this site", "the site", "website", "link", "links", "leetcode",
+             "github", "stack overflow", "stackoverflow", "reddit", "on the page", "this page", "the form",
+             "sign in", "log in", "sign up", "checkout", "search box on"),
     # "play the latest X": the newest upload on YouTube (youtube_latest).
     "latest": ("latest", "newest", "most recent"),
     # Programs: uninstalling opens Settings > Installed apps for the user (uninstall_app).
@@ -65,7 +73,7 @@ GROUP_KEYWORDS = {
     # Bare "pause"/"play" stay with the media keys (which pause YouTube too); "pause the video" adds youtube.
 }
 # "ui" first: its click and set_field must survive the cap in "open X, click Y" requests.
-GROUP_ORDER = ("ui", "apps", "files", "uninstall", "latest", "input", "browser", "windows", "system", "audio", "display", "power",
+GROUP_ORDER = ("page", "ui", "apps", "appcmd", "files", "uninstall", "latest", "input", "browser", "windows", "system", "audio", "display", "power",
                "web", "knowledge", "undo", "settings", "memory")
 
 _PATTERNS = {group: re.compile(r"\b(?:" + "|".join(re.escape(word) for word in words) + r")\b", re.IGNORECASE)
@@ -249,6 +257,7 @@ def wants_memory(text: str) -> bool:
 
 # Words naming one file tool's action, so that tool comes first among the file tools.
 FILE_HINTS = {
+    "edit_line": re.compile(r"\bend\s+of\s+line\s+\d+\b|\bline\s+\d+\b", re.I),
     "delete_file": re.compile(r"\b(?:delete|remove|trash|bin|get\s+rid\s+of|erase)\b", re.I),
     "rename_file": re.compile(r"\brename\b|\bchange\s+(?:the\s+)?name\b|\bcall\s+it\b", re.I),
     "move_file": re.compile(r"\bmove\b|\bput\b[^.?!]*\b(?:in|into)\s+(?:the\s+|my\s+)?\w+\s+folder\b", re.I),
@@ -303,6 +312,10 @@ def select_tools(text: str, registry, *, negation_guard: bool = True, question_g
         # makes any other call of theirs "unsure", so the host asks first.
         names = [name for name in names if _read_only(registry, name) or _has_reading(registry, name)]
     names = list(dict.fromkeys(names))
+    if "page" in groups:
+        # A web page: its own read, click, fill and scroll (with the web policy), not the window ones; and page
+        # contents never go to Wikipedia.
+        names = [name for name in names if name not in {"click", "set_field", "scroll", "read_window", "look_up"}]
     if "files" in groups:
         # A file request is never a Wikipedia question: file and folder names stay on this PC.
         names = [name for name in names if name != "look_up"]

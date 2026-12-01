@@ -12,7 +12,7 @@ from aqua.tools.fake import FakeDesktop
 from action_core_helpers import call, make_engine
 
 READ_ONLY = {"get_time", "get_battery", "device_status", "list_windows", "read_window", "look_up", "recall",
-             "find_files", "list_folder", "open_file", "open_folder"}
+             "find_files", "list_folder", "open_file", "open_folder", "read_page"}
 # Memory is saved automatically (no "unsure" host question); "forget everything" is tier 2 and always asked.
 AUTOMATIC = {"remember", "forget"}
 

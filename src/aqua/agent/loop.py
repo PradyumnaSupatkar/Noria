@@ -97,7 +97,7 @@ _PROMISE = re.compile(
     r"remember|forget|save|note|"
     r"do\s+it)\b", re.I)
 TOO_LONG = "That's too long for me. Try a shorter request."
-_PAST_VERB = {"delete": "deleted", "uninstall": "uninstalled"}
+_PAST_VERB = {"delete": "deleted", "uninstall": "uninstalled", "unsubscribe": "unsubscribed"}
 # A bare "Done." says nothing went wrong; after a turn where no action worked it is never the reply.
 _BARE_DONE = re.compile(r"^\W*(?:all\s+)?(?:done|set|finished|complete|completed|there\s+you\s+go)\W*$", re.I)
 _PROMISE_NUDGE = ("[Aqua host: you said you would do it, but no tool was called, so nothing happened. If the user "
@@ -304,7 +304,8 @@ _READ_NUDGE = ("[Aqua host: you have not read the window, so you cannot know wha
 _SCREEN_QUESTION = re.compile(
     r"\bon\s+(?:my|the|this)\s+screen\b|\bwhat(?:'s|\s+is|\s+are)\s+(?:on|in)\s+(?:my|the|this)\s+"
     r"(?:screen|window|dialog|app|page)\b|\bwhat\s+(?:can|do)\s+you\s+see\b|"
-    r"\bwhat\s+does\s+(?:this|the|my|that)\s+(?:[\w'&-]+\s+){0,3}(?:window|screen|dialog|app|page|box|message)\s+say\b|"
+    r"\bwhat\s+does\s+(?:this|the|my|that)\s+(?:[\w'&-]+\s+){0,3}(?:window|screen|dialog|app|page|box|message)\s+"
+    r"(?:say|show)\b|"
     r"\b(?:what|which)\s+(?:buttons|controls|options|menus|tabs|fields|settings)\s+(?:are|does|do|is|can)\b|"
     r"\bwhat\s+buttons\b|\bdescribe\s+(?:the|my|this|that)\s+(?:window|screen|controls|dialog)|"
     r"\bdescribe\s+the\s+controls\b|\bread\s+(?:the|this|my|that)\s+(?:window|screen|dialog)\b", re.I)
@@ -773,7 +774,44 @@ class AgentEngine:
                 # "delete these files": File Explorer's selection; the policy still asks (twice to delete).
                 tool_name, args = selected
                 return self._host_call(text, tool_name, {**args, "request": "asked"}, ("files",), emit, result)
-        if "set_field" in self.registry.names and not wants_no_action(text) and not wants_explanation(text):
+        if "edit_line" in self.registry.names and not wants_no_action(text) and not wants_explanation(text):
+            from aqua.tools.editline import edit_route
+            edit = edit_route(text)
+            if edit is not None:
+                # "open VS Code, open D:\\Projects\\x, open main.c, add a semicolon at the end of line 62": VS Code
+                # does the edit and saves; the result is checked by reading the file from disk.
+                return self._host_call(text, "edit_line", {**edit, "request": "asked"}, ("files",), emit, result)
+        if "read_page" in self.registry.names and not wants_no_action(text):
+            from aqua.tools.page import page_question
+            if page_question(text):
+                # "what's on this page?": answered from a real read (names only), never guessed (benchmark: "I
+                # can't see the page" with read_page right there).
+                return self._host_call(text, "read_page", {}, ("page",), emit, result)
+        if "click_page" in self.registry.names and not wants_no_action(text) and not wants_explanation(text):
+            from aqua.tools.page import page_route
+            page_command = page_route(text)
+            if page_command is not None:
+                # "click delete account on this page", "type Alex into the name field on this page": the words name
+                # the page action and its target; the web policy still decides (ask once / twice, sensitive, payment).
+                tool_name, args = page_command
+                return self._host_call(text, tool_name, {**args, "request": "asked"}, ("page",), emit, result)
+        if "navigate" in self.registry.names and not wants_no_action(text) and not wants_explanation(text):
+            from aqua.tools.page import site_steps
+            steps = site_steps(text)
+            if steps is not None:
+                # "open leetcode and open question 45", "search github for X and open the repo": the site's
+                # own search, then the item the words name; every step goes through the policy.
+                return self._host_steps(text, steps, ("page",), emit, result)
+        if "app_command" in self.registry.names and not wants_no_action(text) and not wants_explanation(text):
+            from aqua.tools.appcmd import app_route
+            command = app_route(text)
+            if command is not None:
+                # "start a new chat in claude", "in vs code open the command palette": a known command of a
+                # known app; its control is clicked (or its documented shortcut pressed) and the result read.
+                return self._host_call(text, "app_command", {**command, "request": "asked"}, ("apps",), emit,
+                                       result)
+        if ("set_field" in self.registry.names and not wants_no_action(text) and not wants_explanation(text)
+                and "page" not in matched_groups(text)):  # A web page has its own fill and scroll.
             from aqua.tools.ui import window_route
             window_command = window_route(text)
             if window_command is not None:
@@ -1283,6 +1321,7 @@ class AgentEngine:
         """A question about what is on the screen or in a window, which only a read can answer."""
         return (self.guards.screen_guard and "read_window" in self.registry.names
                 and bool(_SCREEN_QUESTION.search(turn.request.replace("’", "'")))
+                and "page" not in matched_groups(turn.request)  # A web page is read with read_page.
                 and not (self.guards.negation_guard and wants_no_action(turn.request)))
 
     def _screen_read(self, turn: _Turn) -> str | None:
@@ -1434,6 +1473,35 @@ class AgentEngine:
         entry, wanted = match.entry, normalize(name)
         return (match.kind == "found" and entry is not None
                 and (normalize(entry.name) == wanted or executable_stem(entry) == wanted.replace(" ", "")))
+
+    def _host_steps(self, text: str, steps, groups: tuple, emit, result) -> AgentTurnResult:
+        """Run tool steps the host chose, in order, each through the usual policy; stop at the first one
+        that asks, is refused or fails, and say what really happened."""
+        turn = _Turn(text, tuple(name for name, _args in steps), [], groups=groups)
+        self._last_groups = groups
+        for name, args in steps:
+            args = {**args, "request": "asked"}
+            turn.messages.append({"role": "assistant", "content": "",
+                                  "tool_calls": [{"function": {"name": name, "arguments": args}}]})
+            stop = self._handle_call(turn, name, args)
+            if stop is not None:
+                done = join_phrases([op.done for op in turn.operations if op.status in {"ok", "unverified"} and op.done])
+                reply = (f"{done[:1].upper()}{done[1:].rstrip('.')}. {stop[1]}" if done else stop[1])
+                emit(reply)
+                self._remember(text, reply, turn)
+                return result(stop[0], stop[0], turn, status="waiting")
+            op = turn.operations[-1]
+            if op.status not in {"ok", "unverified"}:
+                break
+        done = [op.done for op in turn.operations if op.status in {"ok", "unverified"} and op.done]
+        last = turn.operations[-1]
+        reply = host_summary(done) if done else ""
+        if last.status not in {"ok", "unverified"}:
+            reason = ("Not done: " + last.message) if last.status == "denied" else last.message
+            reply = f"{reply} {reason}".strip()
+        emit(reply)
+        self._remember(text, reply, turn)
+        return result("action" if done else "answer", "host-reply", turn)
 
     def _host_call(self, text: str, name: str, args: dict, groups: tuple, emit, result) -> AgentTurnResult:
         """Run one tool call the host chose, through the usual policy, and say what happened."""

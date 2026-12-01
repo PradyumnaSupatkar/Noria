@@ -158,10 +158,51 @@ class FakeDesktop(Desktop):
     def is_terminal(self, window: Window) -> bool:
         return window.process in TERMINALS
 
+    # -- a tiny VS Code for edit_line: Ctrl+G, the line number, Enter, End, typing, Ctrl+S onto the real file --
+
+    def open_in_editor(self, entry: AppEntry, paths: list[str]) -> None:
+        import ntpath
+        self.launched.append(entry.name)
+        folder, file = paths[0], paths[-1]
+        if getattr(self, "editor_fails", False):
+            return
+        window = self.add_window(f"{ntpath.basename(file)} - {ntpath.basename(folder)} - Visual Studio Code", "code.exe")
+        with open(file, encoding="utf-8", newline="") as handle:
+            lines = handle.read().splitlines(keepends=True)
+        self.editors = getattr(self, "editors", {})
+        self.editors[window.handle] = {"path": file, "lines": lines, "line": 1, "goto": None}
+
+    def _editor_keys(self, handle: int, combo: str) -> None:
+        editor = getattr(self, "editors", {}).get(handle)
+        if editor is None:
+            return
+        if combo == "ctrl+g":
+            editor["goto"] = ""
+        elif combo == "enter" and editor["goto"] is not None:
+            editor["line"], editor["goto"] = int(editor["goto"] or 1), None
+        elif combo == "ctrl+s":
+            with open(editor["path"], "w", encoding="utf-8", newline="") as handle:
+                handle.write("".join(editor["lines"]))
+
+    def _editor_type(self, handle: int, text: str) -> bool:
+        editor = getattr(self, "editors", {}).get(handle)
+        if editor is None:
+            return False
+        if editor["goto"] is not None:
+            editor["goto"] += text
+        else:
+            line = editor["lines"][editor["line"] - 1]
+            body = line.rstrip("\r\n")
+            editor["lines"][editor["line"] - 1] = body + text + line[len(body):]
+        return True
+
     def type_text(self, handle: int, text: str) -> int:
         front = self.foreground()
         if front is None or front.handle != handle:
             return 0
+        if self._editor_type(handle, text):
+            self.typed.append((handle, text))
+            return len(text)
         field = self._focused_control()
         if field is not None:  # A focused edit field (set_field's typing fallback) takes the keys.
             field["text"] = text if field.pop("selected_all", False) else field.get("text", "") + text
@@ -395,6 +436,7 @@ class FakeDesktop(Desktop):
         if combo == "ctrl+a" and field is not None:
             field["selected_all"] = True  # The next typing replaces the field's text, as in a real text box.
         self._react(handle, self.key_reactions.get(handle, {}).get(combo))
+        self._editor_keys(handle, combo)
         return True
 
     def _focused_control(self):

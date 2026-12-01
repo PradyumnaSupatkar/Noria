@@ -50,11 +50,24 @@ _DONT_FORGET = re.compile(r"^\W*(?:(?:hey\s+)?aqua\W+)?(?:please\s+)?(?:don'?t|d
                           re.I)
 
 
+# "would you be able to open Chrome?", "could you open X?", "can you open X?": a polite request, not a
+# question about ability (benchmark: "Yes, I would be able to open Chrome for you." and nothing opened).
+_POLITE_ASK = re.compile(r"^\W*(?:(?:hey\s+)?aqua\W+)?(?:please\s+)?(?:would|could|can|will)\s+you\s+(?:please\s+)?"
+                         r"(?:be\s+able\s+to\s+)?(?P<rest>(?:open|launch|start|close|quit|lock|mute|unmute|pause|"
+                         r"play|resume|skip|minimi[sz]e|maximi[sz]e|restore|bring\s+up|switch\s+to|turn|set|"
+                         r"search|go\s+to|show)\b[^?]*?)\s*(?:,?\s*please)?\s*\??\s*$", re.I)
+
+
 def model_text(text: str) -> str:
     """The request as the model sees it. "don't forget to open Notepad" asks for it now, but a
-    small model reads the "don't" as a refusal ("I will not open Notepad"), so it sees the command."""
-    match = _DONT_FORGET.match(text.replace("’", "'"))
-    return f"Please {match.group('rest')}" if match else text
+    small model reads the "don't" as a refusal ("I will not open Notepad"), so it sees the command;
+    "would you be able to open Chrome?" is a request too, so it reads "Please open Chrome."."""
+    folded = text.replace("’", "'")
+    match = _DONT_FORGET.match(folded)
+    if match:
+        return f"Please {match.group('rest')}"
+    polite = _POLITE_ASK.match(folded)
+    return f"Please {polite.group('rest')}." if polite else text
 
 
 def user_message(text: str, now: datetime, *, undoable: str | None = None, not_done: tuple[str, ...] = (),

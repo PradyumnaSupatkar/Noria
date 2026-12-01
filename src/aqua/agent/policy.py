@@ -179,7 +179,7 @@ def ask_twice(verb: str, target: str, detail: str = "") -> Decision:
                     second=f"This removes {target}. Say 'yes, {verb} it' to confirm.")
 
 
-TWO_STEP_VERBS = ("delete", "uninstall")
+TWO_STEP_VERBS = ("delete", "uninstall", "unsubscribe")
 
 
 __all__ = ["CLARIFY", "CONFIRM", "DENY", "DESTRUCTIVE", "DISRUPTIVE", "Decision", "Policy", "RUN", "ask_twice", "control_risk",

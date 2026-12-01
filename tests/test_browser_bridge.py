@@ -100,7 +100,8 @@ class ProtocolTests(unittest.TestCase):
         manifest = json.loads((ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["manifest_version"], 3)
         self.assertEqual(sorted(manifest["permissions"]), ["alarms", "nativeMessaging", "scripting"])
-        self.assertEqual(manifest["host_permissions"], ["https://www.youtube.com/*"])
+        # Web pages (ability 1c): every http(s) site, used only for the page the user asks about.
+        self.assertEqual(manifest["host_permissions"], ["https://*/*", "http://*/*"])
         self.assertNotIn("content_scripts", manifest)
         self.assertNotIn("externally_connectable", manifest)
         source = (ROOT / "extension" / "background.js").read_text(encoding="utf-8")

@@ -397,6 +397,52 @@ def ui_control(element, ui, root_pid, depth, parent_index):
     return row, descend
 
 
+CHROMIUM_RENDERER = "Chrome_RenderWidgetHostHWND"
+WAKE_SECONDS = 0.8
+
+
+def chromium_renderers(handle: int) -> list[int]:
+    """The renderer child windows of a Chromium or Electron window (Chrome, Brave, VS Code, Claude,
+    Discord, Spotify, Slack, Teams), whose page content UI Automation sees only once woken."""
+    user32, found = ctypes.windll.user32, []
+    callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def visit(child, _param):
+        name = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(child, name, 64)
+        if name.value == CHROMIUM_RENDERER and len(found) < 4:
+            found.append(int(child))
+        return True
+
+    user32.EnumChildWindows(wintypes.HWND(handle), callback(visit), 0)
+    return found
+
+
+def wake_chromium(handle: int) -> bool:
+    """Ask each renderer for its accessible object, as screen readers do: Chromium then builds its
+    accessibility tree, so UI Automation sees the app's real controls (live: VS Code and Claude
+    showed only Minimize, Maximize and Close before, 225 and 171 controls after). No system setting
+    changes. True when a renderer answered."""
+
+    class GUID(ctypes.Structure):
+        _fields_ = [("a", ctypes.c_uint32), ("b", ctypes.c_uint16), ("c", ctypes.c_uint16), ("d", ctypes.c_ubyte * 8)]
+
+    iid = GUID(0x618736E0, 0x3C3D, 0x11CF, (ctypes.c_ubyte * 8)(0x81, 0x0C, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71))
+    answered = False
+    for renderer in chromium_renderers(handle):
+        pointer = ctypes.c_void_p()
+        try:
+            result = ctypes.windll.oleacc.AccessibleObjectFromWindow(
+                wintypes.HWND(renderer), wintypes.DWORD(0xFFFFFFFC), ctypes.byref(iid), ctypes.byref(pointer))
+        except OSError:
+            continue
+        if result == 0 and pointer.value:
+            answered = True
+            table = ctypes.cast(ctypes.cast(pointer, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+            ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(table[2])(pointer)  # Release
+    return answered
+
+
 def _window_root(request, native, ui):
     """((native info, root element, ui, allowed pids, popup roots), None), or (None, an error result)."""
     handle = request.get("handle") if type(request) is dict else None
@@ -410,6 +456,12 @@ def _window_root(request, native, ui):
     root = ui.bind(handle)
     if int(root.CurrentProcessId) != info["pid"] or int(root.CurrentNativeWindowHandle) != handle:
         return None, {"status": "stale_window"}
+    if request.get("wake", True) and type(native) is NativeWindows:
+        try:
+            if wake_chromium(handle) and _content_count(root, ui) <= 1:
+                sleep(WAKE_SECONDS)  # The first time, Chromium builds its tree a moment later.
+        except Exception:  # noqa: BLE001 - a window that is not Chromium, or one that does not answer
+            pass
     pids = {info["pid"]} | _hosted_pids(root, ui)
     popups = []
     for popup in getattr(native, "owned_popups", lambda _h, _p: [])(handle, pids):
@@ -420,6 +472,19 @@ def _window_root(request, native, ui):
         except Exception:
             continue
     return (info, root, ui, frozenset(pids), popups), None
+
+
+def _content_count(root, ui) -> int:
+    """How many children the window's top element has (a sleeping Chromium window shows only its frame)."""
+    count = 0
+    try:
+        child = ui.first_child(root)
+        while child and count < 5:
+            count += 1
+            child = ui.next_sibling(child)
+    except Exception:
+        pass
+    return count
 
 
 def _hosted_pids(root, ui) -> set:

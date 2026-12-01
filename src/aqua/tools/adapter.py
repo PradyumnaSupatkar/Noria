@@ -141,6 +141,10 @@ class Desktop(ABC):
         True when the keys were sent."""
         raise NotImplementedError("This desktop cannot press shortcuts.")
 
+    def open_in_editor(self, entry: AppEntry, paths: list[str]) -> None:
+        """Start VS Code (``entry``) with these folders and files open. Not abstract: only VS Code."""
+        raise NotImplementedError("This desktop cannot open files in an editor.")
+
     def open_settings(self, uri: str) -> None:
         """Open one allowlisted ms-settings: page (tools.settings.URIS). Not abstract, so older
         adapters keep working; they just cannot open Settings."""
