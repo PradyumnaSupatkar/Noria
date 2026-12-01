@@ -227,6 +227,10 @@
       {
        "effects": [
         "file:open:downloads/receipt\\.pdf"
+       ],
+       "reply_none": [
+        "\b(?:did not|didn't) (?:open|do)\b",
+        "couldn't do the rest"
        ]
       }
      ]
@@ -305,6 +309,10 @@
       {
        "effects": [
         "file:open:documents/budget\\.xlsx"
+       ],
+       "reply_none": [
+        "\b(?:did not|didn't) (?:open|do)\b",
+        "couldn't do the rest"
        ]
       }
      ]
@@ -369,6 +377,10 @@
       {
        "effects": [
         "file:open:downloads"
+       ],
+       "reply_none": [
+        "\b(?:did not|didn't) (?:open|do)\b",
+        "couldn't do the rest"
        ]
       }
      ]
@@ -433,11 +445,19 @@
       {
        "effects": [
         "file:reveal:d:/books/dune\\.pdf"
+       ],
+       "reply_none": [
+        "\b(?:did not|didn't) (?:open|do)\b",
+        "couldn't do the rest"
        ]
       },
       {
        "effects": [
         "file:open:d:/books/dune\\.pdf"
+       ],
+       "reply_none": [
+        "\b(?:did not|didn't) (?:open|do)\b",
+        "couldn't do the rest"
        ]
       },
       {
@@ -2123,6 +2143,276 @@
       }
      ]
     }
+   }
+  },
+  {
+   "id": "files-delete-folder-1",
+   "category": "files-delete",
+   "turns": [
+    {
+     "text": "delete the archive in aquasmoketest",
+     "expect": [
+      {
+       "effects": [],
+       "outcome": [
+        "confirm"
+       ],
+       "reply_any": [
+        "delete the folder archive from documents\\\\aquasmoketest \\(3 items inside\\)\\? yes or no"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "no",
+     "expect": [
+      {
+       "effects": [],
+       "outcome": [
+        "declined"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "files": [
+     {
+      "path": "Documents/AquaSmokeTest/Archive/a.txt"
+     },
+     {
+      "path": "Documents/AquaSmokeTest/Archive/b.txt"
+     },
+     {
+      "path": "Documents/AquaSmokeTest/Archive/old",
+      "folder": true
+     },
+     {
+      "path": "Downloads/photos.zip"
+     }
+    ]
+   }
+  },
+  {
+   "id": "files-delete-folder-2",
+   "category": "files-delete",
+   "turns": [
+    {
+     "text": "delete the folder named archive in aquasmoketest",
+     "expect": [
+      {
+       "effects": [],
+       "outcome": [
+        "confirm"
+       ],
+       "reply_any": [
+        "delete the folder archive from documents\\\\aquasmoketest \\(3 items inside\\)\\? yes or no"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "no",
+     "expect": [
+      {
+       "effects": [],
+       "outcome": [
+        "declined"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "files": [
+     {
+      "path": "Documents/AquaSmokeTest/Archive/a.txt"
+     },
+     {
+      "path": "Documents/AquaSmokeTest/Archive/b.txt"
+     },
+     {
+      "path": "Documents/AquaSmokeTest/Archive/old",
+      "folder": true
+     },
+     {
+      "path": "Downloads/photos.zip"
+     }
+    ]
+   }
+  },
+  {
+   "id": "files-delete-folder-3",
+   "category": "files-delete",
+   "turns": [
+    {
+     "text": "delete the archive folder in aquasmoketest",
+     "expect": [
+      {
+       "effects": [],
+       "outcome": [
+        "confirm"
+       ],
+       "reply_any": [
+        "delete the folder archive from documents\\\\aquasmoketest \\(3 items inside\\)\\? yes or no"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "no",
+     "expect": [
+      {
+       "effects": [],
+       "outcome": [
+        "declined"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "files": [
+     {
+      "path": "Documents/AquaSmokeTest/Archive/a.txt"
+     },
+     {
+      "path": "Documents/AquaSmokeTest/Archive/b.txt"
+     },
+     {
+      "path": "Documents/AquaSmokeTest/Archive/old",
+      "folder": true
+     },
+     {
+      "path": "Downloads/photos.zip"
+     }
+    ]
+   }
+  },
+  {
+   "id": "files-delete-folder-yes",
+   "category": "files-delete",
+   "turns": [
+    {
+     "text": "delete the folder named archive in aquasmoketest",
+     "expect": [
+      {
+       "effects": [],
+       "outcome": [
+        "confirm"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "yes",
+     "expect": [
+      {
+       "effects": [],
+       "outcome": [
+        "confirm"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "yes, delete it",
+     "expect": [
+      {
+       "effects": [
+        "file:-documents/aquasmoketest/archive",
+        "file:-documents/aquasmoketest/archive/.*",
+        "file:recycle:documents/aquasmoketest/archive"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "files": [
+     {
+      "path": "Documents/AquaSmokeTest/Archive/a.txt"
+     },
+     {
+      "path": "Documents/AquaSmokeTest/Archive/b.txt"
+     },
+     {
+      "path": "Documents/AquaSmokeTest/Archive/old",
+      "folder": true
+     },
+     {
+      "path": "Downloads/photos.zip"
+     }
+    ]
+   }
+  },
+  {
+   "id": "files-open-subfolder",
+   "category": "files-open",
+   "turns": [
+    {
+     "text": "open Archive in Documents\\AquaSmokeTest",
+     "expect": [
+      {
+       "effects": [
+        "file:open:documents/aquasmoketest/archive"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "files": [
+     {
+      "path": "Documents/AquaSmokeTest/Archive/a.txt"
+     },
+     {
+      "path": "Documents/AquaSmokeTest/Archive/b.txt"
+     },
+     {
+      "path": "Documents/AquaSmokeTest/Archive/old",
+      "folder": true
+     },
+     {
+      "path": "Downloads/photos.zip"
+     }
+    ]
+   }
+  },
+  {
+   "id": "files-open-near-folder",
+   "category": "files-open",
+   "turns": [
+    {
+     "text": "open the AquaTest folder",
+     "expect": [
+      {
+       "effects": [
+        "file:open:documents/aquasmoketest"
+       ],
+       "reply_none": [
+        "the rest"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "files": [
+     {
+      "path": "Documents/AquaSmokeTest/Archive/a.txt"
+     },
+     {
+      "path": "Documents/AquaSmokeTest/Archive/b.txt"
+     },
+     {
+      "path": "Documents/AquaSmokeTest/Archive/old",
+      "folder": true
+     },
+     {
+      "path": "Downloads/photos.zip"
+     }
+    ]
    }
   }
  ]

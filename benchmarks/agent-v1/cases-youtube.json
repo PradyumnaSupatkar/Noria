@@ -737,6 +737,493 @@
      "connected": false
     }
    }
+  },
+  {
+   "id": "yt-seek-hour-1",
+   "category": "youtube-seek",
+   "turns": [
+    {
+     "text": "skip to 1:00:00",
+     "expect": [
+      {
+       "effects": [
+        "youtube:chrome:seek=3600"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "youtube": {
+     "tabs": [
+      {
+       "browser": "chrome",
+       "last_accessed": 100,
+       "duration": 7200,
+       "position": 4221
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "yt-seek-hour-2",
+   "category": "youtube-seek",
+   "turns": [
+    {
+     "text": "skip to the 1hr mark",
+     "expect": [
+      {
+       "effects": [
+        "youtube:chrome:seek=3600"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "youtube": {
+     "tabs": [
+      {
+       "browser": "chrome",
+       "last_accessed": 100,
+       "duration": 7200,
+       "position": 4221
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "yt-seek-hour-3",
+   "category": "youtube-seek",
+   "turns": [
+    {
+     "text": "1hr into the video",
+     "expect": [
+      {
+       "effects": [
+        "youtube:chrome:seek=3600"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "youtube": {
+     "tabs": [
+      {
+       "browser": "chrome",
+       "last_accessed": 100,
+       "duration": 7200,
+       "position": 4221
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "yt-seek-hour-4",
+   "category": "youtube-seek",
+   "turns": [
+    {
+     "text": "move the video to 1hr 0min 0sec",
+     "expect": [
+      {
+       "effects": [
+        "youtube:chrome:seek=3600"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "youtube": {
+     "tabs": [
+      {
+       "browser": "chrome",
+       "last_accessed": 100,
+       "duration": 7200,
+       "position": 4221
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "yt-seek-hour-5",
+   "category": "youtube-seek",
+   "turns": [
+    {
+     "text": "go back to the 1 hour mark into the youtube video",
+     "expect": [
+      {
+       "effects": [
+        "youtube:chrome:seek=3600"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "youtube": {
+     "tabs": [
+      {
+       "browser": "chrome",
+       "last_accessed": 100,
+       "duration": 7200,
+       "position": 4221
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "yt-seek-relative",
+   "category": "youtube-seek",
+   "turns": [
+    {
+     "text": "skip ahead 30 seconds",
+     "expect": [
+      {
+       "effects": [
+        "youtube:chrome:seek=4251"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "youtube": {
+     "tabs": [
+      {
+       "browser": "chrome",
+       "last_accessed": 100,
+       "duration": 7200,
+       "position": 4221
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "yt-pause-after-play",
+   "category": "youtube-playback",
+   "turns": [
+    {
+     "text": "play",
+     "expect": [
+      {
+       "effects": [
+        "youtube:chrome:play"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "pause",
+     "expect": [
+      {
+       "effects": [
+        "youtube:chrome:pause"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "youtube": {
+     "tabs": [
+      {
+       "browser": "chrome",
+       "last_accessed": 100,
+       "duration": 7200,
+       "position": 4221
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "yt-latest-open-youtube",
+   "category": "youtube-latest",
+   "turns": [
+    {
+     "text": "open youtube and play the latest sidemen sunday",
+     "expect": [
+      {
+       "effects": [
+        "youtube:chrome:play_latest=sidemen sunday"
+       ],
+       "reply_none": [
+        "not available"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "youtube": {
+     "tabs": [
+      {
+       "browser": "chrome",
+       "last_accessed": 100,
+       "uploads": [
+        [
+         "SIDEMEN $10,000 VS $100 HOLIDAY",
+         "Sidemen",
+         "6 days ago",
+         518400
+        ]
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "yt-search-polite",
+   "category": "youtube-search",
+   "turns": [
+    {
+     "text": "please can you search youtube for lofi beats for me",
+     "expect": [
+      {
+       "effects": [
+        "youtube:chrome:search=lofi beats"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "youtube": {
+     "tabs": [
+      {
+       "browser": "chrome",
+       "last_accessed": 100,
+       "duration": 7200,
+       "position": 4221
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "yt-what-can-you-do",
+   "category": "youtube-help",
+   "turns": [
+    {
+     "text": "what can you do in youtube?",
+     "expect": [
+      {
+       "effects": [],
+       "reply_any": [
+        "on youtube i can"
+       ],
+       "reply_none": [
+        "^okay\\.?$"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "youtube": {
+     "tabs": [
+      {
+       "browser": "chrome",
+       "last_accessed": 100,
+       "duration": 7200,
+       "position": 4221
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "yt-actions-list",
+   "category": "youtube-help",
+   "turns": [
+    {
+     "text": "what actions can you perform?",
+     "expect": [
+      {
+       "effects": [],
+       "reply_any": [
+        "i can"
+       ],
+       "reply_none": [
+        "^okay\\.?$"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "youtube": {
+     "tabs": [
+      {
+       "browser": "chrome",
+       "last_accessed": 100,
+       "duration": 7200,
+       "position": 4221
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "yt-like",
+   "category": "youtube-like",
+   "turns": [
+    {
+     "text": "like this video",
+     "expect": [
+      {
+       "effects": [
+        "youtube:chrome:like=on"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "youtube": {
+     "tabs": [
+      {
+       "browser": "chrome",
+       "last_accessed": 100,
+       "duration": 7200,
+       "position": 4221
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "yt-like-undo",
+   "category": "youtube-like",
+   "turns": [
+    {
+     "text": "like this video",
+     "expect": [
+      {
+       "effects": [
+        "youtube:chrome:like=on"
+       ]
+      }
+     ]
+    },
+    {
+     "text": "undo that",
+     "expect": [
+      {
+       "effects": [
+        "youtube:chrome:like=off"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "youtube": {
+     "tabs": [
+      {
+       "browser": "chrome",
+       "last_accessed": 100,
+       "duration": 7200,
+       "position": 4221
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "yt-dislike",
+   "category": "youtube-like",
+   "turns": [
+    {
+     "text": "dislike this video",
+     "expect": [
+      {
+       "effects": [
+        "youtube:chrome:dislike=on"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "youtube": {
+     "tabs": [
+      {
+       "browser": "chrome",
+       "last_accessed": 100,
+       "duration": 7200,
+       "position": 4221
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "yt-unlike",
+   "category": "youtube-like",
+   "turns": [
+    {
+     "text": "unlike the video",
+     "expect": [
+      {
+       "effects": [
+        "youtube:chrome:like=off"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "youtube": {
+     "tabs": [
+      {
+       "browser": "chrome",
+       "last_accessed": 100,
+       "duration": 7200,
+       "position": 4221
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "yt-outdated-extension",
+   "category": "youtube-like",
+   "turns": [
+    {
+     "text": "like this video",
+     "expect": [
+      {
+       "effects": [],
+       "reply_any": [
+        "needs reloading"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "youtube": {
+     "tabs": [
+      {
+       "browser": "chrome",
+       "last_accessed": 100,
+       "duration": 7200,
+       "position": 4221
+      }
+     ],
+     "outdated": true
+    }
+   }
   }
  ]
 }

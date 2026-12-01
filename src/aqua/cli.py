@@ -148,6 +148,9 @@ def _chat_options(parser: argparse.ArgumentParser, *, keep_alive: str = DEFAULT_
     parser.add_argument("--llm-threads", type=_llm_threads, default="auto", metavar="N|auto",
                         help=f"CPU threads Ollama may use; auto: {SPEAKING_LLM_THREADS} while speech output is on, "
                              "otherwise Ollama's default")
+    parser.add_argument("--gpu-layers", type=_gpu_layers, default="all", metavar="auto|all|N",
+                        help="model layers Ollama keeps on the GPU: all (default; the whole model), auto (Ollama "
+                             "decides), or a number; also AQUA_GPU_LAYERS")
     parser.add_argument("--keep-alive", type=_keep_alive, default=keep_alive, metavar="DURATION",
                         help=f"how long Ollama keeps the model loaded after each request, e.g. 5m, 30m, 1h, or 0; default: {keep_alive}")
 
@@ -156,6 +159,15 @@ def _chat_options(parser: argparse.ArgumentParser, *, keep_alive: str = DEFAULT_
 # threads leaves Kokoro room and starts speech ~0.3 s sooner (Qwen ~9% slower).
 # Text-only sessions keep Ollama's own default.
 SPEAKING_LLM_THREADS = 4
+
+
+def _gpu_layers(value: str) -> str:
+    from aqua.brain.ollama import gpu_layers_value
+    try:
+        gpu_layers_value(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("must be auto, all, or a number from 0 to 999") from exc
+    return value.strip().casefold()
 
 
 def _llm_threads(value: str) -> int | str:
@@ -476,6 +488,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
             except ValueError as exc:
                 parser.error(str(exc))
+            from aqua.brain.ollama import set_gpu_layers
+            if args.gpu_layers != "all":
+                set_gpu_layers(args.gpu_layers)
             common = {
                 "model": args.model, "settings": settings, "timeout": args.timeout,
                 "max_turns": args.max_turns, "max_chars": args.history_chars,

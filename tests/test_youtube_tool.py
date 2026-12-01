@@ -31,10 +31,11 @@ class ToolDefinitionTests(unittest.TestCase):
         tool = build_registry().get("youtube")
         self.assertEqual(tool.group, "browser")
         self.assertEqual(tool.tier_for({"action": "now_playing"}, None), READ)
-        for action in ("play", "pause", "seek", "quality", "search", "play_result", "skip_ad"):
+        for action in ("play", "pause", "seek", "quality", "search", "play_result", "skip_ad", "like", "dislike"):
             self.assertEqual(tool.tier_for({"action": action}, None), SAFE, action)
         actions = set(tool.parameters["properties"]["action"]["enum"])
-        self.assertFalse(actions & {"like", "dislike", "subscribe", "comment", "share", "save", "playlist"})
+        # Like and dislike are reversible ("undo that"); nothing else that others can see.
+        self.assertFalse(actions & {"subscribe", "comment", "share", "save", "playlist"})
         self.assertIn("request", tool.parameters["required"])
 
     def test_selection(self):
@@ -63,7 +64,8 @@ class ActionTests(unittest.TestCase):
         engine, _, model, bridge = engine_with([call("youtube", action="pause")])
         result = engine.respond("pause the video")
         self.assertEqual(result.text, "Paused the video.")
-        self.assertEqual((bridge.effects, len(model.requests)), (["youtube:chrome:pause"], 1))
+        # A playback command always runs the tool, routed by the host (never answered from the chat history).
+        self.assertEqual((bridge.effects, len(model.requests)), (["youtube:chrome:pause"], 0))
 
     def test_seek_by_to_and_percent(self):
         for args, position in (({"seconds": -10}, 55), ({"to": "2:30"}, 150), ({"percent": 50}, 1800)):
@@ -126,8 +128,8 @@ class ActionTests(unittest.TestCase):
     def test_no_tab_open(self):
         engine, _, model, bridge = engine_with([call("youtube", action="pause")], "No YouTube tab is open.",
                                                bridge=FakeBrowserBridge())
-        engine.respond("pause the video")
-        self.assertIn("No YouTube tab is open", tool_results(model)[0]["message"])
+        result = engine.respond("pause the video")
+        self.assertIn("No YouTube tab is open", result.text)
 
 
 class UntrustedDataTests(unittest.TestCase):
@@ -190,8 +192,8 @@ class NotConnectedTests(unittest.TestCase):
     def test_actions_say_so_plainly(self):
         engine, _, model, _ = engine_with([call("youtube", action="pause")], "The extension isn't connected.",
                                           bridge=FakeBrowserBridge(connected=False))
-        engine.respond("pause the video")
-        self.assertIn("extension is not connected", tool_results(model)[0]["message"])
+        result = engine.respond("pause the video")
+        self.assertIn("extension is not connected", result.text)
 
     def test_search_falls_back_to_a_youtube_search_page(self):
         engine, desktop, _, _ = engine_with([call("youtube", action="search", query="cat videos")],
@@ -202,8 +204,8 @@ class NotConnectedTests(unittest.TestCase):
 
     def test_no_bridge_at_all(self):
         engine, _, model = make_engine([call("youtube", action="pause")], "Not connected.")
-        engine.respond("pause the video")
-        self.assertIn("not connected", tool_results(model)[0]["message"])
+        result = engine.respond("pause the video")
+        self.assertIn("not connected", result.text)
 
 
 if __name__ == "__main__":

@@ -70,7 +70,7 @@ class MustWorkScenarios(unittest.TestCase):
         self.assertEqual(results(model)[0]["status"], "failed")
         self.assertIn("blocked", results(model)[0]["message"])
         self.assertEqual(result.task.operations[0].status, "denied")
-        self.assertEqual(result.text, "I can't open Command Prompt because it's blocked.")
+        self.assertEqual(result.text, "Not done: Command Prompt is blocked by Aqua's safety settings.")
 
     def test_system_requests(self):
         cases = (
@@ -233,7 +233,8 @@ class LoopBehaviourTests(unittest.TestCase):
         engine, _, model = make_engine([call("lock_screen", now=True)], "I couldn't lock the screen.", desktop=desktop)
         result = engine.respond("lock my screen")
         self.assertEqual(results(model)[0]["status"], "failed")
-        self.assertEqual(result.text, "I couldn't lock the screen.")
+        # Every tool failed: the host says so from the result, never the model's words.
+        self.assertEqual(result.text, "Sorry, something went wrong, so I couldn't lock the screen.")
 
     def test_repeated_same_tool_calls_stay_valid_for_ollama(self):
         desktop = FakeDesktop()

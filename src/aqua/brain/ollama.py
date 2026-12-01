@@ -403,11 +403,51 @@ def _supports_disabled_thinking(template: object) -> bool:
     return not remaining.strip() and false_prefix.strip() != true_prefix.strip()
 
 
+# GPU layers sent as num_gpu in every request. "all" (99, more layers than these models have) keeps the whole
+# model on the GPU: on a 4 GB RTX 3050 Ollama otherwise split Qwen3 4B 28-34% onto the CPU, which slowed it and
+# changed its outputs from run to run. Every request carries the same value, because any change in options makes
+# Ollama reload the model. "auto" leaves it to Ollama; a number sets that many layers. AQUA_GPU_LAYERS or the
+# CLI's --gpu-layers chooses it.
+GPU_ALL = 99
+_GPU_LAYERS = {"value": "all"}
+
+
+class OllamaLoadError(OllamaError):
+    """Ollama could not load the model with the requested settings (e.g. out of GPU memory)."""
+
+
+def gpu_layers_value(text: str) -> int | None:
+    """"all" -> 99, "auto" -> None (Ollama decides), "N" -> N; ValueError otherwise."""
+    value = str(text).strip().casefold()
+    if value == "all":
+        return GPU_ALL
+    if value == "auto":
+        return None
+    number = int(value)
+    if not 0 <= number <= 999:
+        raise ValueError("GPU layers must be auto, all, or a number from 0 to 999.")
+    return number
+
+
+def set_gpu_layers(text: str) -> None:
+    gpu_layers_value(text)  # Validate first.
+    _GPU_LAYERS["value"] = str(text).strip().casefold()
+
+
+def current_gpu_layers() -> int | None:
+    import os
+    text = os.environ.get("AQUA_GPU_LAYERS") if _GPU_LAYERS["value"] == "all" else None
+    try:
+        return gpu_layers_value(text or _GPU_LAYERS["value"])
+    except ValueError:
+        return GPU_ALL
+
+
 class OllamaClient:
     """Stream chat only from http://127.0.0.1:11434, with bounded responses."""
 
     def __init__(self, *, timeout: float = 120.0, keep_alive: str = DEFAULT_KEEP_ALIVE,
-                 num_thread: int | None = None) -> None:
+                 num_thread: int | None = None, num_gpu: int | None | str = "default") -> None:
         if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not isfinite(timeout) or not 0 < timeout <= 600:
             raise ValueError("Ollama timeout must be finite, positive, and at most 600 seconds.")
         self.timeout = float(timeout)
@@ -416,6 +456,10 @@ class OllamaClient:
             raise ValueError("Ollama thread count must be an integer from 1 to 64.")
         # CPU threads for the model's CPU-resident layers; None leaves Ollama's default.
         self.num_thread = num_thread
+        # GPU layers for every request (see GPU_ALL); None after a load failure (then Ollama decides).
+        self.num_gpu = current_gpu_layers() if num_gpu == "default" else num_gpu
+        self.gpu_note = ""      # Why num_gpu was dropped, for --diagnostics.
+        self.last_model: str | None = None
         self._thinking_controls: dict[str, str] = {}
         self._thinking_options: dict[str, tuple[str, ...]] = {}
         self.chat_request_count = 0
@@ -447,6 +491,23 @@ class OllamaClient:
             raise OllamaConnectionError("Cannot reach Ollama at http://127.0.0.1:11434. Start the local Ollama application and retry.") from exc
         finally:
             _close(connection, response)
+
+    def loaded_split(self, model: str) -> str | None:
+        """"100% GPU" / "34% CPU, 66% GPU" for the loaded model, from /api/ps (None when not loaded)."""
+        try:
+            running = self._json("/api/ps").get("models")
+        except OllamaError:
+            return None
+        name = _model_name(model)
+        for item in running if isinstance(running, list) else ():
+            if not isinstance(item, dict) or name not in {item.get("name"), item.get("model")}:
+                continue
+            size, vram = item.get("size"), item.get("size_vram")
+            if not isinstance(size, int) or not isinstance(vram, int) or size <= 0:
+                return None
+            gpu = round(100 * vram / size)
+            return "100% GPU" if gpu >= 100 else "100% CPU" if gpu <= 0 else f"{100 - gpu}% CPU, {gpu}% GPU"
+        return None
 
     def check_model(self, model: str) -> ModelInfo:
         """Inspect installed models; never invoke pull, create, or delete APIs."""
@@ -552,6 +613,8 @@ class OllamaClient:
             raise OllamaThinkingError("The local server rejected the requested thinking control (HTTP 400). Use --thinking auto or a supported model; no silent retry was made.")
         if status == 404:
             raise OllamaModelError("The selected Ollama model is unavailable locally. Check the model name; Aqua will not download it.")
+        if status >= 500 and any(word in message for word in ("memory", "load", "alloc", "cuda", "offload")):
+            raise OllamaLoadError(f"Ollama could not load the model (HTTP {status}).")
         raise OllamaError(f"The local Ollama service rejected the chat request (HTTP {status}). Check its status and generation settings.")
 
     def stream_chat(
@@ -601,6 +664,8 @@ class OllamaClient:
         }
         if self.num_thread is not None:
             payload["options"]["num_thread"] = self.num_thread
+        if self.num_gpu is not None:
+            payload["options"]["num_gpu"] = self.num_gpu
         for option in ("seed", "top_p", "top_k", "presence_penalty", "repeat_penalty"):
             value = getattr(settings, option)
             if value is not None:
@@ -615,10 +680,21 @@ class OllamaClient:
         # Only auto can fall back after a specifically unsupported API field.
         # An explicit on/off request must either be honored or fail clearly.
         try:
-            yield from self._stream(payload, allow_thinking_retry=settings.thinking == "auto" and "think" in payload,
-                                    require_no_thinking=settings.thinking == "off")
-        except _UnsupportedThinking:
-            payload.pop("think")
+            try:
+                yield from self._stream(payload, allow_thinking_retry=settings.thinking == "auto" and "think" in payload,
+                                        require_no_thinking=settings.thinking == "off")
+            except _UnsupportedThinking:
+                payload.pop("think")
+                yield from self._stream(payload, allow_thinking_retry=False)
+        except OllamaLoadError:
+            if "num_gpu" not in payload["options"]:
+                raise
+            # The model did not fit with every layer on the GPU: once more with Ollama's own split, and from now
+            # on for this session (the same options every time, so the model is not reloaded again).
+            self.gpu_note = (f"Ollama could not load the model with num_gpu={payload['options']['num_gpu']}; "
+                             "Aqua retried with Ollama's own CPU/GPU split.")
+            self.num_gpu = None
+            payload["options"].pop("num_gpu")
             yield from self._stream(payload, allow_thinking_retry=False)
 
     def _stream(self, payload: dict, *, allow_thinking_retry: bool, require_no_thinking: bool = False) -> Iterator[ChatEvent]:
@@ -632,6 +708,7 @@ class OllamaClient:
         call_keys = {}
         try:
             self.chat_request_count += 1
+            self.last_model = payload["model"]
             connection.request("POST", "/api/chat", body=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json", "Accept": "application/x-ndjson" if payload["stream"] else "application/json", "Connection": "close"})
             # getresponse() can detach connection.sock when Connection: close
             # transfers ownership to the response. Retain the live socket so
@@ -661,6 +738,8 @@ class OllamaClient:
                     continue
                 item = _decode_object(raw)
                 if item.get("error"):
+                    if any(word in str(item.get("error")).lower() for word in ("memory", "load", "alloc", "cuda")):
+                        raise OllamaLoadError("Ollama could not load the model.")
                     raise OllamaError("Ollama reported an inference error. Check the local service and selected model.")
                 message = item.get("message", {})
                 if not isinstance(message, dict):

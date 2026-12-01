@@ -1265,6 +1265,111 @@
      }
     ]
    }
+  },
+  {
+   "id": "apps-close-chrome",
+   "category": "apps-close",
+   "turns": [
+    {
+     "text": "close chrome",
+     "expect": [
+      {
+       "effects": [
+        "close:new tab - google chrome"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "windows": [
+     {
+      "title": "New Tab - Google Chrome",
+      "process": "chrome.exe",
+      "front": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "apps-close-all-chrome-tabs",
+   "category": "apps-close",
+   "turns": [
+    {
+     "text": "close all chrome tabs",
+     "expect": [
+      {
+       "effects": [
+        "close:new tab - google chrome"
+       ],
+       "reply_none": [
+        "no tool",
+        "not available"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "windows": [
+     {
+      "title": "New Tab - Google Chrome",
+      "process": "chrome.exe",
+      "front": true
+     }
+    ]
+   }
+  },
+  {
+   "id": "apps-close-chrome-not-open",
+   "category": "apps-close",
+   "turns": [
+    {
+     "text": "close chrome",
+     "expect": [
+      {
+       "effects": [],
+       "reply_any": [
+        "not open|isn't open"
+       ],
+       "reply_none": [
+        "no tool",
+        "not available"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {}
+  },
+  {
+   "id": "apps-close-all",
+   "category": "apps-close",
+   "turns": [
+    {
+     "text": "close all",
+     "expect": [
+      {
+       "effects": [],
+       "outcome": [
+        "clarify"
+       ],
+       "reply_any": [
+        "which apps"
+       ]
+      }
+     ]
+    }
+   ],
+   "setup": {
+    "windows": [
+     {
+      "title": "New Tab - Google Chrome",
+      "process": "chrome.exe",
+      "front": true
+     }
+    ]
+   }
   }
  ]
 }

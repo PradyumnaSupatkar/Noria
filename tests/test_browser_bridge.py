@@ -107,7 +107,7 @@ class ProtocolTests(unittest.TestCase):
         source = (ROOT / "extension" / "background.js").read_text(encoding="utf-8")
         for forbidden in ("onMessageExternal", "fetch(", "XMLHttpRequest", "WebSocket", "eval("):
             self.assertNotIn(forbidden, source)
-        for action in ("like", "subscribe", "comment"):
+        for action in ("subscribe", "comment", "share"):  # Like / dislike only (reversible), nothing else.
             self.assertNotIn(f'"{action}"', source)
 
     def test_pipe_name_is_per_user(self):

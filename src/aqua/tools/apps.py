@@ -137,6 +137,10 @@ def _run(args: dict, context: ToolContext) -> ToolOutcome:
 
 
 CLOSE_WAIT_SECONDS = 2.0
+# Browsers shut every tab and process down first (live: "close brave" was reported as maybe asking to save,
+# then closed a moment later).
+BROWSER_CLOSE_SECONDS = 8.0
+BROWSER_PROCESSES = frozenset({"brave.exe", "chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "vivaldi.exe"})
 MAX_CLOSE = 5
 # Windows shell and system processes are never force-quit. ApplicationFrameHost
 # hosts every Store app window, so killing it would close all of them.
@@ -178,7 +182,9 @@ def _close(args: dict, context: ToolContext) -> ToolOutcome:
         except OSError:
             pass  # Already gone.
     handles = {w.handle for w in windows}
-    deadline = desktop.monotonic() + CLOSE_WAIT_SECONDS
+    wait = BROWSER_CLOSE_SECONDS if any(w.process.casefold() in BROWSER_PROCESSES for w in windows) \
+        else CLOSE_WAIT_SECONDS
+    deadline = desktop.monotonic() + wait
     while True:
         left = [w for w in desktop.windows() if w.handle in handles]
         if not left or desktop.monotonic() >= deadline:

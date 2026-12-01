@@ -103,6 +103,17 @@ _BARE_DONE = re.compile(r"^\W*(?:all\s+)?(?:done|set|finished|complete|completed
 # A vague promise ("I'll open a note-taking app for you") that the offer round still named no action for:
 # ask, never a bare "Okay." (benchmark: "I'd like somewhere to jot down a few thoughts." got "Okay.").
 _ASK_WHAT = "What would you like me to do?"
+# "pause", "paws the music", "resume the video", "play it": playback commands that always run a tool.
+_PLAY_PAUSE = re.compile(r"^(?:hey\s+)?(?:aqua\s+)?(?:please\s+)?(?P<verb>pause|paws|resume|unpause|play)(?:\s+(?:the|my|this))?"
+                         r"(?:\s+(?P<what>music|song|video|youtube(?:\s+video)?|it|playback|track|audio|spotify))?"
+                         r"(?:\s+please)?$")
+# "like this video", "unlike the video", "dislike it", "remove my like".
+_LIKE = re.compile(r"^(?:please\s+)?(?P<un>un-?|remove\s+(?:my|the)\s+)?(?P<kind>like|dislike)(?:\s+(?:this|the|it))?"
+                   r"(?:\s+(?:video|song|one))?(?:\s+please)?$")
+_CLOSE_ALL = re.compile(r"^\W*(?:please\s+)?close\s+(?:all|everything)(?:\s+(?:the\s+)?(?:apps|windows|programs|tabs))?\W*$",
+                        re.I)
+_CLOSE_APP = re.compile(r"^\W*(?:please\s+)?close\s+(?:all\s+(?:the\s+|of\s+)?|the\s+|my\s+)?(?P<app>[\w .+-]{2,40}?)"
+                        r"(?:\s+(?:tabs?|windows?|app|browser))?(?:\s+please)?\W*$", re.I)
 _PROMISE_NUDGE = ("[Aqua host: you said you would do it, but no tool was called, so nothing happened. If the user "
                   "asked for it, call the tool now with request \"asked\". Otherwise answer without promising an "
                   "action.]")
@@ -758,6 +769,17 @@ class AgentEngine:
                 # "open youtube": a website, never an app the PC does not have or the YouTube
                 # control tool (live: three wrong routes). The browser preference applies.
                 return self._host_call(text, "open_url", {"url": site[1], "request": "asked"}, ("web",), emit, result)
+        from aqua.agent.capabilities import capability_answer, capability_question
+        if capability_question(text) and not wants_no_action(text):
+            # "what can you do in youtube?": from the registered tools, never the model's guess (live: "Okay.").
+            return self._host_answer(text, capability_answer(text, self.registry), emit, result)
+        routed = self._media_route(text, emit, result)
+        if routed is not None:
+            return routed
+        if "close_app" in self.registry.names and not wants_no_action(text) and not wants_explanation(text):
+            routed = self._close_route(text, emit, result)
+            if routed is not None:
+                return routed
         if "youtube_latest" in self.registry.names and not wants_no_action(text) and not wants_explanation(text):
             from aqua.tools.youtube import latest_request
             latest = latest_request(text)
@@ -777,6 +799,12 @@ class AgentEngine:
                 # "delete these files": File Explorer's selection; the policy still asks (twice to delete).
                 tool_name, args = selected
                 return self._host_call(text, tool_name, {**args, "request": "asked"}, ("files",), emit, result)
+            from aqua.tools.files import open_in_route
+            opened = open_in_route(text)
+            if opened is not None:
+                # "open Archive in Documents\AquaSmokeTest": that item, not its folder as well.
+                tool_name, args = opened
+                return self._host_call(text, tool_name, args, ("files",), emit, result)
         if "edit_line" in self.registry.names and not wants_no_action(text) and not wants_explanation(text):
             from aqua.tools.editline import edit_route
             edit = edit_route(text)
@@ -1115,6 +1143,20 @@ class AgentEngine:
                             and self._fitting_tools(turn, any_shown=True):
                         # Still "the tools do not support that" after the nudge, though a tool does it.
                         reply = "Sorry, I didn't manage to do that."
+                    worked = [op.done for op in turn.operations if op.status in {"ok", "unverified"} and op.done]
+                    if (worked and not any(op.status in {"failed", "denied"} for op in turn.operations)
+                            and _UNABLE.search(reply) and steps_asked(turn.request) <= len(worked)):
+                        # Everything asked for worked: never "Sorry, I couldn't do the rest." (live: "open the
+                        # AquaTest folder" opened it and said that).
+                        reply = host_summary(worked)
+                    tried = [op for op in turn.operations if op.status in {"failed", "denied"}]
+                    if tried and failed_ui is None and not any(
+                            op.status in {"ok", "unverified", "empty", "duplicate"} for op in turn.operations):
+                        # Every tool of this turn failed or was refused: the host says why, from this turn's own
+                        # results, never the model's words (live: an earlier "Moved the video to 1:10:21" came
+                        # back after undo_last failed).
+                        last = tried[-1]
+                        reply = ("Not done: " + last.message) if last.status == "denied" else last.message
                     if acted and (not reply or _BARE_DONE.match(reply)) and not any(
                             op.status in {"ok", "unverified", "empty"} for op in turn.operations):
                         # Every step failed or was refused: say what went wrong, never "Done.".
@@ -1187,6 +1229,8 @@ class AgentEngine:
 
     def _reading(self, op: Operation) -> bool:
         """A read-only call (a tool or, for youtube, an action) whose result the model must report."""
+        if op.tool in {"open_file", "open_folder"} and op.done:
+            return False  # Opening is an effect the host reports (live: "I did not open your Downloads folder").
         if self._read_only(op.tool):
             return True
         tool = self.registry.get(op.tool)
@@ -1477,9 +1521,65 @@ class AgentEngine:
         return (match.kind == "found" and entry is not None
                 and (normalize(entry.name) == wanted or executable_stem(entry) == wanted.replace(" ", "")))
 
-    def _host_steps(self, text: str, steps, groups: tuple, emit, result) -> AgentTurnResult:
+    def _media_route(self, text: str, emit, result) -> AgentTurnResult | None:
+        """Seeks, play / pause and like / dislike the words fully describe, run by the host: a seek to a time is the
+        video's (never the media keys, never undo_last), and play / pause always run a tool (live: "pause" after
+        "play" got "already paused" from the chat history, and "go back to the 1 hour mark" ran undo_last)."""
+        if wants_no_action(text) or wants_explanation(text) or "youtube" not in self.registry.names:
+            return None
+        from aqua.tools.youtube import seek_request
+        seek = seek_request(text, video_active=self._video_active())
+        if seek is not None:
+            return self._host_call(text, "youtube", {**seek, "request": "asked"}, ("browser",), emit, result)
+        words = " ".join(re.findall(r"[a-z']+", text.casefold().replace("\u2019", "'")))
+        match = _PLAY_PAUSE.match(words)
+        if match:
+            action = "pause" if match.group("verb") in {"pause", "paws"} else "play"
+            what = match.group("what") or ""
+            steps = []
+            if what in {"video", "youtube", "youtube video", "the video"} or (
+                    self._video_active() and what not in {"music", "song", "track", "audio", "spotify"}):
+                steps.append(("youtube", {"action": action}))
+            if what not in {"video", "youtube", "youtube video"}:
+                steps.append(("media", {"action": action}))
+            return self._host_steps(text, steps, ("browser", "audio"), emit, result, first_success=True)
+        match = _LIKE.match(words)
+        if match:
+            un = bool(match.group("un"))
+            action = "dislike" if match.group("kind").endswith("dislike") else "like"
+            return self._host_call(text, "youtube", {"action": action, "on": not un, "request": "asked"},
+                                   ("browser",), emit, result)
+        return None
+
+    def _close_route(self, text: str, emit, result) -> AgentTurnResult | None:
+        """"close chrome" / "close all chrome tabs": close_app for an app that is installed or open (live: "no tools
+        available"); "close all" alone: which apps?"""
+        words = " ".join(text.replace("\u2019", "'").split())
+        if _CLOSE_ALL.match(words):
+            question = "Which apps should I close?"
+            emit(question)
+            self._remember(text, question)
+            return result("clarify", "clarify", None, status="waiting")
+        match = _CLOSE_APP.match(words)
+        if match is None:
+            return None
+        app = match.group("app").strip()
+        if app.casefold() in {"it", "this", "that", "the window", "this window", "the tab", "this tab", "the menu"}:
+            return None
+        from aqua.tools.apps import app_windows
+        try:
+            known = bool(app_windows(self.context, app)) or self.context.apps.find(app).kind == "found"
+        except Exception:  # noqa: BLE001 - an app index problem: leave it to the model
+            return None
+        if not known:
+            return None
+        return self._host_call(text, "close_app", {"app": app, "request": "asked"}, ("apps",), emit, result)
+
+    def _host_steps(self, text: str, steps, groups: tuple, emit, result, *,
+                    first_success: bool = False) -> AgentTurnResult:
         """Run tool steps the host chose, in order, each through the usual policy; stop at the first one
-        that asks, is refused or fails, and say what really happened."""
+        that asks, is refused or fails (``first_success``: the first that works; later steps are fallbacks),
+        and say what really happened."""
         turn = _Turn(text, tuple(name for name, _args in steps), [], groups=groups)
         self._last_groups = groups
         for name, args in steps:
@@ -1494,10 +1594,16 @@ class AgentEngine:
                 self._remember(text, reply, turn)
                 return result(stop[0], stop[0], turn, status="waiting")
             op = turn.operations[-1]
-            if op.status not in {"ok", "unverified"}:
+            if first_success and op.status in {"ok", "unverified", "empty"}:
+                break
+            if op.status not in {"ok", "unverified"} and not first_success:
                 break
         done = [op.done for op in turn.operations if op.status in {"ok", "unverified"} and op.done]
         last = turn.operations[-1]
+        if first_success and last.status == "empty" or (first_success and last.status == "ok" and not last.done):
+            emit(last.message)  # "Nothing is playing, so nothing was paused."
+            self._remember(text, last.message, turn)
+            return result("answer", "host-reply", turn)
         reply = host_summary(done) if done else ""
         if last.status not in {"ok", "unverified"}:
             reason = ("Not done: " + last.message) if last.status == "denied" else last.message
@@ -1786,7 +1892,8 @@ class AgentEngine:
         try:
             outcome = tool.run(args, self.context)
         except Exception:
-            return ToolOutcome("failed", f"{tool.name} failed unexpectedly.")
+            what = tool.describe(args) if tool.describe is not None else tool.name.replace("_", " ")
+            return ToolOutcome("failed", f"Sorry, something went wrong, so I couldn't {what}.")
         if outcome.undo is not None and outcome.succeeded:
             self.context.undo.push(outcome.undo)
         if tool.group != "knowledge":

@@ -129,6 +129,13 @@ def grounded(args: dict, context: ToolContext) -> dict:
     if not args.get("folder") and re.search(r"\bdownloaded\b", request, re.I):
         args["folder"] = "Downloads"
     if not args.get("folder"):
+        tail = re.search(r"\b(?:in|inside|from)\s+(?:the\s+|my\s+)?(?P<f>[\w\\ -]{3,60}?)(?:\s+folder)?\s*[.!?]*$", request,
+                         re.I)
+        if tail and _files(context) is not None and _files(context).scope.place(tail.group("f")) is None and \
+                not re.search(r"\b(?:downloads?|documents?|desktop|pictures|music|videos)\b", tail.group("f"), re.I):
+            if isinstance(resolve_folder(tail.group("f"), context), str):
+                args["folder"] = tail.group("f")  # "delete archive in aquasmoketest": that folder, found by name.
+    if not args.get("folder"):
         source = re.search(r"\b(?:in|from|on)\s+(?:my\s+|the\s+)?(?P<place>d\s+drive|[a-z]+)(?:\s+folder)?\b", request,
                            re.I)
         files = _files(context)
@@ -234,16 +241,41 @@ def resolve_folder(text: str, context: ToolContext) -> str | Decision:
         return path if os.path.isdir(path) else deny(f"{ntpath.basename(path)} is a file, not a folder.")
     folders, name = None, raw
     inner = re.match(r"^(?P<name>.+?)\s+(?:folder\s+)?(?:in|on|inside|under)\s+(?P<place>.+)$", raw, re.I)
-    if inner and scope.place(inner.group("place")) is not None:
-        folders, name = [scope.place(inner.group("place")).path], inner.group("name")
+    if inner:
+        # "Archive in Documents\AquaSmokeTest": the named folder inside that one (live: the parent opened).
+        within = scope.place(inner.group("place"))
+        within = within.path if within is not None else resolve_folder(inner.group("place"), context)
+        if isinstance(within, str):
+            child = re.sub(r"^(?:my|the)\s+|\s+(?:folder|directory)$", "", inner.group("name"), flags=re.I).strip()
+            direct = ntpath.join(within, child)
+            if child and os.path.isdir(direct) and scope.allowed(direct):
+                return scope.check(direct)
+            folders, name = [within], inner.group("name")
     name = re.sub(r"^(?:my|the)\s+|\s+(?:folder|directory)$", "", name, flags=re.I).strip()
     if not name:
         return clarify("Which folder do you mean?")
     matches = files.find(name=name, kind="folder", folders=folders, limit=12)
     if not matches:
-        return deny(f"I couldn't find a folder called {name}.")
+        return deny(f"I couldn't find a folder called {name}.{_near(files, name, folders)}")
     picked = _pick(matches, context, "use", folder=True)
     return picked[0] if isinstance(picked, list) else picked
+
+
+def _near(files, name: str, folders) -> str:
+    """" Did you mean AquaSmokeTest?" for a folder name that is close but not close enough."""
+    from aqua.files.disk import name_score
+    close = sorted(((name_score(name, entry.name, folder=True), entry.name) for entry in files.scan(folders)
+                    if entry.folder), reverse=True)[:1]
+    return f" Did you mean {close[0][1]}?" if close and close[0][0] >= .5 else ""
+
+
+def _count_inside(path: str, limit: int = 10000) -> int:
+    count = 0
+    for _folder, folders, names in os.walk(path):
+        count += len(folders) + len(names)
+        if count >= limit:
+            break
+    return count
 
 
 def _chosen(context: ToolContext, paths: list[str]) -> str | None:
@@ -326,6 +358,23 @@ def resolve_items(args: dict, context: ToolContext, verb: str, *, many: bool = T
     stem, said_kind = split_name(name) if name else ("", None)
     kind = args.get("kind") or said_kind
     when = args.get("when")
+    def says_folder(word: str) -> bool:
+        """The user's words make this item a folder: "the folder named archive", "the archive folder" (not "to
+        my documents folder", which is the destination)."""
+        if not word:
+            return False
+        named = re.escape(word)
+        return bool(re.search(rf"\bfolders?\s+(?:named|called)\s+(?:the\s+)?{named}\b|\b{named}\s+folder\b", request,
+                              re.I))
+
+    if not stem and said_kind and name and len(name.split()) <= 3:
+        # "delete the archive": a word that names a type is a name when something is called that, or when the
+        # user said it is a folder (live: "the folder named archive" looked for zip files).
+        word = re.sub(r"^(?:the|my|a)\s+|\s+(?:folder|directory)$", "", name, flags=re.I)
+        if says_folder(word) or files.find(name=word, folders=folders, limit=1):
+            stem, kind = word, ("folder" if says_folder(word) else None)
+    if stem and kind in (None, said_kind) and says_folder(stem):
+        kind = "folder"
     if not stem and not kind:
         kind = _kind_in(request)  # "move all the pdfs in downloads": the type the user said.
     if not stem and kind and re.search(r"\b(?:all|every|each)\b", request, re.I):
@@ -380,6 +429,10 @@ def _kind_in(text: str) -> str | None:
 def _describe_items(scope, paths: list[str], preposition: str = "from") -> str:
     """"budget.xlsx from Documents"; "3 items from Downloads: a.pdf, b.pdf and c.pdf"."""
     if len(paths) == 1:
+        if os.path.isdir(paths[0]):
+            inside = _count_inside(paths[0])
+            return (f"the folder {item_phrase(scope, paths[0], preposition)} "
+                    f"({'empty' if not inside else str(inside) + (' item' if inside == 1 else ' items') + ' inside'})")
         return item_phrase(scope, paths[0], preposition)
     folders = {ntpath.normcase(ntpath.dirname(path)) for path in paths}
     where = f" {place_phrase(scope, ntpath.dirname(paths[0]), preposition)}" if len(folders) == 1 else ""
@@ -1071,3 +1124,20 @@ def selection_route(text: str) -> tuple[str, dict] | None:
     if verb == "rename" and to:
         return "rename_file", {"name": "this file", "new_name": to}
     return None
+
+
+# "open Archive in Documents\AquaSmokeTest", "open notes.txt in D:\Projects": the item inside that folder, never the
+# folder itself as well (live: the parent opened, then the item).
+_OPEN_IN = re.compile(r"^\W*(?:please\s+)?open\s+(?:the\s+)?(?P<name>[\w .()&'-]{1,80}?)(?:\s+folder)?\s+(?:in|inside|from)\s+"
+                      r"(?:the\s+|my\s+)?(?P<within>(?:[a-z]:[\\/]|(?:documents|desktop|downloads|pictures|music|videos)"
+                      r"[\\/])[^,]*?)\s*[.!]*$", re.I)
+
+
+def open_in_route(text: str) -> tuple[str, dict] | None:
+    match = _OPEN_IN.match(" ".join(text.replace("\u2019", "'").split()))
+    if match is None:
+        return None
+    name, within = match.group("name").strip(), match.group("within").strip()
+    if re.search(r"\.[a-z0-9]{1,5}$", name, re.I):
+        return "open_file", {"name": name, "folder": within}
+    return "open_folder", {"folder": f"{name} in {within}"}

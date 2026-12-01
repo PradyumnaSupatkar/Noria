@@ -268,12 +268,24 @@ def _open(args: dict, context: ToolContext) -> ToolOutcome:
                        data={"url": url, "browser": where})
 
 
+_POLITE_HEAD = re.compile(r"^(?:(?:hey\s+)?aqua\W+|please\s+|kindly\s+|just\s+|(?:can|could|would|will)\s+you\s+"
+                          r"(?:please\s+)?(?:search\s+(?:for\s+)?)?|search\s+for\s+|look\s+up\s+)+", re.I)
+_POLITE_TAIL = re.compile(r"(?:\s+(?:please|for\s+me|now|thanks|thank\s+you|if\s+you\s+can))+\W*$", re.I)
+
+
+def clean_query(text: str) -> str:
+    """The query without politeness or filler: "please lofi beats for me please" -> "lofi beats"."""
+    query = " ".join(str(text).split()).strip(" .,!?\"'")
+    query = _POLITE_TAIL.sub("", _POLITE_HEAD.sub("", query)).strip(" .,!?\"'")
+    return query or " ".join(str(text).split())
+
+
 def search_url(query: str, site: str | None = None) -> str:
     return SITE_SEARCH.get(site or "", SEARCH_URL).format(quote_plus(" ".join(query.split())))
 
 
 def _search(args: dict, context: ToolContext, steps: int = 1) -> ToolOutcome:
-    query = " ".join(args["query"].split())
+    query = clean_query(args["query"])
     # The model often drops the site ("open youtube and search X"): the request says it.
     site = args.get("site") or named_site(context.request)
     args = {**args, "site": site} if site else args

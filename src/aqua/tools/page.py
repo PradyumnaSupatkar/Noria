@@ -67,7 +67,7 @@ def _prefer(context: ToolContext) -> str | None:
 
 
 def _call(context: ToolContext, action: str, args: dict) -> dict:
-    from aqua.browser.bridge import BridgeError, BridgeUnavailable
+    from aqua.browser.bridge import BridgeError, BridgeOutdated, BridgeUnavailable
     bridge = _bridge(context)
     if bridge is None:
         return {"error": "not_connected"}
@@ -75,6 +75,10 @@ def _call(context: ToolContext, action: str, args: dict) -> dict:
         return bridge.web(action, args, prefer=_prefer(context))
     except BridgeUnavailable:
         return {"error": "not_connected"}
+    except BridgeOutdated as exc:
+        from .youtube import reload_message
+        _ERRORS["outdated"] = reload_message(exc.browser)
+        return {"error": "outdated"}
     except BridgeError as exc:
         return {"error": "bridge", "detail": str(exc)[:80]}
 

@@ -138,7 +138,7 @@ class OpenSiteTests(unittest.TestCase):
         engine, desktop, _model = engine_with([call("youtube", action="pause")], "No YouTube tab is open.")
         engine.context.browser = FakeBrowserBridge(browsers=("brave",))
         result = engine.respond("pause the video")
-        self.assertEqual((desktop.opened_urls, result.text), ([], "No YouTube tab is open."))
+        self.assertEqual((desktop.opened_urls, result.text), ([], "No YouTube tab is open in Brave or Chrome."))
 
 
 class RecencyGuardTests(unittest.TestCase):

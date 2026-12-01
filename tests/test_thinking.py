@@ -91,7 +91,7 @@ class ThinkingTests(unittest.TestCase):
         list(OllamaClient().stream_chat(self.messages, model="qwen3:4b", settings=settings))
         payload = json.loads(connection.request.call_args.kwargs["body"])
         self.assertNotIn("think", payload)
-        self.assertEqual(payload["options"], {"temperature": .2, "num_predict": 1024, "num_ctx": 4096})
+        self.assertEqual(payload["options"], {"temperature": .2, "num_predict": 1024, "num_ctx": 4096, "num_gpu": 99})
 
     def test_invalid_thinking_and_sampling_settings_fail_locally(self):
         for thinking in (None, True, "ON", "false", "sometimes"):
@@ -110,7 +110,7 @@ class ThinkingTests(unittest.TestCase):
         list(client.stream_chat(self.messages, model=info.name, settings=settings))
         payload = json.loads(connections[-1].request.call_args.kwargs["body"])
         self.assertIs(payload["think"], False)
-        self.assertEqual(payload["options"], {"temperature": .2, "num_predict": 512, "num_ctx": 4096,
+        self.assertEqual(payload["options"], {"temperature": .2, "num_predict": 512, "num_ctx": 4096, "num_gpu": 99,
                                                "seed": 42, "top_p": .95, "top_k": 40, "presence_penalty": 0, "repeat_penalty": 1})
         self.assertNotIn("thinking", payload["options"])
 

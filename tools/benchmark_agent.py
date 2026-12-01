@@ -425,6 +425,8 @@ def make_bridge(spec: dict | None, web: dict | None = None) -> FakeBrowserBridge
     bridge = FakeBrowserBridge(connected=spec.get("connected", True), browsers=tuple(spec.get("browsers", ("chrome",))))
     if web:
         bridge.pages, bridge.url = deepcopy(web.get("pages", {})), web.get("url", "")
+    bridge.outdated = bool(spec.get("outdated"))  # An extension older than this Aqua (it must be reloaded).
+    bridge.uploads = [list(item) for item in spec.get("uploads", ())]
     for tab in spec.get("tabs", ()):
         tab = dict(tab)
         for key in ("results", "qualities"):

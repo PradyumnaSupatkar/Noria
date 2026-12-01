@@ -94,7 +94,7 @@ class SafetyInEngineTests(unittest.TestCase):
                                                             "I can't remember that.")
             result = engine.respond(said)
             self.assertEqual(store.entries(), [], text)
-            self.assertEqual(result.text, "I can't remember that.")
+            self.assertTrue(result.text.startswith("Not saved: "), result.text)  # The host says why.
 
     def test_dictated_text_is_not_remembered(self):
         engine, desktop, _model, store = memory_engine([call("type_text", text="meeting at noon", app="Notepad")],

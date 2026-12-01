@@ -147,7 +147,7 @@ class OllamaTests(unittest.TestCase):
         self.assertEqual(payload["messages"], self.messages)
         self.assertNotIn("think", payload)
         self.assertIs(payload["stream"], True)
-        self.assertEqual(payload["options"], {"temperature": 0.2, "num_predict": 1024, "num_ctx": 4096})
+        self.assertEqual(payload["options"], {"temperature": 0.2, "num_predict": 1024, "num_ctx": 4096, "num_gpu": 99})
         self.assertEqual(payload["keep_alive"], "5m")
         self.assertNotIn("tools", payload)
 
@@ -502,3 +502,32 @@ class OllamaTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GpuLayerTests(unittest.TestCase):
+    """Every request asks Ollama to keep all layers on the GPU (the same options each time, so the model is never
+    reloaded); a load failure retries once without it and says so in diagnostics."""
+
+    def test_gpu_layer_values(self):
+        from aqua.brain.ollama import GPU_ALL, gpu_layers_value
+        self.assertEqual((gpu_layers_value("all"), gpu_layers_value("auto"), gpu_layers_value("20")), (GPU_ALL, None, 20))
+        with self.assertRaises(ValueError):
+            gpu_layers_value("lots")
+
+    def test_a_load_failure_retries_once_without_num_gpu(self):
+        from aqua.brain.ollama import OllamaClient, OllamaLoadError
+        client = OllamaClient()
+        sent = []
+
+        def stream(payload, **_kwargs):
+            sent.append(dict(payload["options"]))
+            if "num_gpu" in payload["options"]:
+                raise OllamaLoadError("out of memory")
+            yield "ok"
+
+        client._stream = stream
+        payload = {"options": {"temperature": .2, "num_gpu": 99}}
+        self.assertEqual(list(client._request_events(payload, settings=GenerationSettings(thinking="off"))), ["ok"])
+        self.assertEqual([("num_gpu" in options) for options in sent], [True, False])
+        self.assertIsNone(client.num_gpu)
+        self.assertIn("num_gpu=99", client.gpu_note)

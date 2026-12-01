@@ -19,6 +19,7 @@ def effect(browser: str, action: str, args: dict, result: dict) -> str:
         "play_latest": result.get("query"),
         "fullscreen": "on" if result.get("on") else "off", "captions": "on" if result.get("on") else "off",
         "mute": "on" if result.get("on") else "off",
+        "like": "on" if result.get("on") else "off", "dislike": "on" if result.get("on") else "off",
     }.get(action)
     return f"youtube:{browser}:{action}" + (f"={detail}" if detail is not None else "")
 
@@ -41,6 +42,8 @@ class FakeTab:
     muted: bool = False
     fullscreen: bool = False
     skip_button: bool = False
+    liked: bool = False
+    disliked: bool = False
     results: list = field(default_factory=list)  # (title, channel) on a results page
     query: str = ""
     # What YouTube lists for "play the latest ...": (title, channel, age text, age in seconds).
@@ -131,6 +134,9 @@ class FakeBrowserBridge:
     def youtube(self, action: str, args: dict, *, prefer: str | None = None) -> dict:
         if not self.is_connected:
             raise BridgeUnavailable("not connected")
+        if getattr(self, "outdated", False) and action in {"like", "dislike", "play_latest"}:
+            from .bridge import BridgeOutdated
+            raise BridgeOutdated(self.connected[0] if self.connected else "chrome")
         tab = self._newest()
         if action in ("search", "play_latest") and prefer and prefer in self.connected and (
                 tab is None or tab.browser != prefer):
@@ -240,4 +246,11 @@ class FakeBrowserBridge:
         if action == "mute":
             tab.muted = bool(args.get("on", True))
             return {"done": "mute", "on": tab.muted}
+        if action in ("like", "dislike"):
+            on = bool(args.get("on", True))
+            if action == "like":
+                tab.liked, tab.disliked = on, tab.disliked and not on
+            else:
+                tab.disliked, tab.liked = on, tab.liked and not on
+            return {"done": action, "on": on}
         raise BridgeError("unknown action")

@@ -59,7 +59,7 @@ class TypedChatTests(Offline):
         with patch("builtins.input", side_effect=["jump to one minute thirty", "/quit"]), \
                 redirect_stdout(output), redirect_stderr(StringIO()):
             chat.run_text_chat(engine="new", diagnostics=True)
-        self.assertTrue(model.requests[0]["messages"][-1]["content"].startswith("jump to 1:30\n"))
+        self.assertEqual(model.requests, [])  # The fixed text is a seek the host routes to the video.
         self.assertIn("Input fix: numbers: 'jump to one minute thirty' -> 'jump to 1:30'", output.getvalue())
         self.assertEqual(bridge.effects, ["youtube:brave:seek=90"])
 
@@ -68,9 +68,9 @@ class CapabilityDenialTests(unittest.TestCase):
     LIVE = "I cannot jump to a specific time as that is not a function available to me."
 
     def test_the_live_denial_gets_one_nudge_and_the_tool_runs(self):
-        engine, _desktop, model, bridge = youtube_engine(self.LIVE, [call("youtube", action="seek", to="1:30")])
-        result = engine.respond("jump to 1:30")
-        self.assertEqual(bridge.effects, ["youtube:brave:seek=90"])
+        engine, _desktop, model, bridge = youtube_engine(self.LIVE, [call("youtube", action="speed", rate=1.5)])
+        result = engine.respond("play the video at 1.5x speed")
+        self.assertEqual(bridge.effects, ["youtube:brave:speed=1.5"])
         nudge = model.requests[1]["messages"][-1]["content"]
         self.assertIn("you do have a tool for this: youtube", nudge)
         self.assertNotIn("cannot", result.text)

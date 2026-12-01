@@ -23,6 +23,24 @@ class BridgeError(Exception):
     """The extension answered with an error."""
 
 
+class BridgeOutdated(BridgeError):
+    """The extension in the browser is older than this Aqua: it must be reloaded. ``browser`` names it."""
+
+    def __init__(self, browser: str | None) -> None:
+        super().__init__("outdated")
+        self.browser = browser or "brave"
+
+
+PROTOCOL = 3  # The extension's protocol this Aqua speaks (background.js PROTOCOL).
+# Actions an extension older than PROTOCOL does not know.
+NEEDS_PROTOCOL = {"like": 3, "dislike": 3}
+
+
+def _outdated(reply: dict) -> bool:
+    error = str(reply.get("error") or "").casefold()
+    return "unknown action" in error or "unknown command" in error
+
+
 class BrowserConnection:
     """One native host (one browser) on the pipe."""
 
@@ -36,6 +54,7 @@ class BrowserConnection:
         self._ready = threading.Event()
         self._closed = False
         self._on_close = on_close
+        self.protocol: int | None = None    # From the extension's status reply (missing: before protocol 3).
 
     def handshake(self, timeout: float = 5.0) -> bool:
         """Read the host's hello; the connection is kept only for the Aqua extension's origin."""
@@ -192,6 +211,8 @@ class BrowserBridge:
             connections, key=lambda c: c.connected_at)
         reply = chosen.request("web", WEB_TIMEOUT, action=action, args=args)
         if not reply.get("ok"):
+            if _outdated(reply):
+                raise BridgeOutdated(chosen.browser)
             raise BridgeError(str(reply.get("error") or "failed")[:200])
         result = reply.get("result")
         return {**(result if isinstance(result, dict) else {}), "browser": chosen.browser}
@@ -209,6 +230,8 @@ class BrowserBridge:
             reply = preferred[0].request("youtube", WEB_TIMEOUT if action == "play_latest" else COMMAND_TIMEOUT,
                                   action=action, args=args)
             if not reply.get("ok"):
+                if _outdated(reply):
+                    raise BridgeOutdated(preferred[0].browser)
                 raise BridgeError(str(reply.get("error") or "failed")[:200])
             result = reply.get("result")
             return {**(result if isinstance(result, dict) else {}), "browser": preferred[0].browser}
@@ -219,6 +242,9 @@ class BrowserBridge:
             except (BridgeUnavailable, BridgeError):
                 continue
             tab = (status.get("result") or {}).get("tab") if status.get("ok") else None
+            if status.get("ok"):
+                found = (status.get("result") or {}).get("protocol")
+                connection.protocol = found if isinstance(found, int) else 2
             used = tab.get("lastAccessed") if isinstance(tab, dict) else None
             if isinstance(used, (int, float)) and (best_used is None or used > best_used):
                 best, best_used = connection, used
@@ -227,9 +253,13 @@ class BrowserBridge:
                 return {"browser": None, "error": "no_tab"}
             # A search can open a new tab: use the browser that connected most recently.
             best = max(connections, key=lambda c: c.connected_at)
+        if best.protocol is not None and best.protocol < NEEDS_PROTOCOL.get(action, 0):
+            raise BridgeOutdated(best.browser)
         reply = best.request("youtube", WEB_TIMEOUT if action == "play_latest" else COMMAND_TIMEOUT,
                                   action=action, args=args)
         if not reply.get("ok"):
+            if _outdated(reply):
+                raise BridgeOutdated(best.browser)
             raise BridgeError(str(reply.get("error") or "failed")[:200])
         result = reply.get("result")
         return {**(result if isinstance(result, dict) else {}), "browser": best.browser}

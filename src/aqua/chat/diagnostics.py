@@ -91,6 +91,19 @@ def _report_session_settings(client, settings) -> None:
     num_thread = getattr(client, "num_thread", None)
     if num_thread is None or type(num_thread) is int:
         print(f"Ollama CPU threads: {num_thread if num_thread is not None else 'Ollama default'}")
+    num_gpu = getattr(client, "num_gpu", "unknown")
+    if num_gpu is None or type(num_gpu) is int:
+        shown = "all" if num_gpu is not None and num_gpu >= 99 else (num_gpu if num_gpu is not None else "Ollama default")
+        print(f"Ollama GPU layers: {shown}" + (f" (num_gpu {num_gpu})" if num_gpu is not None else ""))
+    note = getattr(client, "gpu_note", "")
+    if isinstance(note, str) and note:
+        print(f"Ollama GPU note: {note}")
+    split = getattr(client, "loaded_split", None)
+    model = getattr(settings, "model", None) or getattr(client, "last_model", None)
+    if callable(split) and isinstance(model, str):
+        where = split(model)
+        if where:
+            print(f"Model placement (Ollama /api/ps): {where}")
 
 
 def _speech_diagnostics(speaker, *, wait: bool) -> None:

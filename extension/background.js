@@ -7,10 +7,12 @@
 "use strict";
 
 const HOST = "com.aqua.browser_bridge";
+// Raised with each new command or action, so Aqua can tell an extension that needs reloading.
+const PROTOCOL = 3;
 const YOUTUBE = "https://www.youtube.com/*";
 const ACTIONS = new Set([
   "play", "pause", "seek", "next", "previous", "fullscreen", "captions", "speed", "quality",
-  "volume", "mute", "search", "play_result", "now_playing", "skip_ad", "play_latest",
+  "volume", "mute", "search", "play_result", "now_playing", "skip_ad", "play_latest", "like", "dislike",
 ]);
 const MAX_TEXT = 200;
 const WEB_ACTIONS = new Set(["read_page", "click_page", "fill_page", "scroll_page", "navigate"]);
@@ -85,7 +87,8 @@ async function onMessage(message) {
   log(`command ${message.cmd}${message.action ? " " + message.action : ""}`);
   try {
     if (message.cmd === "status") {
-      reply(id, {ok: true, result: {tab: describe(await newestYouTubeTab())}});
+      reply(id, {ok: true, result: {tab: describe(await newestYouTubeTab()), protocol: PROTOCOL,
+                                    version: chrome.runtime.getManifest().version}});
     } else if (message.cmd === "youtube") {
       reply(id, {ok: true, result: await youtube(String(message.action || ""), message.args || {})});
     } else if (message.cmd === "web") {
@@ -585,6 +588,18 @@ async function pageCommand(action, args) {
       if (has("setVolume")) { player.setVolume(level); if (level > 0 && player.isMuted()) player.unMute(); }
       else { video.volume = level / 100; video.muted = level === 0; }
       return {done: "volume", level};
+    }
+    case "like":
+    case "dislike": {
+      // The page's own Like / Dislike toggle buttons; on: true sets it, false clears it.
+      const pick = (name) => document.querySelector(name + " button, #segmented-" + name.replace("-view-model", "") +
+                                                    " button, ytd-toggle-button-renderer#" + name + " button");
+      const button = action === "like" ? pick("like-button-view-model") : pick("dislike-button-view-model");
+      if (!visible(button)) return {error: "unsupported"};
+      const on = args.on !== false;
+      if ((button.getAttribute("aria-pressed") === "true") !== on) button.click();
+      await sleep(300);
+      return {done: action, on: button.getAttribute("aria-pressed") === "true"};
     }
     case "mute": {
       const on = args.on !== false;
