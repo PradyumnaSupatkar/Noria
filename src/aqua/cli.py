@@ -191,7 +191,7 @@ def _voice_options(parser: argparse.ArgumentParser, *, speak_default: bool) -> N
     parser.add_argument("--voice", metavar="NAME",
                         help="voice name; default for kokoro: af_heart (Heart); male option: am_puck (Puck)")
     parser.add_argument("--tts-threads", type=_tts_threads, metavar="N",
-                        help="CPU threads for speech synthesis, 1 to 8; default: kokoro 4, piper 2, kitten 2")
+                        help="CPU threads for speech synthesis, 1 to 8; default: 4")
     parser.add_argument("--voice-model-dir", type=Path, metavar="PATH", help="local voice model directory instead of the default")
     parser.add_argument("--speech-rate", type=_finite_range(.5, 2), default=1.0, metavar="RATE",
                         help="speaking speed, 0.5 to 2; default: 1")
@@ -279,9 +279,8 @@ def _parser() -> argparse.ArgumentParser:
     wake_setup.add_argument("--model-dir", type=Path, metavar="PATH", help="local sherpa keyword-spotting model directory")
     wake_setup.add_argument("--download", action="store_true", help="explicitly permit downloading the configured wake assets")
     voice_setup = commands.add_parser("setup-voice", help="verify local text-to-speech voices; download only with --download")
-    voice_setup.add_argument("--engine", required=True, choices=("kokoro", "piper", "kitten"),
-                             help="voice engine to verify or install")
-    voice_setup.add_argument("--voice", metavar="NAME", help="piper: lessac or ryan (default: both; optional voices, see THIRD_PARTY_NOTICES.md)")
+    voice_setup.add_argument("--engine", required=True, choices=("kokoro",),
+                             help="voice engine to verify or install (Kokoro is the only one)")
     voice_setup.add_argument("--model-dir", type=Path, metavar="PATH", help="install or verify a single voice in this directory instead of the default")
     voice_setup.add_argument("--download", action="store_true", help="explicitly permit downloading the pinned voice archive(s) from the sherpa-onnx release")
     voice_setup.add_argument("--from-archive", type=Path, metavar="FILE", help="install from an already downloaded copy of the pinned archive (size and SHA-256 are checked); no network")
@@ -521,9 +520,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             from aqua.voice.engines import VoiceError
             from aqua.voice.setup import notices
             try:
-                for note in notices(args.engine, args.voice):
+                for note in notices(args.engine):
                     print(f"Licence: {note}")
-                paths = setup_voice(args.engine, args.voice, download=args.download, model_dir=args.model_dir,
+                paths = setup_voice(args.engine, download=args.download, model_dir=args.model_dir,
                                     archive=args.from_archive)
             except VoiceError as exc:
                 print(f"Voice setup error: {exc}", file=sys.stderr)

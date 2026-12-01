@@ -22,15 +22,10 @@ TEXT = ("Okay, Notepad is open and ready for you. "
 
 def voices():
     """(engine folder, engine, model dir, voice, gender, accent) for every English voice installed."""
-    from aqua.voice.engines import KITTEN_VOICES, KOKORO_ENGLISH_VOICES, PIPER_VOICES, engine_dir
+    from aqua.voice.engines import KOKORO_ENGLISH_VOICES, engine_dir
 
     for name, (gender, accent) in KOKORO_ENGLISH_VOICES.items():
         yield "kokoro-fp32", "kokoro", engine_dir("kokoro"), name, gender, accent
-    for name, (gender, accent) in PIPER_VOICES.items():
-        yield "piper", "piper", engine_dir("piper", name), name, gender, accent
-    for name in KITTEN_VOICES:
-        gender = "male" if name.endswith("-m") else "female"
-        yield "kitten", "kitten", engine_dir("kitten"), name, gender, "American"
 
 
 def write_wav(path: Path, samples, rate: int) -> None:
@@ -107,8 +102,8 @@ def main() -> int:
 
     rows, engines = [], {}
     for folder, engine, directory, voice, gender, accent in voices():
-        # One load per model and lexicon: Piper per voice, Kokoro per accent (US/GB lexicon).
-        key = (folder, voice if engine == "piper" else accent if engine.startswith("kokoro") else None)
+        # One load per model and lexicon: Kokoro per accent (US/GB lexicon).
+        key = (folder, accent)
         try:
             if key not in engines:
                 engines[key] = load_engine(engine, model_dir=directory, voice=voice, num_threads=2)

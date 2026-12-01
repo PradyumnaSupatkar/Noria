@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from aqua.voice import phonemes
 from aqua.voice.engines import VoiceError
-from aqua.voice.phonemes import EspeakPhonemizer, KokoroPhonemizer, espeak_to_misaki, load_tokens
+from aqua.voice.phonemes import KokoroPhonemizer, espeak_to_misaki, load_tokens
 
 REAL_ESPEAK = phonemes._espeak  # captured before any test patches it
 
@@ -62,12 +62,6 @@ class PhonemeTests(unittest.TestCase):
         self.assertEqual(kokoro.codepoints("--- !"), [])
         kokoro.lexicon["weird"] = "w€ɪɹd"  # a symbol outside the model's token set is dropped
         self.assertEqual(kokoro.phonemes("weird"), "wɪɹd")
-
-    def test_espeak_phonemizer_passes_whole_text(self):
-        espeak = EspeakPhonemizer("en-us")
-        self.assertEqual(espeak.codepoints("home"), [[ord(c) for c in "hˈoʊm"]])
-        self.assertEqual(self.calls[-1], ("home", "en-us"))
-        self.assertEqual(EspeakPhonemizer("").lang, "en-us")
 
     def test_tokens_file_parsing(self):
         symbols = load_tokens(self.tokens)

@@ -10,7 +10,7 @@ import numpy as np
 
 from aqua.voice import engines
 from aqua.voice.engines import (
-    SETUP_COMMAND, FakeEngine, KittenEngine, KokoroEngine, NullEngine, PiperEngine, SpeechEngine, VoiceError,
+    SETUP_COMMAND, FakeEngine, KokoroEngine, NullEngine, SpeechEngine, VoiceError,
     load_engine,
 )
 
@@ -47,8 +47,7 @@ class GenerationConfig:
 
 def fake_sherpa():
     return SimpleNamespace(
-        OfflineTtsKokoroModelConfig=Recorder("kokoro"), OfflineTtsVitsModelConfig=Recorder("vits"),
-        OfflineTtsKittenModelConfig=Recorder("kitten"), OfflineTtsModelConfig=Recorder("model"),
+        OfflineTtsKokoroModelConfig=Recorder("kokoro"), OfflineTtsModelConfig=Recorder("model"),
         OfflineTtsConfig=Recorder("config"), OfflineTts=FakeTts, GenerationConfig=GenerationConfig,
     )
 
@@ -87,7 +86,7 @@ class EngineTests(unittest.TestCase):
         return path
 
     def test_missing_files_name_the_setup_command_and_load_nothing(self):
-        for engine in (KokoroEngine, PiperEngine, KittenEngine):
+        for engine in (KokoroEngine,):
             with self.subTest(engine=engine.__name__):
                 with self.assertRaises(VoiceError) as error:
                     engine(self.root / "absent")
@@ -125,20 +124,14 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(len(tts.calls), 1)
         self.assertIsInstance(engine, SpeechEngine)
 
-    def test_piper_uses_vits_and_finds_its_single_onnx(self):
-        path = self.install("piper", ["en_US-amy-low.onnx", "tokens.txt"])
-        engine = PiperEngine(path, voice="0", num_threads=1)
-        model = FakeTts.instances[-1].config.model
-        self.assertEqual(model.vits.kind, "vits")
-        self.assertEqual(model.vits.model, str(path / "en_US-amy-low.onnx"))
-        self.assertEqual(model.num_threads, 1)
-        self.assertEqual(engine.speaker_id, 0)
-
-    def test_kitten_named_voice(self):
-        path = self.install("kitten", ["model.fp16.onnx", "voices.bin", "tokens.txt"])
-        engine = KittenEngine(path, voice="expr-voice-3-f")
-        self.assertEqual(FakeTts.instances[-1].config.model.kitten.kind, "kitten")
-        self.assertEqual(engine.speaker_id, 3)
+    def test_piper_and_kitten_are_gone_and_kokoro_is_the_only_engine(self):
+        self.assertEqual(engines.ENGINE_NAMES, ("kokoro", "none"))
+        self.assertEqual(set(engines.ENGINE_CLASSES), {"kokoro"})
+        for name in ("piper", "kitten"):
+            with self.subTest(engine=name), self.assertRaises(VoiceError):
+                load_engine(name)
+        for symbol in ("PiperEngine", "KittenEngine", "PIPER_VOICES", "KITTEN_VOICES"):
+            self.assertFalse(hasattr(engines, symbol), symbol)
 
     def test_invalid_voice_speed_threads_and_engine(self):
         path = self.install("kokoro", ["model.onnx", "voices.bin", "tokens.txt", "lexicon-us-en.txt", "lexicon-gb-en.txt"])
@@ -164,27 +157,7 @@ class EngineTests(unittest.TestCase):
     def test_directories_match_setup_voice(self):
         from aqua.voice.setup import ASSETS
         self.assertEqual(engines.engine_dir("kokoro"), ASSETS["kokoro"].directory)
-        self.assertEqual(engines.engine_dir("kitten"), ASSETS["kitten"].directory)
-        for voice in engines.PIPER_VOICES:
-            self.assertEqual(engines.engine_dir("piper", voice), ASSETS[f"piper-{voice}"].directory)
-            self.assertEqual(engines.engine_dir("piper", voice.upper()), ASSETS[f"piper-{voice}"].directory)
-        with self.assertRaisesRegex(VoiceError, "lessac, ryan"):
-            engines.engine_dir("piper")
-
-    def test_piper_voice_selects_its_directory_and_missing_names_exact_command(self):
-        with patch.object(engines, "VOICE_ROOT", self.root):
-            with self.assertRaises(VoiceError) as error:
-                PiperEngine(voice="ryan")
-            self.assertIn(str(self.root / "tts-piper-ryan"), str(error.exception))
-            self.assertIn("aqua setup-voice --engine piper --voice ryan --download", str(error.exception))
-            with self.assertRaisesRegex(VoiceError, "Choose a Piper voice"):
-                PiperEngine()
-            path = self.install("tts-piper-lessac", ["en_US-lessac-medium.onnx", "tokens.txt"])
-            engine = PiperEngine(voice="lessac")
-        self.assertEqual(engine.model_dir, path)
-        self.assertEqual(engine.speaker_id, 0)
-        with self.assertRaises(VoiceError):
-            engine.resolve_voice("amy")
+        self.assertEqual(set(ASSETS), {"kokoro"})
 
     def test_kokoro_lexicon_follows_voice_accent(self):
         files = ["model.onnx", "voices.bin", "tokens.txt", "lexicon-us-en.txt", "lexicon-gb-en.txt"]
@@ -205,33 +178,25 @@ class EngineTests(unittest.TestCase):
             load_engine("kokoro-int8")
 
     def test_thread_defaults_per_engine_and_override(self):
-        self.assertEqual(engines.DEFAULT_THREADS, {"kokoro": 4, "piper": 2, "kitten": 2})
+        self.assertEqual(engines.DEFAULT_THREADS, {"kokoro": 4})
         kokoro = self.install("k", ["model.onnx", "voices.bin", "tokens.txt", "lexicon-us-en.txt", "lexicon-gb-en.txt"])
-        piper = self.install("p", ["en_US-lessac-medium.onnx", "tokens.txt"])
-        kitten = self.install("c", ["model.fp16.onnx", "voices.bin", "tokens.txt"])
-        for engine, path, expected in (("kokoro", kokoro, 4), ("piper", piper, 2), ("kitten", kitten, 2)):
-            with self.subTest(engine=engine):
-                voice = "lessac" if engine == "piper" else None
-                loaded = load_engine(engine, model_dir=path, voice=voice)
-                self.assertEqual((loaded.num_threads, FakeTts.instances[-1].config.model.num_threads), (expected, expected))
-                load_engine(engine, model_dir=path, voice=voice, num_threads=3)
-                self.assertEqual(FakeTts.instances[-1].config.model.num_threads, 3)
+        loaded = load_engine("kokoro", model_dir=kokoro)
+        self.assertEqual((loaded.num_threads, FakeTts.instances[-1].config.model.num_threads), (4, 4))
+        load_engine("kokoro", model_dir=kokoro, num_threads=3)
+        self.assertEqual(FakeTts.instances[-1].config.model.num_threads, 3)
 
     def test_default_and_documented_voices(self):
         self.assertEqual(engines.DEFAULT_ENGINE, "kokoro")
         self.assertEqual(engines.DEFAULT_VOICES["kokoro"], "af_heart")
         self.assertEqual(engines.MALE_VOICE, "am_puck")
         self.assertEqual(engines.KOKORO_ENGLISH_VOICES["am_puck"], ("male", "American"))
-        self.assertIsNone(engines.DEFAULT_VOICES["piper"])  # Piper is never a default
+        self.assertEqual(set(engines.DEFAULT_VOICES), {"kokoro"})
 
     def test_voice_tables_match_the_sherpa_onnx_docs(self):
         self.assertEqual(len(engines.KOKORO_VOICES), 28)
         self.assertEqual((engines.KOKORO_VOICES["af_alloy"], engines.KOKORO_VOICES["am_santa"],
                           engines.KOKORO_VOICES["bf_alice"], engines.KOKORO_VOICES["bm_lewis"]), (0, 19, 20, 27))
         self.assertEqual(sum(1 for g, a in engines.KOKORO_ENGLISH_VOICES.values() if a == "British"), 8)
-        self.assertEqual(engines.KITTEN_VOICES["expr-voice-2-m"], 0)
-        self.assertEqual(engines.KITTEN_VOICES["expr-voice-5-f"], 7)
-        self.assertEqual(set(engines.PIPER_VOICES), {"lessac", "ryan"})
 
 
 if __name__ == "__main__":

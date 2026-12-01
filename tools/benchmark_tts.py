@@ -52,9 +52,6 @@ SENTENCES = [
 # (label, engine, model directory, voice) — voices are fixed measurement voices, not defaults.
 CONFIGS = [
     ("kokoro-fp32", "kokoro", ROOT / "models" / "tts-kokoro", "af_heart"),
-    ("piper-lessac", "piper", ROOT / "models" / "tts-piper-lessac", "lessac"),
-    ("piper-ryan", "piper", ROOT / "models" / "tts-piper-ryan", "ryan"),
-    ("kitten-nano", "kitten", ROOT / "models" / "tts-kitten", "expr-voice-2-f"),
 ]
 THREADS = (2, 4)
 
@@ -204,8 +201,7 @@ def report(data: dict) -> str:
              "speed 1.0, one sentence per `generate` call, as in the pipeline). Text is phonemized by "
              "`aqua.voice.phonemes` (espeak-ng via piper_phonemize; Kokoro lexicon first), and phonemization is "
              "included in the synthesis time. Each configuration ran in a fresh process after one untimed warm-up "
-             "sentence. Measurement voices: Kokoro `af_heart`, Piper lessac/ryan, Kitten `expr-voice-2-f` "
-             "(not a default choice).", "",
+             "sentence. Measurement voice: Kokoro `af_heart`.", "",
              "- **Load**: model construction time. **RAM**: peak working set of the process, and the part added "
              "by the engine over a bare Python baseline.",
              "- **First audio**: synthesis time of the reply's first sentence (\"Done.\"); Aqua plays a sentence "

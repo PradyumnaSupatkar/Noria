@@ -214,15 +214,11 @@ class RealPinsTests(unittest.TestCase):
 
     def test_selection(self):
         self.assertNotIn("kokoro-int8", ASSETS)
-        self.assertEqual([a.key for a in select_assets("piper")], ["piper-lessac", "piper-ryan"])
-        self.assertEqual([a.key for a in select_assets("piper", "Ryan")], ["piper-ryan"])
+        self.assertEqual(set(ASSETS), {"kokoro"})  # Piper and Kitten voices were removed.
         self.assertEqual([a.key for a in select_assets("kokoro", "af_heart")], ["kokoro"])
-        with self.assertRaises(VoiceError):
-            select_assets("piper", "nobody")
-        with self.assertRaises(VoiceError):
-            select_assets("espeak")
-        with self.assertRaisesRegex(VoiceError, "single voice"):
-            setup_voice("piper", model_dir="D:/x")
+        for engine in ("espeak", "piper", "kitten"):
+            with self.subTest(engine=engine), self.assertRaises(VoiceError):
+                select_assets(engine)
 
 
 class SetupVoiceCliTests(unittest.TestCase):
@@ -232,42 +228,29 @@ class SetupVoiceCliTests(unittest.TestCase):
             status = cli.main(arguments)
         return status, run, output.getvalue(), errors.getvalue()
 
-    def test_piper_voices_always_show_their_licence_notice(self):
-        for arguments, expected in ((["--voice", "ryan"], ["CC BY-NC-SA 4.0"]),
-                                    (["--voice", "lessac"], ["Blizzard Challenge 2013"]),
-                                    ([], ["Blizzard Challenge 2013", "CC BY-NC-SA 4.0"])):
-            with self.subTest(arguments=arguments):
-                _status, _run, output, _errors = self.invoke(["setup-voice", "--engine", "piper", *arguments],
-                                                             return_value=[])
-                for text in expected:
-                    self.assertIn(text, output)
-                self.assertIn("never a default", output)
-                # Also when verification fails.
-                _status, _run, output, errors = self.invoke(["setup-voice", "--engine", "piper", *arguments],
-                                                            side_effect=VoiceError("missing"))
-                self.assertIn("never a default", output)
-                self.assertIn("Voice setup error", errors)
+    def test_kokoro_shows_no_licence_notice(self):
         _status, _run, output, _errors = self.invoke(["setup-voice", "--engine", "kokoro"], return_value=[])
         self.assertNotIn("Licence:", output)
 
     def test_verify_only_by_default(self):
-        status, run, output, _errors = self.invoke(["setup-voice", "--engine", "piper", "--voice", "ryan"],
-                                                   return_value=[Path("D:/Aqua/models/tts-piper-ryan")])
+        status, run, output, _errors = self.invoke(["setup-voice", "--engine", "kokoro"],
+                                                   return_value=[Path("D:/Aqua/models/tts-kokoro")])
         self.assertEqual(status, 0)
-        run.assert_called_once_with("piper", "ryan", download=False, model_dir=None, archive=None)
-        self.assertIn("tts-piper-ryan", output)
+        run.assert_called_once_with("kokoro", download=False, model_dir=None, archive=None)
+        self.assertIn("tts-kokoro", output)
 
     def test_download_flag_and_errors(self):
         _status, run, _out, _err = self.invoke(["setup-voice", "--engine", "kokoro", "--download"], return_value=[])
-        run.assert_called_once_with("kokoro", None, download=True, model_dir=None, archive=None)
-        status, _run, _out, errors = self.invoke(["setup-voice", "--engine", "kitten"],
+        run.assert_called_once_with("kokoro", download=True, model_dir=None, archive=None)
+        status, _run, _out, errors = self.invoke(["setup-voice", "--engine", "kokoro"],
                                                  side_effect=VoiceError("missing; No download was attempted."))
         self.assertEqual(status, 1)
         self.assertIn("Voice setup error", errors)
 
     def test_engine_is_required_and_validated(self):
         for arguments in (["setup-voice"], ["setup-voice", "--engine", "espeak"],
-                          ["setup-voice", "--engine", "kokoro-int8"]):
+                          ["setup-voice", "--engine", "kokoro-int8"], ["setup-voice", "--engine", "piper"],
+                          ["setup-voice", "--engine", "kitten"], ["setup-voice", "--engine", "kokoro", "--voice", "ryan"]):
             with self.subTest(arguments=arguments), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()), \
                     self.assertRaises(SystemExit) as exited:
                 cli.main(arguments)

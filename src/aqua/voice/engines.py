@@ -3,8 +3,9 @@
 Nothing here downloads anything. Each engine validates its local model
 directory before importing sherpa-onnx, so a missing voice fails fast with a
 clear message and no native code is loaded. sherpa-onnx 2.x ignores the voices'
-espeak-ng-data, so text is phonemized by aqua.voice.phonemes (piper_phonemize)
-and passed to generate() as phoneme codepoints.
+espeak-ng-data, so words outside Kokoro's lexicon are phonemized by aqua.voice.phonemes
+(espeak-ng through piper_phonemize) and passed to generate() as phoneme codepoints. Kokoro is the
+only speech engine.
 """
 
 from math import isfinite
@@ -14,13 +15,9 @@ from typing import Protocol, runtime_checkable
 
 SETUP_COMMAND = "aqua setup-voice --download"
 VOICE_ROOT = Path(r"D:\Aqua\models")
-# Directories that `aqua setup-voice` installs into (one per Piper voice).
-ENGINE_DIRS = {
-    "kokoro": VOICE_ROOT / "tts-kokoro",
-    "piper": VOICE_ROOT / "tts-piper",   # prefix only; each Piper voice is tts-piper-<voice>
-    "kitten": VOICE_ROOT / "tts-kitten",
-}
-ENGINE_NAMES = ("kokoro", "piper", "kitten", "none")
+# The directory `aqua setup-voice` installs into.
+ENGINE_DIRS = {"kokoro": VOICE_ROOT / "tts-kokoro"}
+ENGINE_NAMES = ("kokoro", "none")
 DEFAULT_ENGINE = "kokoro"
 
 # English speakers of sherpa-onnx kokoro-multi-lang-v1_0, as listed in the
@@ -39,36 +36,21 @@ KOKORO_ENGLISH_VOICES = {
     "bm_lewis": ("male", "British"),
 }
 KOKORO_VOICES = {name: index for index, name in enumerate(KOKORO_ENGLISH_VOICES)}
-# kitten-nano-en-v0_2-fp16 (sherpa-onnx docs): suffix -m male, -f female.
-KITTEN_VOICES = {
-    name: index for index, name in enumerate((
-        "expr-voice-2-m", "expr-voice-2-f", "expr-voice-3-m", "expr-voice-3-f",
-        "expr-voice-4-m", "expr-voice-4-f", "expr-voice-5-m", "expr-voice-5-f",
-    ))
-}
-# Piper ships one single-speaker model per voice, each in its own directory.
-PIPER_VOICES = {"lessac": ("female", "American"), "ryan": ("male", "American")}
 # Chosen by ear: Kokoro Heart (af_heart) is the default voice; Kokoro Puck
-# (am_puck) is the documented male option. Piper voices are optional
-# downloads with non-commercial/restricted data licences and never a default.
-DEFAULT_VOICES = {"kokoro": "af_heart", "piper": None, "kitten": "expr-voice-2-f"}
+# (am_puck) is the documented male option.
+DEFAULT_VOICES = {"kokoro": "af_heart"}
 MALE_VOICE = "am_puck"
 # From benchmarks/tts-v1: Kokoro needs 4 threads to stay faster than real time
-# while Qwen is generating; Piper and Kitten are fast enough on 2.
-DEFAULT_THREADS = {"kokoro": 4, "piper": 2, "kitten": 2}
+# while Qwen is generating.
+DEFAULT_THREADS = {"kokoro": 4}
 
 
 def engine_dir(engine: str, voice: str | None = None) -> Path:
-    if engine == "piper":
-        if voice is None or str(voice).casefold() not in PIPER_VOICES:
-            raise VoiceError(f"Choose a Piper voice with --voice: {', '.join(PIPER_VOICES)}.")
-        return VOICE_ROOT / f"tts-piper-{str(voice).casefold()}"
     return ENGINE_DIRS[engine]
 
 
 def setup_hint(engine: str, voice: str | None = None) -> str:
-    extra = f" --voice {voice}" if engine == "piper" and voice else ""
-    return f"aqua setup-voice --engine {engine}{extra} --download"
+    return f"aqua setup-voice --engine {engine} --download"
 
 
 class VoiceError(RuntimeError):
@@ -201,8 +183,7 @@ class _SherpaEngine:
         return _speaker_id(voice, self.voices, self.engine)
 
     def _phonemizer(self, lang: str):
-        from .phonemes import EspeakPhonemizer
-        return EspeakPhonemizer(lang)
+        raise NotImplementedError
 
     def _model_config(self, sherpa_onnx):
         raise NotImplementedError
@@ -264,43 +245,6 @@ class KokoroEngine(_SherpaEngine):
 
 
 
-class PiperEngine(_SherpaEngine):
-    """Piper voices exported for sherpa-onnx's VITS runtime.
-
-    Each voice is a separate single-speaker model in tts-piper-<voice>;
-    --voice selects the directory and the speaker id is always 0.
-    """
-
-    engine, engine_field = "piper", "vits"
-    files = ("tokens.txt",)
-    voices: dict[str, int] = {}
-
-    def resolve_voice(self, voice) -> int:
-        text = str(voice).strip().casefold()
-        if text in PIPER_VOICES or text == "0":
-            return 0
-        raise VoiceError(f"Unknown piper voice {voice!r}; use one of: {', '.join(PIPER_VOICES)}.")
-
-    def _model_config(self, sherpa_onnx):
-        return sherpa_onnx.OfflineTtsVitsModelConfig(
-            model=str(self.model_path), tokens=self._path("tokens.txt"),
-            length_scale=1.0,
-        )
-
-
-class KittenEngine(_SherpaEngine):
-    engine, engine_field = "kitten", "kitten"
-    files = ("voices.bin", "tokens.txt")
-    preferred = ("model.fp16.onnx", "model.onnx")
-    voices = KITTEN_VOICES
-
-    def _model_config(self, sherpa_onnx):
-        return sherpa_onnx.OfflineTtsKittenModelConfig(
-            model=str(self.model_path), voices=self._path("voices.bin"), tokens=self._path("tokens.txt"),
-            length_scale=1.0,
-        )
-
-
 class NullEngine:
     """Speech pipeline without audio, e.g. for --tts-engine none."""
 
@@ -340,7 +284,7 @@ class FakeEngine:
         return np.full(max(1, len(text)) * self.samples_per_char, .1, dtype=np.float32)
 
 
-ENGINE_CLASSES = {"kokoro": KokoroEngine, "piper": PiperEngine, "kitten": KittenEngine}
+ENGINE_CLASSES = {"kokoro": KokoroEngine}
 
 
 def load_engine(name: str = DEFAULT_ENGINE, *, model_dir=None, voice=None, speed: float = 1.0,

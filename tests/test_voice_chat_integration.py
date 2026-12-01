@@ -99,10 +99,11 @@ class SessionSpeakerTests(Offline):
         speaker = Mock()
         speaker.timings = None
         with patch("aqua.voice.output.open_speaker", return_value=speaker) as opener:
-            status, _out, _err = self.run_chat(["Hi", "Again", "/quit"], speak=True, tts_engine="piper",
-                                               voice="0", voice_model_dir=Path("D:/v"), speech_rate=1.25)
+            status, _out, _err = self.run_chat(["Hi", "Again", "/quit"], speak=True, tts_engine="kokoro",
+                                               voice="am_puck", voice_model_dir=Path("D:/v"), speech_rate=1.25)
         self.assertEqual(status, 0)
-        opener.assert_called_once_with(engine="piper", voice="0", model_dir=Path("D:/v"), rate=1.25, threads=None)
+        opener.assert_called_once_with(engine="kokoro", voice="am_puck", model_dir=Path("D:/v"), rate=1.25,
+                                       threads=None)
         self.assertEqual(speaker.finish_turn.call_count, 2)
         speaker.close.assert_called_once()
 
@@ -140,11 +141,11 @@ class VoiceCliTests(unittest.TestCase):
     def test_speak_flags_and_voice_options_forward(self):
         self.assertTrue(self.invoke(["chat", "--speak"], "run_text_chat")["speak"])
         self.assertTrue(self.invoke(["voice-chat", "--speak"], "run_voice_chat")["speak"])
-        options = self.invoke(["handsfree", "--no-speak", "--tts-engine", "kitten", "--voice", "expr-voice-2-m",
+        options = self.invoke(["handsfree", "--no-speak", "--tts-engine", "kokoro", "--voice", "bm_george",
                                "--voice-model-dir", "D:/voices/k", "--speech-rate", "1.5"], "run_handsfree")
         self.assertFalse(options["speak"])
         self.assertEqual((options["tts_engine"], options["voice"], options["speech_rate"]),
-                         ("kitten", "expr-voice-2-m", 1.5))
+                         ("kokoro", "bm_george", 1.5))
         self.assertEqual(options["voice_model_dir"], Path("D:/voices/k"))
 
     def test_tts_threads_option_forwards_and_validates(self):

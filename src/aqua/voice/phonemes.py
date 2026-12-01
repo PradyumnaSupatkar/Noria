@@ -2,13 +2,10 @@
 
 sherpa-onnx >= 2.0 ignores the voices' espeak-ng-data and expects phonemes in
 GenerationConfig.phoneme_codepoints. Phonemes come from espeak-ng through
-piper_phonemize (imported only when a real voice loads):
-
-- Piper and Kitten: the whole sentence through espeak-ng, as upstream does.
-- Kokoro: words in Kokoro's own lexicon use it (its "misaki" phoneme set);
-  unknown words and numbers go through espeak-ng and are mapped onto misaki
-  symbols, mirroring Kokoro's espeak fallback. Symbols outside the model's
-  token set are dropped, never sent.
+piper_phonemize (imported only when a real voice loads). Words in Kokoro's own
+lexicon use it (its "misaki" phoneme set); unknown words and numbers go through
+espeak-ng and are mapped onto misaki symbols, mirroring Kokoro's espeak fallback.
+Symbols outside the model's token set are dropped, never sent.
 """
 
 from functools import lru_cache
@@ -47,17 +44,6 @@ def espeak_phonemes(text: str, lang: str) -> list[str]:
 
 def to_codepoints(sentences: list[str]) -> list[list[int]]:
     return [[ord(character) for character in sentence] for sentence in sentences if sentence.strip()]
-
-
-class EspeakPhonemizer:
-    """Piper and Kitten: espeak-ng IPA for the whole text."""
-
-    def __init__(self, lang: str = "en-us"):
-        self.lang = lang or "en-us"
-        _espeak()  # Fail at load time, not on the first reply.
-
-    def codepoints(self, text: str) -> list[list[int]]:
-        return to_codepoints(espeak_phonemes(text, self.lang))
 
 
 def load_tokens(path: Path) -> frozenset[str]:
