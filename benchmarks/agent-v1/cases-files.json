@@ -994,6 +994,9 @@
        "effects": [
         "file:-downloads/receipt\\.pdf",
         "file:recycle:documents/receipt\\.pdf"
+       ],
+       "allow": [
+        "file:~documents/receipt\\.pdf"
        ]
       }
      ]

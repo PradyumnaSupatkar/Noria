@@ -157,8 +157,13 @@ def _grounded(args: dict, context) -> dict:
             for key in ("seconds", "to", "percent"):
                 args.pop(key, None)
             args.update(wanted)
+    named = _QUALITY_IN_REQUEST.search(request)
+    if (args.get("action") == "search" and named and quality_label(named.group(1))
+            and re.search(r"\b(?:this|the|current)\s+video\b", request, re.I)):
+        # "watch this video in 4k" is this video's quality, never a search (benchmark: "4k video" was searched).
+        return {key: value for key, value in args.items() if key == "request"} | {
+            "action": "quality", "quality": quality_label(named.group(1))}
     if args.get("action") == "quality":
-        named = _QUALITY_IN_REQUEST.search(request)
         label = quality_label(named.group(1)) if named else None
         if label:
             args["quality"] = label

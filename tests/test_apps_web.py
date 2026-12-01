@@ -221,6 +221,27 @@ class WebTests(unittest.TestCase):
         self.assertEqual(desktop.opened_urls[-1:], ["https://example.com"])
 
 
+class DriftGuardTests(unittest.TestCase):
+    """Benchmark, after the model's GPU/CPU split changed: "Okay." to a stated need, and "4k video" searched."""
+
+    def test_a_vague_promise_with_no_action_asks_instead_of_okay(self):
+        engine, desktop, _model = make_engine("I'll open a note-taking app for you to jot down your thoughts.", "")
+        result = engine.respond("I'd like somewhere to jot down a few thoughts.")
+        self.assertNotEqual(result.text.strip(), "Okay.")
+        self.assertTrue(result.text.rstrip().endswith("?"), result.text)
+        self.assertEqual(desktop.launched, [])
+
+    def test_this_video_in_4k_is_a_quality_change_never_a_search(self):
+        from aqua.tools.youtube import _grounded
+
+        class Context:
+            request = "watch this video in 4k"
+        args = _grounded({"action": "search", "query": "4k video", "request": "asked"}, Context())
+        self.assertEqual(args, {"action": "quality", "quality": "2160p", "request": "asked"})
+        Context.request = "search youtube for 4k nature videos"
+        self.assertEqual(_grounded({"action": "search", "query": "4k nature videos"}, Context())["action"], "search")
+
+
 class LineEditTests(unittest.TestCase):
     def setUp(self):
         root = tempfile.mkdtemp(prefix="aqua-line-")

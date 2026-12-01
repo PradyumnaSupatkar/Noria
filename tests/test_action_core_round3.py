@@ -95,8 +95,9 @@ class StreamingHoldTests(unittest.TestCase):
         spoken = []
         result = engine.respond("hello there, my notes thing", on_text=spoken.append)
         self.assertEqual(desktop.launched, [])
-        # Not a command: the promise became an offer round, which named nothing (round 4).
-        self.assertEqual(result.text, "Okay.")
+        # Not a command: the promise became an offer round, which named nothing (round 4). Aqua asks rather than
+        # a bare "Okay." that answers nothing (ability 1c benchmark: "I'd like somewhere to jot down ...").
+        self.assertEqual(result.text, "What would you like me to do?")
         self.assertNotIn("I will open", "".join(spoken))
 
     def test_ordinary_chat_streams_every_sentence(self):

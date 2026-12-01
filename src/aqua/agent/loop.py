@@ -100,6 +100,9 @@ TOO_LONG = "That's too long for me. Try a shorter request."
 _PAST_VERB = {"delete": "deleted", "uninstall": "uninstalled", "unsubscribe": "unsubscribed"}
 # A bare "Done." says nothing went wrong; after a turn where no action worked it is never the reply.
 _BARE_DONE = re.compile(r"^\W*(?:all\s+)?(?:done|set|finished|complete|completed|there\s+you\s+go)\W*$", re.I)
+# A vague promise ("I'll open a note-taking app for you") that the offer round still named no action for:
+# ask, never a bare "Okay." (benchmark: "I'd like somewhere to jot down a few thoughts." got "Okay.").
+_ASK_WHAT = "What would you like me to do?"
 _PROMISE_NUDGE = ("[Aqua host: you said you would do it, but no tool was called, so nothing happened. If the user "
                   "asked for it, call the tool now with request \"asked\". Otherwise answer without promising an "
                   "action.]")
@@ -969,7 +972,7 @@ class AgentEngine:
                         said = "".join(state["spoken"])
                         rest = _unsaid(plain, said) if safe else ""
                         if rest or not said.strip():
-                            emit(rest or "Okay.", segment=True)
+                            emit(rest or _ASK_WHAT, segment=True)
                     elif not offer[1]:
                         # No specific action: keep the model's question (never a copied "Say yes or no."),
                         # without repeating what was already streamed ("That's great! That's great!").
