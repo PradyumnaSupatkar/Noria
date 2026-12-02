@@ -249,7 +249,7 @@ def run_handsfree(
     lookup: bool = True,
     memory: bool = True,
     interpret: bool = True,
-    confident: bool = False,
+    confident: bool = True,
 ) -> int:
     """Load detectors once, use one mic, and never send idle audio to Whisper/Qwen.
 
@@ -259,7 +259,7 @@ def run_handsfree(
     """
     chat._check_engine(engine)
     speaker = None
-    extra = {**({} if interpret else {"interpret": False}), **({"confident": True} if confident else {})}
+    extra = {**({} if interpret else {"interpret": False}), **({} if confident else {"confident": False})}
     agent = None  # The action engine, created with the Ollama client on the first awakened command.
 
     def clear_consent() -> None:

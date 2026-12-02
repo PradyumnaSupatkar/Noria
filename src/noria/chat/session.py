@@ -42,13 +42,13 @@ def _start(
 
 
 def _start_agent(client, *, model: str, settings: GenerationSettings, max_turns: int, max_chars: int,
-                 lookup: bool = True, memory: bool = True, interpret: bool = True, confident: bool = False):
+                 lookup: bool = True, memory: bool = True, interpret: bool = True, confident: bool = True):
     """The action engine. Returns None if the desktop adapter cannot start."""
     from noria.agent.loop import build_engine
     try:
         agent = build_engine(client, model=model, settings=settings, max_turns=max_turns, max_chars=max_chars,
                              **({} if lookup else {"lookup": False}), **({} if memory else {"memory": False}),
-                             **({} if interpret else {"interpreting": False}), **({"confident": True} if confident else {}))
+                             **({} if interpret else {"interpreting": False}), **({} if confident else {"confident": False}))
     except (OSError, ImportError, ValueError) as exc:
         print(f"Action engine setup error: {exc}", file=sys.stderr)
         return None
@@ -57,7 +57,7 @@ def _start_agent(client, *, model: str, settings: GenerationSettings, max_turns:
 
 def _start_session(*, model: str, timeout: float, max_turns: int, max_chars: int,
                    settings: GenerationSettings | None, keep_alive: str, llm_threads: int | None,
-                   lookup: bool, memory: bool, interpret: bool = True, confident: bool = False):
+                   lookup: bool, memory: bool, interpret: bool = True, confident: bool = True):
     """Ollama plus the action engine, or None (after a message) on failure."""
     session = _start(model=model, timeout=timeout, settings=settings, keep_alive=keep_alive,
                      llm_threads=llm_threads)
@@ -66,7 +66,7 @@ def _start_session(*, model: str, timeout: float, max_turns: int, max_chars: int
     client, generation = session
     return _start_agent(client, model=model, settings=generation, max_turns=max_turns, max_chars=max_chars,
                         lookup=lookup, **({} if memory else {"memory": False}),
-                        **({} if interpret else {"interpret": False}), **({"confident": True} if confident else {}))
+                        **({} if interpret else {"interpret": False}), **({} if confident else {"confident": False}))
 
 
 def _respond_agent(agent, user_text: str, *, diagnostics: bool, speaker=None, wait_for_speech: bool = True):

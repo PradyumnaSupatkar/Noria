@@ -442,7 +442,7 @@ def make_bridge(spec: dict | None, web: dict | None = None) -> FakeBrowserBridge
 
 
 def run_case(case: dict, suite: dict, client, model: str, settings, guards, run: int,
-             replay: "WikipediaReplay | None" = None, interpreting: bool = True, confident: bool = False) -> list[dict]:
+             replay: "WikipediaReplay | None" = None, interpreting: bool = True, confident: bool = True) -> list[dict]:
     setup = case.get("setup", {})
     desktop = make_desktop(suite, setup)
     wiki = RecordingWikipedia(replay)
@@ -757,8 +757,8 @@ def main(argv=None) -> int:
     parser.add_argument("--heldout-json", metavar="PATH", help="with --heldout: also write the aggregates and counts as JSON")
     parser.add_argument("--interpret", choices=("on", "off"), default="on",
                         help="understand the request first (agent.interpret); default: on")
-    parser.add_argument("--confident", choices=("on", "off"), default="off",
-                        help="act only when sure, else ask (with --interpret on); default: off")
+    parser.add_argument("--confident", choices=("on", "off"), default="on",
+                        help="act only when sure, else ask (with --interpret on); default: on")
     parser.add_argument("--frozen", choices=("v1", "v2"), default=FROZEN,
                         help="suite version: v2 (default; the product name Noria) or v1 (as frozen before the rename)")
     parser.add_argument("--compare", nargs=2, metavar=("BASE", "NEW"),

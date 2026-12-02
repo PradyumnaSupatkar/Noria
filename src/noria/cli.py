@@ -170,8 +170,8 @@ def _chat_options(parser: argparse.ArgumentParser, *, keep_alive: str = DEFAULT_
                         help="no local memory this session (nothing remembered, recalled or applied)")
     parser.add_argument("--interpret", choices=("on", "off"), default="on",
                         help="understand each request first, then act; default: on")
-    parser.add_argument("--confident", choices=("on", "off"), default="off",
-                        help="act only when sure, else ask (needs --interpret on); default: off")
+    parser.add_argument("--confident", choices=("on", "off"), default="on",
+                        help="act only when sure, else ask (needs --interpret on); default: on")
     parser.add_argument("--no-lookup", action="store_true",
                         help="never send look-up queries to Wikipedia (answers from the model only)")
     parser.add_argument("--allow-text-entry", action="append", choices=("notepad",), default=[],
@@ -578,8 +578,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 common["memory"] = False
             if args.interpret == "off":
                 common["interpret"] = False
-            if args.confident == "on":
-                common["confident"] = True
+            if args.confident == "off":
+                common["confident"] = False
             if args.command == "chat":
                 return run_text_chat(**common)
             speech_path = (resolve_model_dir(args.speech_model, args.speech_model_dir)

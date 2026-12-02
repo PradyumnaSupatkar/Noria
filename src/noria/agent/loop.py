@@ -2319,7 +2319,7 @@ class AgentEngine:
 def build_engine(client, *, model: str, settings: GenerationSettings, max_turns: int = 8,
                  max_chars: int = 12000, desktop=None, policy: Policy | None = None,
                  lookup: bool = True, browser=None, memory: bool = True, memory_store=None,
-                 files=None, interpreting: bool = True, confident: bool = False) -> AgentEngine:
+                 files=None, interpreting: bool = True, confident: bool = True) -> AgentEngine:
     """The real session engine: Windows adapter, app index, all tools (look_up unless disabled),
     the browser bridge (real sessions only; tests pass a desktop and get none) and the local memory
     (``memory=False``: --no-memory, no memory tools and nothing read or saved)."""

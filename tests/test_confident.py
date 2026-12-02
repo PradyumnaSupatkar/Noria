@@ -1,4 +1,4 @@
-"""Act only when confident (--confident on): the gating of the model's calls. It may only ask or drop, never allow more."""
+"""Act only when confident (--confident, on by default): the gating of the model's calls. It may only ask or drop, never allow more."""
 
 import unittest
 
@@ -123,7 +123,7 @@ class OnlyWhatWasAskedTests(unittest.TestCase):
         engine.respond("the sound muted please and then the screen locked")
         self.assertEqual((desktop.muted, desktop.locked), (True, True))
 
-    def test_off_by_default_and_only_with_the_reading(self):
+    def test_only_with_the_reading(self):
         engine, _desktop, _model = engine_with([])
         self.assertFalse(engine.confident)
         from action_core_helpers import ScriptedModel
@@ -135,10 +135,18 @@ class OnlyWhatWasAskedTests(unittest.TestCase):
 
 
 class SwitchTests(unittest.TestCase):
+    def test_on_by_default_everywhere(self):
+        import inspect
+        from noria.agent.loop import build_engine
+        from noria.chat import run_text_chat, run_voice_chat
+        from noria.handsfree import run_handsfree
+        for made in (build_engine, run_text_chat, run_voice_chat, run_handsfree):
+            self.assertIs(inspect.signature(made).parameters["confident"].default, True, made.__name__)
+
     def test_the_app_switches(self):
         from unittest.mock import patch
         from noria import cli
-        for flags, expected in (([], {}), (["--interpret", "off"], {"interpret": False}), (["--confident", "on"], {"confident": True})):
+        for flags, expected in (([], {}), (["--interpret", "off"], {"interpret": False}), (["--confident", "off"], {"confident": False})):
             with patch.object(cli, "run_text_chat", return_value=0) as run:
                 cli.main(["chat", *flags])
             got = {k: v for k, v in run.call_args.kwargs.items() if k in {"interpret", "confident"}}
