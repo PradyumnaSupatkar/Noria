@@ -25,7 +25,8 @@ Emptying the Recycle Bin is not here: it is always refused.
 
 ## Asks once
 
-Click rules: "order" counts only as a purchase, never as a noun (sort order, order by). A risky word is not counted inside a phrase
+Click rules: "order" asks once unless it is clearly a noun (sort order, order by, reorder, in order, order history, status,
+details or number, track order). A risky word is not counted inside a phrase
 where it is a label or only changes the view: reset/remove filter, sort or zoom, reset view; download progress, history, speed,
 status, location, count or queue; install date, location, progress, status, size or history; purchase or pay history, date or
 status; publish or post history or date; post count, next/previous post; sign-in options, history, activity or status; format cells, font,
@@ -38,7 +39,7 @@ twice or are refused are never affected.
 | Force-quit an app | Tier 2: unsaved work is lost |
 | Forget everything in memory | Tier 2 |
 | Press Enter or Ctrl+Enter in a window | It may send or submit |
-| Click a window control or a web-page link or button whose name holds: send, resend, remove, buy, pay, purchase, checkout, place/complete/submit/confirm order, order now, order and pay, pre-order, install, reinstall, format, reset, sign in, sign out, log in, log out, log off, sign up, register, create account, subscribe, submit, post, publish, allow, grant, approve, authorise, accept, agree, download, confirm | It may send, buy, sign in, agree, or not be undoable |
+| Click a window control or a web-page link or button whose name holds: send, resend, remove, buy, pay, purchase, checkout, order, install, reinstall, format, reset, sign in, sign out, log in, log out, log off, sign up, register, create account, subscribe, submit, post, publish, allow, grant, approve, authorise, accept, agree, download, confirm | It may send, buy, sign in, agree, or not be undoable |
 | Create or rename a file where one already exists | The old one goes to the Recycle Bin |
 | Move or copy over something that already exists | The old one goes to the Recycle Bin |
 | Move or copy more than 5 items | Many at once |

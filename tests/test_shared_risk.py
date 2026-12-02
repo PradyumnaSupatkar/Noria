@@ -58,11 +58,13 @@ class SharedRiskTests(unittest.TestCase):
                            ("end subscription", "unsubscribe"), ("erase", "delete"), ("wipe", "delete"), ("uninstall", "uninstall")):
             self.assertEqual(control_risk(word), (3, verb), word)
 
-    def test_order_is_risky_only_as_a_purchase(self):
+    def test_order_asks_unless_it_is_clearly_a_noun(self):
         for name in ("Place order", "Place your order", "Order now", "Complete order", "Submit order", "Confirm order",
-                     "Review order and pay", "Order and pay", "Place an online order", "Pre-order"):
+                     "Review order and pay", "Order and pay", "Place an online order", "Pre-order",
+                     "Order", "Order pizza", "Order for pickup", "Start order", "Order history and place order"):
             self.assertEqual((window(name), page(name)), ("once", "once"), name)
-        for name in ("Sort order", "Order by", "Reorder", "In order", "Order by date", "Ascending order", "Order"):
+        for name in ("Sort order", "Order by", "Reorder", "In order", "Order by date", "Ascending order", "Order history",
+                     "Order status", "Order details", "Order number", "Track order", "Track your order"):
             self.assertEqual((window(name), page(name)), ("run", "run"), name)
 
     def test_a_label_or_a_view_control_runs(self):

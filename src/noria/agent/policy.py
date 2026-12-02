@@ -50,7 +50,7 @@ ASK_ONCE_WORDS = (
     "send", "resend", "send now", "remove", "buy", "buy now", "pay", "pay now", "purchase", "checkout", "check out",
     "place order", "order now", "install", "reinstall", "install now", "format", "reset", "factory reset",
     "sign out", "signout", "sign off", "log out", "logout", "log off", "submit", "post", "publish", "allow",
-    "grant", "approve", "authorize", "authorise", "accept", "complete order", "submit order",
+    "grant", "approve", "authorize", "authorise", "accept", "order", "complete order", "submit order",
     "confirm order", "review order and pay", "subscribe", "sign in", "signin", "log in", "login",
     "sign up", "signup", "register", "create account", "agree", "download", "confirm",
 )
@@ -65,13 +65,15 @@ ASK_TWICE_WORDS = {
     "cancel subscription": "unsubscribe", "cancel my subscription": "unsubscribe", "end subscription": "unsubscribe",
     "cancel membership": "unsubscribe", "unsubscribe": "unsubscribe",
 }
-# "Order" is risky only as a purchase ("Place your order"), never as a noun ("Sort order", "Order by").
+# "Order" asks unless it is clearly a noun (in _HARMLESS); a purchase phrase asks whatever else the name holds.
 _PURCHASE = re.compile(r"\b(?:place|complete|submit|confirm|finish|finali[sz]e|pay(?:\s+for)?)\s+(?:\w+\s+){0,2}?order\b|"
                        r"\border\s+(?:now|and\s+pay)\b|\bpre\s?order\b")
 # Phrases in which an ask-once word is a noun, or only changes how things are shown. They are taken out of a name before the
 # ask-once words are looked for, so any other risky word in it still asks. The ask-twice words are never taken out.
 _HARMLESS = re.compile(
     r"\b(?:reset|remove)\s+(?:(?:all|the|this)\s+)?(?:filters?|filtering|sort|sorting|sort\s+order|zoom(?:\s+level)?)\b|"
+    r"\b(?:sort|sorting|ascending|descending|alphabetical|in)\s+order\b|\border\s+(?:by|history|status|details?|number)\b|"
+    r"\btrack\s+(?:(?:my|your|the|this)\s+)?order\b|"
     r"\breset\s+(?:(?:the|this)\s+)?view\b|"
     r"\bdownload\s+(?:progress|history|speed|status|location|count|queue)\b|"
     r"\binstall\s+(?:date|location|progress|status|size|history)\b|"
