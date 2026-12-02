@@ -23,12 +23,19 @@ CONFUSABLE = ("Hey Siri", "Hey Nora", "Hey Nadia", "Hey, are you ready?", "No au
 class SoundShapeTests(unittest.TestCase):
     def test_the_phrase_and_near_hearings_match(self):
         for text in ("Hey Noria", "Hey, Naria.", "Hey Nauria", "Hei Norja", "Hey Nodia.", "Hey Norya", "Hey Norea",
-                     "Hi Noria", "Heynoria", "Hey Noria, open Chrome"):
+                     "Hi Noria", "Heynoria", "Hey Noria, open Chrome", "Hey Norian", "Heynorias"):
             self.assertTrue(verify.matches(text, "Hey Noria"), text)
 
     def test_confusable_phrases_do_not(self):
         for text in (*CONFUSABLE, *learn.CONFUSABLES):
             self.assertFalse(verify.matches(text, "Hey Noria"), text)
+
+    def test_one_extra_sound_at_the_end_is_the_only_difference_allowed(self):
+        for phrase, same, other in (("Hey Noria", "Hey Norian", ("Hey Nodian", "Hey Noriana", "Heyn Noria")),
+                                    ("Hey Aqua", "Hey Aquas", ("Hey Aquast",)), ("Jarvis", "Jarvist", ("Jarvists",))):
+            self.assertTrue(verify.matches(same, phrase), same)
+            for text in other:
+                self.assertFalse(verify.matches(text, phrase), text)
 
     def test_any_other_phrase_works_the_same_way(self):
         for phrase, same, other in (("Hey Aqua", ("hey akwa", "Hey, Aqua!"), ("hey Alco", "hey equal", "Hey Noria")),
@@ -111,7 +118,7 @@ class DetectorTests(unittest.TestCase):
 class TemplateTests(unittest.TestCase):
     def test_cut_off_round_trip_and_a_bad_file(self):
         items = [np.random.default_rng(i).normal(size=(40, 13)).astype(np.float32) for i in range(5)]
-        self.assertGreaterEqual(verify.cut_off(items), max(verify.leave_one_out(items)))
+        self.assertAlmostEqual(verify.cut_off(items), max(verify.leave_one_out(items)) * 1.35)
         with TemporaryDirectory() as folder:
             path = verify.save_templates(Path(folder) / "t.npz", items)
             loaded = verify.load_templates(path)
@@ -119,6 +126,13 @@ class TemplateTests(unittest.TestCase):
             path.write_bytes(b"not a template file")
             self.assertEqual(verify.load_templates(path), [])
             self.assertEqual(verify.load_templates(Path(folder) / "missing.npz"), [])
+
+    def test_a_window_shorter_than_half_a_template_is_scored(self):
+        rng = np.random.default_rng(2)
+        template = rng.normal(size=(100, 13))
+        for size in (1, 5, 48, 49, 50):
+            self.assertTrue(np.isfinite(verify.dtw(template, rng.normal(size=(size, 13)))), size)
+        self.assertTrue(np.isfinite(verify.cut_off([template, rng.normal(size=(20, 13)), rng.normal(size=(30, 13))])))
 
     def test_the_fast_warping_is_the_plain_one(self):
         rng = np.random.default_rng(1)
@@ -193,6 +207,66 @@ class ScoreTests(unittest.TestCase):
             self.assertIn(part, text)
         with patch("builtins.print"):
             self.assertEqual(calibrate.check(settings.WakeSettings()), 1)
+
+
+class LiveLogTests(unittest.TestCase):
+    def run_live(self, folder, *, keep):
+        audio = np.concatenate([quiet(.5), sound(.8), quiet(1.2)])
+
+        class Recorder:
+            microphone = SimpleNamespace(device_info=SimpleNamespace(name="Mic"))
+
+            def __init__(self, _device):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_exc):
+                pass
+
+            def record(self, _seconds, *, on_frame=None, **_options):
+                for start in range(0, len(audio) - FRAME_SAMPLES, FRAME_SAMPLES):
+                    on_frame(audio[start:start + FRAME_SAMPLES], start / 16000)
+                return audio, None
+        recognizer = Mock()
+        recognizer.transcribe.return_value = SimpleNamespace(text="Hey Noria")
+        key = Mock(phrase="Hey Noria")
+        key.feed.return_value = None
+        distances = iter([.5, 1.9, 1.9])
+        console = SimpleNamespace(wait=lambda _text: None, ask=lambda *_a: "", interactive=False)
+        settings.save(settings.WakeSettings(voice_cutoff=1.0, calibrated="2026-12-02T22:00:00"), folder / "wake.json")
+        with patch.object(settings, "noria_dir", return_value=folder), patch.object(calibrate, "_Recorder", Recorder), \
+                patch.object(calibrate, "_Console", return_value=console), patch.object(calibrate, "validate_model"), \
+                patch.object(calibrate, "load_parts", return_value=(FakeVad(), recognizer)), \
+                patch.object(verify, "load_templates", return_value=[np.zeros((10, 13))]), \
+                patch.object(keyword, "SherpaWakeDetector", return_value=key), patch.object(calibrate, "stage1_spotter"), \
+                patch.object(calibrate, "stage1_keywords", return_value=[("default", "x")]), \
+                patch.object(learn, "fires", return_value=True), \
+                patch.object(verify, "distance", side_effect=lambda *_a: next(distances)), patch("builtins.print"):
+            calibrate.live_check(attempts=2, background=1.0, keep=keep)
+        return recognizer
+
+    def test_every_attempt_is_traced_and_the_result_saved(self):
+        import json
+        for keep in (False, True):
+            with self.subTest(keep=keep), TemporaryDirectory() as temp:
+                folder = Path(temp)
+                self.run_live(folder, keep=keep)
+                log, = (folder / "wake-live").glob("*/attempts.jsonl")
+                first, second, last = (json.loads(line) for line in log.read_text(encoding="utf-8").splitlines())
+                self.assertEqual((first["woke"], first["stage1"], first["cutoff"]), (True, ["default"], 1.0))
+                check, = first["checks"]
+                self.assertEqual((check["trigger"], check["distance"], check["voice_pass"], check["transcript"],
+                                  check["shape_pass"]), ("speech", .5, True, "Hey Noria", True))
+                self.assertLess(check["window"][0], first["speech"][0])
+                self.assertGreater(check["window"][1], first["speech"][1])
+                # A voice failure still shows what was heard.
+                self.assertEqual((second["woke"], second["checks"][0]["voice_pass"], second["checks"][0]["transcript"]),
+                                 (False, False, "Hey Noria"))
+                self.assertEqual((last["result"]["detected"], last["result"]["attempts"]), (1, 2))
+                self.assertEqual(settings.load(folder / "wake.json").result["live"]["detected"], 1)
+                self.assertEqual(len(list(log.parent.glob("*.wav"))), 2 if keep else 0)
 
 
 class RepositoryTests(unittest.TestCase):

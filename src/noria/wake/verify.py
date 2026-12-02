@@ -26,6 +26,7 @@ MIN_SPEECH = .25
 PAUSE = .35                 # Silence that ends a stretch of speech.
 QUIET_BEFORE = .3           # Silence a stretch of speech must follow.
 SPEECH_PROBABILITY = .5
+CUT_OFF_MARGIN = 1.35       # A new take is further from the templates than they are from each other.
 TRIM = .1                   # Kept around the speech for the voice comparison.
 
 
@@ -63,12 +64,15 @@ def _units(word: str) -> list[str]:
     return units
 
 
-def _difference(heard: list[str], target: list[str]) -> int | None:
+def _difference(heard: list[str], target: list[str], *, last: bool = False) -> int | None:
     """How far the heard units are from the target: 0 the same; 1 for each vowel of another class or tapped consonant
-    (r, d, l); None when the shape differs (another consonant, a sound more or less)."""
+    (r, d, l), and for one extra sound after the phrase's ``last`` word ("Norian"); None when the shape differs (another
+    consonant, a sound more or less)."""
+    count = 0
+    if last and len(heard) == len(target) + 1:
+        heard, count = heard[:-1], 1
     if len(heard) != len(target):
         return None
-    count = 0
     for position, (a, b) in enumerate(zip(heard, target)):
         if a == b:
             continue
@@ -85,12 +89,12 @@ def matches(transcript: str, phrase: str) -> bool:
     heard = [_units(word) for word in words(transcript)]
     if not target:
         return False
-    joined = _difference(heard[0], sum(target, [])) if heard else None  # "Heynoria"
+    joined = _difference(heard[0], sum(target, []), last=True) if heard else None  # "Heynoria"
     if joined is not None and joined <= 1:
         return True
     if len(heard) < len(target):
         return False
-    differences = [_difference(a, b) for a, b in zip(heard, target)]
+    differences = [_difference(a, b, last=i == len(target) - 1) for i, (a, b) in enumerate(zip(heard, target))]
     return None not in differences and sum(differences) <= 1
 
 
@@ -147,7 +151,8 @@ def dtw(template, window) -> float:
         # row[j] = min(diagonal[j], row[j-1] + cost[i, j]), without a Python loop.
         previous = np.concatenate(([np.inf], total + np.minimum.accumulate(diagonal - total)))
     normalised = previous[1:] / (n + np.arange(1, m + 1))
-    return float(normalised[max(0, n // 2 - 1):].min())
+    start = min(max(0, n // 2 - 1), m - 1)  # A window under half the template's length still gets a (large) distance.
+    return float(normalised[start:].min())
 
 
 def distance(window, templates) -> float:
@@ -163,11 +168,8 @@ def leave_one_out(templates) -> list[float]:
 
 
 def cut_off(templates) -> float:
-    """The accepted distance: the mean leave-one-out distance of the user's takes plus two deviations, and never below
-    the largest of them."""
-    import numpy as np
-    distances = leave_one_out(templates)
-    return float(max(max(distances), np.mean(distances) + 2 * np.std(distances)))
+    """The accepted distance: the largest leave-one-out distance of the user's takes, with room for new ones."""
+    return float(max(leave_one_out(templates)) * CUT_OFF_MARGIN)
 
 
 def save_templates(path: Path, templates) -> Path:
@@ -216,8 +218,8 @@ class Window:
         return self.around_speech(TRIM, TRIM)
 
 
-def speech_window(samples, vad) -> Window | None:
-    """The longest stretch of speech in a recorded take, cut as the detector cuts it, or None."""
+def _speech_frames(samples, vad):
+    """(frames, whether each is speech, the first and last frame of the longest stretch of speech or None)."""
     import numpy as np
     vad.reset()
     audio = np.asarray(samples, dtype=np.float32)
@@ -229,11 +231,24 @@ def speech_window(samples, vad) -> Window | None:
             runs[-1][1] = i
         elif flag:
             runs.append([i, i])
-    if not runs:
+    longest = max(runs, key=lambda run: run[1] - run[0], default=None)
+    if longest is None or (longest[1] + 1 - longest[0]) * FRAME_SECONDS < MIN_SPEECH:
+        longest = None
+    return frames, speech, longest
+
+
+def speech_bounds(samples, vad) -> tuple[float, float] | None:
+    """Where the longest stretch of speech starts and ends, in seconds, or None."""
+    _frames, _speech, longest = _speech_frames(samples, vad)
+    return longest and (longest[0] * FRAME_SECONDS, (longest[1] + 1) * FRAME_SECONDS)
+
+
+def speech_window(samples, vad) -> Window | None:
+    """The longest stretch of speech in a recorded take, cut as the detector cuts it, or None."""
+    frames, speech, longest = _speech_frames(samples, vad)
+    if longest is None:
         return None
-    first, last = max(runs, key=lambda run: run[1] - run[0])
-    if (last + 1 - first) * FRAME_SECONDS < MIN_SPEECH:
-        return None
+    first, last = longest
     start, stop = max(0, first - round(PRE_ROLL / FRAME_SECONDS)), last + 1 + round(PAUSE / FRAME_SECONDS)
     return Window(frames[start:stop], speech[start:stop])
 
@@ -249,6 +264,8 @@ class Check:
     asked: bool                 # Whether the voice matched, so the recogniser was asked too.
     heard: str
     seconds: float
+    window: Window | None = None
+    end: float = 0.0            # Where the window ends, in seconds of audio heard since the last reset.
 
 
 class TwoStageWake:
@@ -278,7 +295,8 @@ class TwoStageWake:
             pcm = np.rint(np.clip(window.around_speech(PRE_ROLL, PAUSE), -1, 1) * 32767).astype(np.int16).tobytes()
             heard = self.recognizer.transcribe(pcm, SAMPLE_RATE, language="en").text
             woke = matches(heard, self.phrase)
-        result = Check(trigger, woke, away, away <= self.cutoff, heard, perf_counter() - started)
+        result = Check(trigger, woke, away, away <= self.cutoff, heard, perf_counter() - started, window,
+                       self._samples / SAMPLE_RATE)
         if self.on_check is not None:
             self.on_check(result)
         return result

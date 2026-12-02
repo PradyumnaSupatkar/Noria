@@ -144,7 +144,7 @@ def calibrate_wake(args) -> int:
             return calibrate.check(settings.load())
         if args.live:
             return calibrate.live_check(device=args.device, attempts=args.attempts, background=args.check_seconds,
-                                        model_dir=args.wake_model_dir)
+                                        model_dir=args.wake_model_dir, keep=args.keep)
         return calibrate.calibrate(device=args.device, phrase=args.phrase, takes=args.takes,
                                    talk=args.talk_seconds, room=args.room_seconds, model_dir=args.wake_model_dir,
                                    source=args.source, keep=True if args.keep else None)
@@ -340,10 +340,10 @@ def _parser() -> argparse.ArgumentParser:
     calibrate.add_argument("--takes", type=int, choices=range(8, 17), default=10, metavar="N", help="recordings of the phrase, 8 to 16 (6 are learned from, the rest held back for the score); default: 10")
     calibrate.add_argument("--talk-seconds", type=_finite_range(15, 600), default=120.0, metavar="S", help="your normal talk, to check false wakes; default: 120")
     calibrate.add_argument("--room-seconds", type=_finite_range(10, 120), default=30.0, metavar="S", help="room noise, to check false wakes; default: 30")
-    calibrate.add_argument("--keep", action="store_true", help="keep the recordings (16 kHz WAV, this PC only) without asking")
+    calibrate.add_argument("--keep", action="store_true", help="keep the recordings (16 kHz WAV, this PC only) without asking; with --live, the audio of each attempt")
     calibrate.add_argument("--from", dest="source", type=Path, metavar="DIR", help="learn from recordings kept earlier instead of recording")
     calibrate.add_argument("--check", action="store_true", help="print the saved score: held-back takes, false wakes in your talk, false wakes in room noise")
-    calibrate.add_argument("--live", action="store_true", help="live check of the saved settings: 10 wake attempts, then 2 minutes of background")
+    calibrate.add_argument("--live", action="store_true", help="live check of the saved settings: 10 wake attempts (each traced and logged in wake-live), then 2 minutes of background")
     calibrate.add_argument("--attempts", type=int, choices=range(1, 31), default=10, metavar="N", help="wake attempts for --live; default: 10")
     calibrate.add_argument("--check-seconds", type=_finite_range(10, 1800), default=120.0, metavar="S", help="background for --live; default: 120")
     calibrate.add_argument("--show", action="store_true", help="show the saved wake settings and results")

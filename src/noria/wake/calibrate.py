@@ -10,15 +10,18 @@
 The result is saved for this user (%LOCALAPPDATA%\\Noria\\wake.json and wake-templates.npz). Recordings stay in memory
 and are gone when calibration ends, unless the user chooses to keep them (16 kHz WAV files in their own
 %LOCALAPPDATA%\\Noria\\wake-recordings folder, which ``--from`` can learn from again). Nothing is sent anywhere.
-``--check`` prints the three scores; ``--live`` is a live check on the microphone.
+``--check`` prints the three scores; ``--live`` is a live check on the microphone, with a trace of every attempt kept in
+%LOCALAPPDATA%\\Noria\\wake-live (text only; the audio too with ``--keep``).
 """
 
 from dataclasses import asdict, dataclass
 from datetime import datetime
+import json
 import math
 import os
 from pathlib import Path
 import sys
+import tempfile
 import time
 import wave
 
@@ -496,24 +499,94 @@ def calibrate(*, device: int | None = None, phrase: str | None = None, takes: in
     return 0 if result.good else 1
 
 
+# --- The live check ------------------------------------------------------------------------------------------------
+
+def stage1_keywords(current: wake_settings.WakeSettings, path) -> list[tuple[str, str]]:
+    """(name, keyword line) for the default keyword and each learned spelling."""
+    default = wake_phrase.keyword_lines([current.phrase], path, "X")[0]
+    return [("default", default.replace(" @X", f" :{current.score:g} @X"))] + [
+        (f"learned {spelling}", f"{spelling} :{current.score:g} @X") for spelling in current.learned]
+
+
+def stage1_spotter(current: wake_settings.WakeSettings, path):
+    from .keyword import make_spotter
+    handle, name = tempfile.mkstemp(prefix="noria-wake-live-", suffix=".keywords")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(wake_phrase.keyword_lines([current.phrase], path, "X")[0] + "\n")
+        return make_spotter(path, name, threshold=current.threshold, score=current.score, trailing_blanks=current.trailing_blanks)
+    finally:
+        try:
+            os.unlink(name)
+        except OSError:
+            pass
+
+
+def trace(audio, checks, current: wake_settings.WakeSettings, *, vad, recognizer, spotter, keywords) -> dict:
+    """One wake attempt, stage by stage: the keywords that fire on it, and every check with its window, voice distance and
+    transcript (the recogniser is asked here when the voice already failed)."""
+    import numpy as np
+    from . import verify
+    from .learn import fires
+    speech = verify.speech_bounds(audio, vad)
+    rows = []
+    for item in checks:
+        window, heard = item.window, item.heard
+        if not item.asked:
+            pcm = np.rint(np.clip(window.around_speech(verify.PRE_ROLL, verify.PAUSE), -1, 1) * 32767).astype(np.int16).tobytes()
+            heard = recognizer.transcribe(pcm, SAMPLE_RATE, language="en").text
+        rows.append({"trigger": item.trigger, "woke": item.woke,
+                     "window": [round(item.end - len(window.frames) * verify.FRAME_SECONDS, 2), round(item.end, 2)],
+                     "distance": round(item.distance, 2) if math.isfinite(item.distance) else None, "voice_pass": item.asked,
+                     "transcript": heard, "shape_pass": verify.matches(heard, current.phrase), "seconds": round(item.seconds, 2)})
+    return {"stage1": [name for name, line in keywords if fires(spotter, line, audio)],
+            "speech": [round(value, 2) for value in speech] if speech else None,
+            "cutoff": round(current.voice_cutoff, 2), "checks": rows}
+
+
+def print_trace(row: dict) -> None:
+    speech = row["speech"]
+    print(f"    Speech {f'{speech[0]}-{speech[1]} s' if speech else 'not found'}; stage 1: {', '.join(row['stage1']) or 'nothing fired'}.")
+    for item in row["checks"]:
+        print(f"    Check ({item['trigger']}), window {item['window'][0]}-{item['window'][1]} s: voice {item['distance']} of {row['cutoff']} "
+              f"{'pass' if item['voice_pass'] else 'FAIL'}; heard {item['transcript']!r} {'pass' if item['shape_pass'] else 'FAIL'}; "
+              f"{item['seconds']:.2f} s.")
+    if not row["checks"]:
+        print("    No check: neither a keyword nor a short stretch of speech triggered one.")
+
+
 def live_check(*, device: int | None = None, attempts: int = 10, background: float = 120.0, model_dir=None,
-               cooldown: float = 2.0) -> int:
-    """The calibrated detector on the live microphone: ``attempts`` wakes, then ``background`` seconds of normal
-    background with none."""
+               cooldown: float = 2.0, keep: bool = False) -> int:
+    """The calibrated detector on the live microphone: ``attempts`` wakes, each traced and logged, then ``background``
+    seconds of normal background with none. ``keep`` also saves each attempt's audio beside the log."""
     from .keyword import SherpaWakeDetector
     from .verify import load_templates
     current = wake_settings.load()
+    path = validate_model(model_dir)
     templates = load_templates(wake_settings.templates_path()) if current.voice_cutoff else []
+    checks: list = []
+    vad = recognizer = None
     if templates:
-        detector = make_detector(current, templates, *load_parts(), model_dir=model_dir)
+        vad, recognizer = load_parts()
+        detector = make_detector(current, templates, vad, recognizer, model_dir=model_dir, on_check=checks.append)
+        spotter, keywords = stage1_spotter(current, path), stage1_keywords(current, path)
     else:
         detector = SherpaWakeDetector(model_dir, threshold=current.threshold, score=current.score, phrase=current.phrase,
                                       variants=current.variants, trailing_blanks=current.trailing_blanks)
+        print("No voice templates are saved, so the attempts are logged without a trace.")
     console = _Console()
     show(current)
     if device is None and current.device_name:
         from noria.audio.devices import list_devices
         device = next((item.index for item in list_devices() if item.name == current.device_name), None)
+    folder = wake_settings.noria_dir() / "wake-live" / datetime.now().strftime("%Y%m%d-%H%M%S")
+    folder.mkdir(parents=True, exist_ok=True)
+
+    def log(row: dict) -> None:
+        # Written at once, so an attempt is kept even when the check is stopped early.
+        with (folder / "attempts.jsonl").open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+    print(f"Every attempt is logged in {folder}{' with its audio' if keep else ' (text only)'}.")
     detected, false_wakes = 0, []
     with _Recorder(device) as recorder:
         print(f"Live check with {' '.join(recorder.microphone.device_info.name.split())}.")
@@ -521,14 +594,22 @@ def live_check(*, device: int | None = None, attempts: int = 10, background: flo
             console.wait(f'Attempt {attempt} of {attempts}: say "{current.phrase}" at your normal volume, from where '
                          "you usually sit.")
             detector.reset()
+            checks.clear()
             woke = []
 
             def feed(frame, elapsed):
                 if not woke and detector.feed(frame) is not None:
                     woke.append(elapsed)
-            recorder.record(4.0, on_frame=feed)
+            audio, _ = recorder.record(4.0, on_frame=feed)
             detected += bool(woke)
             print(f"  {'Woke' if woke else 'No wake'}.  ({detected}/{attempt} so far)", flush=True)
+            row = {"attempt": attempt, "woke": bool(woke)}
+            if templates:
+                row.update(trace(audio, list(checks), current, vad=vad, recognizer=recognizer, spotter=spotter, keywords=keywords))
+                print_trace(row)
+            log(row)
+            if keep:
+                write_wav(folder / f"attempt-{attempt:02d}.wav", audio)
         console.wait(f"Now {background / 60:.0f} minutes of normal background: talk, play a video or music, but don't "
                      f'say "{current.phrase}".')
         detector.reset()
@@ -548,8 +629,10 @@ def live_check(*, device: int | None = None, attempts: int = 10, background: flo
         recorder.record(background, on_frame=watch)
     print(f"Live check: {detected}/{attempts} wakes; {len(false_wakes)} false wakes in {background / 60:.0f} min "
           "of background.")
-    current.result["live"] = {"detected": detected, "attempts": attempts, "false_wakes": len(false_wakes),
-                              "background_seconds": background, "when": datetime.now().isoformat(timespec="seconds")}
-    if current.calibrated:
-        wake_settings.save(current)
+    live = {"detected": detected, "attempts": attempts, "false_wakes": len(false_wakes), "background_seconds": background,
+            "when": datetime.now().isoformat(timespec="seconds"), "log": str(folder)}
+    log({"result": live})
+    current = wake_settings.load()
+    current.result["live"] = live
+    wake_settings.save(current)
     return 0 if detected >= math.ceil(attempts * .9) and not false_wakes else 1
