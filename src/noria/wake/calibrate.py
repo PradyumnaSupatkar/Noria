@@ -1,25 +1,24 @@
-"""``noria calibrate-wake``: tune the wake detector to this user's voice, microphone and room.
+"""``noria calibrate-wake``: learn how this user says the wake phrase, and score the result honestly.
 
 1. The microphone: choose the input, check its level (too quiet, clipping, noisy) and the audio path (native rate ->
    16 kHz mono float for the wake detector and VAD -> 16 kHz int16 for speech recognition, with no gain).
-2. Record the wake phrase about 8 times, naturally and at different volumes, and about 30 s of normal background.
-3. Offline sweep of the keyword threshold, boost score, trailing blanks and phrase variants ("hi noria", "hey norya")
-   on those recordings. The most sensitive setting with 0 false wakes on the background and at least 7 of 8
-   detections is saved for this user (%LOCALAPPDATA%\\Noria\\wake.json).
+2. Record the wake phrase 10 times, 2 minutes of the user talking normally (without the phrase), and 30 s of the room.
+3. The first 6 takes teach the detector (see learn.py): spellings for stage 1, voice templates for stage 2. The other 4
+   are held back: they, the talk and the room are then played to the finished detector, so the score is on sound it
+   never learned from.
 
-Recordings stay in memory and are gone when calibration ends, unless the user chooses to keep them (16 kHz WAV
-files in their own %LOCALAPPDATA%\\Noria\\wake-recordings folder, which ``--from`` can sweep again). Nothing is sent
-anywhere. ``--check`` is the live check afterwards: wake attempts, then minutes of background with no false wakes.
+The result is saved for this user (%LOCALAPPDATA%\\Noria\\wake.json and wake-templates.npz). Recordings stay in memory
+and are gone when calibration ends, unless the user chooses to keep them (16 kHz WAV files in their own
+%LOCALAPPDATA%\\Noria\\wake-recordings folder, which ``--from`` can learn from again). Nothing is sent anywhere.
+``--check`` prints the three scores; ``--live`` is a live check on the microphone.
 """
 
-from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime
 import math
 import os
 from pathlib import Path
 import sys
-import tempfile
 import time
 import wave
 
@@ -30,10 +29,9 @@ from .models import WakeError, validate_model
 SAMPLE_RATE = 16000
 FRAME = 512
 TAKE_SECONDS = 3.5
-THRESHOLDS = (.05, .1, .15, .2, .25, .3, .35, .45)
-SCORES = (.5, 1.0, 1.5, 2.0)
-TRAILING_BLANKS = (1, 2)
-FALSE_LIMIT = 3              # Stop counting a setting's false wakes here: it has failed either way.
+LEARN_TAKES = 6              # The rest of the takes are held back for the score.
+TALK_SECONDS = 120.0
+ROOM_SECONDS = 30.0
 HINTS = ("naturally", "naturally, a little quieter", "naturally, a little louder", "quickly",
          "slowly", "quietly", "from a bit further away", "naturally, from where you usually sit")
 QUIET_DBFS = -42.0           # Louder 20 ms frames of speech below this: too quiet for reliable wakes.
@@ -66,130 +64,53 @@ def _db(value: float) -> float:
 
 
 @dataclass(frozen=True)
-class Result:
-    threshold: float
-    score: float
-    trailing_blanks: int
-    variants: tuple[str, ...]
-    detected: int
-    takes: int
-    false_wakes: int           # On the background recording (counting stops at FALSE_LIMIT).
+class Score:
+    """The finished detector on sound it did not learn from."""
+    hits: int
+    held_back: int
+    talk_wakes: int
+    talk_seconds: float
+    room_wakes: int
+    room_seconds: float
+    check_seconds: tuple[float, ...] = ()    # Each stage-2 check in which the recogniser ran.
 
     @property
-    def label(self) -> str:
-        extra = f" + {', '.join(self.variants)}" if self.variants else ""
-        return (f"threshold {self.threshold:g}, boost {self.score:g}, trailing blanks {self.trailing_blanks}"
-                f"{extra}")
+    def good(self) -> bool:
+        return self.held_back > 0 and self.hits >= math.ceil(self.held_back * .75) and not self.talk_wakes and not self.room_wakes
 
 
-# --- The offline sweep -------------------------------------------------------------------------------------------
-
-def _stream_keywords(lines: list[str], score: float) -> str:
-    """Per-stream keywords (sherpa honours a per-keyword boost here, but not a threshold: that is per spotter)."""
-    return "/".join(line.replace(" @", f" :{score:g} @", 1) for line in lines)
-
-
-def _hits(spotter, keywords: str, audio, limit: int) -> int:
-    import numpy as np
-    stream = spotter.create_stream(keywords)
-    count = 0
-    for start in range(0, len(audio), SAMPLE_RATE // 2):
-        stream.accept_waveform(SAMPLE_RATE, np.ascontiguousarray(audio[start:start + SAMPLE_RATE // 2]))
-        while spotter.is_ready(stream):
-            spotter.decode_stream(stream)
-            if spotter.get_result(stream):
-                count += 1
-                spotter.reset_stream(stream)
-                if count >= limit:
-                    return count
-    return count
+def make_detector(current: wake_settings.WakeSettings, templates, vad, recognizer, *, model_dir=None, on_check=None):
+    from .keyword import SherpaWakeDetector
+    from .verify import TwoStageWake
+    keyword = SherpaWakeDetector(model_dir, threshold=current.threshold, score=current.score, phrase=current.phrase,
+                                 variants=current.variants, learned=current.learned, trailing_blanks=current.trailing_blanks)
+    return TwoStageWake(keyword, vad, recognizer, templates, current.voice_cutoff, on_check)
 
 
-def _sweep_job(job) -> list[Result]:
-    """One spotter (threshold and trailing blanks are per spotter), every boost score and variant set."""
-    model_dir, phrase, threshold, blanks, configs, takes, background, need = job
-    from .keyword import make_spotter
-    path = Path(model_dir)
-    label = wake_phrase.label(phrase)
-    handle, keywords_file = tempfile.mkstemp(prefix="noria-wake-sweep-", suffix=".keywords")
-    try:
-        with os.fdopen(handle, "w", encoding="utf-8") as stream:
-            stream.write("\n".join(wake_phrase.keyword_lines([phrase], path, label)) + "\n")
-        spotter = make_spotter(path, keywords_file, threshold=threshold, score=1.0, trailing_blanks=blanks)
-    finally:
-        try:
-            os.unlink(keywords_file)
-        except OSError:
-            pass
-    results = []
-    for score, variants in configs:
-        keywords = _stream_keywords(wake_phrase.keyword_lines([phrase, *variants], path, label), score)
-        detected = sum(_hits(spotter, keywords, take, 1) > 0 for take in takes)
-        # A setting that misses too many takes has failed already; its background is not worth decoding (except the
-        # built-in default's, reported as "before").
-        default = (threshold, score, blanks, tuple(variants)) == (
-            wake_settings.DEFAULT_THRESHOLD, wake_settings.DEFAULT_SCORE, wake_settings.DEFAULT_TRAILING_BLANKS, ())
-        false_wakes = _hits(spotter, keywords, background, FALSE_LIMIT) if detected >= need or default else FALSE_LIMIT
-        results.append(Result(threshold, score, blanks, tuple(variants), detected, len(takes), false_wakes))
-    return results
+def wakes(detector, audio) -> int:
+    """How often the detector wakes on a recording."""
+    detector.reset()
+    return sum(detector.feed(audio[start:start + FRAME]) is not None
+               for start in range(0, len(audio) - FRAME + 1, FRAME))
 
 
-def needed(takes: int) -> int:
-    """At least 7 of 8 (the same share for another number of takes)."""
-    return max(1, math.ceil(takes * 7 / 8))
+def score(make, held_back, talk, room, lead) -> Score:
+    """``make(on_check)`` gives the detector; ``lead`` is quiet room sound put around each take."""
+    checks = []
+    detector = make(checks.append)
+    hits = sum(wakes(detector, pad(take, lead)) > 0 for take in held_back)
+    talk_wakes, room_wakes = wakes(detector, talk), wakes(detector, room)
+    return Score(hits, len(held_back), talk_wakes, len(talk) / SAMPLE_RATE, room_wakes, len(room) / SAMPLE_RATE,
+                 tuple(round(check.seconds, 3) for check in checks if check.asked))
 
 
-def variant_sets(phrase: str, extra=()) -> list[tuple[str, ...]]:
-    candidates = list(dict.fromkeys([*extra, *wake_phrase.variants(phrase)]))[:3]
-    sets = [()] + [(candidate,) for candidate in candidates]
-    if len(candidates) > 1:
-        sets.append(tuple(candidates))
-    return sets
-
-
-def sweep(takes, background, *, phrase: str, model_dir=None, extra_variants=(), workers: int | None = None,
-          progress=None) -> list[Result]:
-    """Every setting on the recordings (16 kHz float32). Padded takes: each is decoded in a fresh stream."""
-    path = validate_model(model_dir)
-    for candidate in [phrase, *extra_variants]:
-        wake_phrase.tokens(candidate, path)  # A clear error now, not in a worker.
-    need = needed(len(takes))
-    configs = [(score, variants) for score in SCORES for variants in variant_sets(phrase, extra_variants)]
-    jobs = [(str(path), phrase, threshold, blanks, configs, takes, background, need)
-            for threshold in THRESHOLDS for blanks in TRAILING_BLANKS]
-    workers = workers or max(1, min(len(jobs), (os.cpu_count() or 2) - 2, 12))
-    results: list[Result] = []
-    if workers == 1:
-        for done, job in enumerate(jobs, 1):
-            results += _sweep_job(job)
-            if progress:
-                progress(done, len(jobs))
-        return results
-    with ProcessPoolExecutor(max_workers=workers) as pool:
-        for done, batch in enumerate(pool.map(_sweep_job, jobs), 1):
-            results += batch
-            if progress:
-                progress(done, len(jobs))
-    return results
-
-
-def default_result(results: list[Result]) -> Result | None:
-    """The settings before calibration: the phrase alone, threshold 0.25, boost 1, one trailing blank."""
-    for result in results:
-        if (result.threshold, result.score, result.trailing_blanks, result.variants) == (
-                wake_settings.DEFAULT_THRESHOLD, wake_settings.DEFAULT_SCORE, wake_settings.DEFAULT_TRAILING_BLANKS, ()):
-            return result
-    return None
-
-
-def choose(results: list[Result]) -> Result | None:
-    """The most sensitive setting with no false wake and at least 7 of 8 detections: most detections first, then
-    the lowest threshold, then more accepted variants; ties keep the boost nearest 1 and fewer trailing blanks
-    (a quicker wake)."""
-    eligible = [result for result in results if result.false_wakes == 0 and result.detected >= needed(result.takes)]
-    if not eligible:
-        return None
-    return min(eligible, key=lambda r: (-r.detected, r.threshold, -len(r.variants), abs(r.score - 1), r.trailing_blanks))
+def print_score(result: Score) -> None:
+    print(f"  Held-back takes: {result.hits}/{result.held_back} woke Noria.")
+    print(f"  Your normal talk: {result.talk_wakes} false wakes in {result.talk_seconds:.0f} s.")
+    print(f"  Room noise: {result.room_wakes} false wakes in {result.room_seconds:.0f} s.")
+    if result.check_seconds:
+        times = sorted(result.check_seconds)
+        print(f"  Check time (stage 2): {times[len(times) // 2]:.2f} s typical, {times[-1]:.2f} s slowest.")
 
 
 # --- Recordings ----------------------------------------------------------------------------------------------------
@@ -222,22 +143,28 @@ def read_wav(path: Path):
         return np.frombuffer(source.readframes(source.getnframes()), dtype="<i2").astype(np.float32) / 32768
 
 
-def save_recordings(folder: Path, room, takes, background) -> Path:
+def save_recordings(folder: Path, lead, takes, talk, room) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
-    write_wav(folder / "room.wav", room)
+    write_wav(folder / "room.wav", lead)
     for number, take in enumerate(takes, 1):
         write_wav(folder / f"take-{number:02d}.wav", take)
-    write_wav(folder / "background.wav", background)
+    write_wav(folder / "talk.wav", talk)
+    write_wav(folder / "room-noise.wav", room)
     return folder
 
 
 def load_recordings(folder: Path):
+    """(a little room sound, the takes, the talk, the room noise). A folder from before has background.wav as its talk."""
+    import numpy as np
     folder = Path(folder)
     takes = [read_wav(path) for path in sorted(folder.glob("take-*.wav"))]
-    if not takes or not (folder / "background.wav").is_file():
-        raise WakeError(f"{folder} has no take-NN.wav and background.wav recordings from calibrate-wake.")
-    room = read_wav(folder / "room.wav") if (folder / "room.wav").is_file() else None
-    return room, takes, read_wav(folder / "background.wav")
+    talk = next((folder / name for name in ("talk.wav", "background.wav") if (folder / name).is_file()), None)
+    if not takes or talk is None:
+        raise WakeError(f"{folder} has no take-NN.wav and talk.wav recordings from calibrate-wake.")
+    nothing = np.zeros(0, dtype=np.float32)
+    lead = read_wav(folder / "room.wav") if (folder / "room.wav").is_file() else nothing
+    room = read_wav(folder / "room-noise.wav") if (folder / "room-noise.wav").is_file() else lead
+    return lead, takes, read_wav(talk), room
 
 
 # --- The microphone ------------------------------------------------------------------------------------------------
@@ -419,9 +346,9 @@ def record_takes(recorder: _Recorder, console: _Console, phrase: str, count: int
     return takes
 
 
-def record_background(recorder: _Recorder, console: _Console, phrase: str, seconds: float):
-    console.wait(f"Now {seconds:.0f} seconds of normal background. Play some speech or music (a video, the radio), "
-                 f"talk if you like, and leave some silence, but don't say \"{phrase}\".")
+def record_long(recorder: _Recorder, console: _Console, text: str, seconds: float):
+    """A long recording with the time left shown every 10 seconds."""
+    console.wait(text)
     marks = set()
 
     def tick(_frame, elapsed):
@@ -436,48 +363,77 @@ def record_background(recorder: _Recorder, console: _Console, phrase: str, secon
 
 # --- The command ---------------------------------------------------------------------------------------------------
 
+def saved_score(current: wake_settings.WakeSettings) -> Score | None:
+    data = current.result.get("score") if isinstance(current.result, dict) else None
+    try:
+        return Score(**{**data, "check_seconds": tuple(data.get("check_seconds", ()))}) if data else None
+    except (TypeError, AttributeError):
+        return None
+
+
 def show(current: wake_settings.WakeSettings) -> None:
-    accepted = ", ".join(f'"{p}"' for p in current.phrases)
-    print(f"Wake phrase: {accepted}")
+    print(f'Wake phrase: "{current.phrase}"')
     if not current.calibrated:
-        print("Not calibrated: built-in defaults (threshold 0.25, boost 1, trailing blanks 1). "
-              "Run 'noria calibrate-wake' to tune it to your voice and microphone.")
+        print("Not calibrated: the keyword alone wakes Noria (threshold 0.25, boost 1). "
+              "Run 'noria calibrate-wake' to teach it your voice.")
         return
     print(f"Calibrated {current.calibrated[:16].replace('T', ' ')}"
           + (f" with {current.device_name}" if current.device_name else "")
-          + f": threshold {current.threshold:g}, boost {current.score:g}, trailing blanks {current.trailing_blanks}.")
-    before, after, live = (current.result.get(name) for name in ("before", "after", "live"))
-    if before and after:
-        print(f"On your recordings: before {before['detected']}/{before['takes']} wakes, {before['false_wakes']} false; "
-              f"after {after['detected']}/{after['takes']} wakes, {after['false_wakes']} false "
-              f"(background {after.get('background_seconds', 0):.0f} s).")
+          + f": threshold {current.threshold:g}, boost {current.score:g}, {len(current.learned)} learned spellings, "
+          f"voice cut-off {current.voice_cutoff:.2f}.")
+    for spelling in current.learned:
+        print(f"  learned: {spelling}")
+    result = saved_score(current)
+    if result is not None:
+        print("Score when calibrated:")
+        print_score(result)
+    live = current.result.get("live")
     if live:
         print(f"Live check {live.get('when', '')[:16].replace('T', ' ')}: {live['detected']}/{live['attempts']} wakes; "
               f"{live['false_wakes']} false wakes in {live['background_seconds'] / 60:.0f} min of background.")
 
 
-def _summary(result: Result | None, background_seconds: float) -> dict:
+def check(current: wake_settings.WakeSettings) -> int:
+    """The three scores (held-back takes, the user's talk, the room), as calibration measured them."""
+    result = saved_score(current)
     if result is None:
-        return {}
-    return {"detected": result.detected, "takes": result.takes, "false_wakes": result.false_wakes,
-            "background_seconds": round(background_seconds, 1), "settings": result.label}
+        print("There is no score yet: run 'noria calibrate-wake' first.")
+        return 1
+    print(f"Calibrated {current.calibrated[:16].replace('T', ' ')}. Score on sound it did not learn from:")
+    print_score(result)
+    return 0 if result.good else 1
 
 
-def calibrate(*, device: int | None = None, phrase: str | None = None, takes: int = 8, background: float = 30.0,
-              model_dir=None, source: Path | None = None, keep: bool | None = None, workers: int | None = None) -> int:
+def load_parts():
+    """The VAD and the speech recogniser that calibration and the live check use."""
+    from noria.audio.vad import StreamingVad
+    from noria.speech.models import SpeechError
+    from noria.speech.parakeet import ParakeetRecognizer
+    try:
+        return StreamingVad(), ParakeetRecognizer()
+    except SpeechError as exc:
+        raise WakeError(f"The wake check needs the local speech model: {exc}") from exc
+
+
+def calibrate(*, device: int | None = None, phrase: str | None = None, takes: int = 10, talk: float = TALK_SECONDS,
+              room: float = ROOM_SECONDS, model_dir=None, source: Path | None = None, keep: bool | None = None) -> int:
     import numpy as np
+    from .learn import learn
+    from . import verify
     current = wake_settings.load()
     phrase = " ".join(wake_phrase.words(phrase or current.phrase)) or wake_settings.DEFAULT_PHRASE
     path = validate_model(model_dir)
     wake_phrase.tokens(phrase, path)
+    vad, recognizer = load_parts()
     console = _Console()
     device_name = current.device_name
     level = {}
     if source is not None:
-        room, recorded, noise = load_recordings(source)
-        print(f"Using the recordings in {source}: {len(recorded)} takes, {len(noise) / SAMPLE_RATE:.0f} s of background.")
+        lead, recorded, spoken, noise = load_recordings(source)
+        print(f"Using the recordings in {source}: {len(recorded)} takes, {len(spoken) / SAMPLE_RATE:.0f} s of talk, "
+              f"{len(noise) / SAMPLE_RATE:.0f} s of room noise.")
     else:
-        print(f'Wake calibration for "{phrase}". About 3 minutes; everything stays on this PC.')
+        print(f'Wake calibration for "{phrase}". About 8 minutes; everything stays on this PC.')
         device = choose_device(console, device, current.device_name)
         with _Recorder(device) as recorder:
             info = recorder.microphone.device_info
@@ -494,58 +450,50 @@ def calibrate(*, device: int | None = None, phrase: str | None = None, takes: in
                     continue
                 if console.ask("Check the level again? [y/N] ").casefold() not in {"y", "yes"}:
                     break
-            room = level.pop("room")
+            lead = level.pop("room")
             recorded = record_takes(recorder, console, phrase, takes, level["room_dbfs"])
-            noise = record_background(recorder, console, phrase, background)
+            spoken = record_long(recorder, console, f"Now talk normally for {talk:.0f} seconds (read something aloud, tell a "
+                                 f'story), but don\'t say "{phrase}".', talk)
+            noise = record_long(recorder, console, f"Now {room:.0f} seconds of the room as it usually sounds; don't talk.", room)
     peaks = sorted(_db(float(np.max(np.abs(take)))) if len(take) else -120.0 for take in recorded)
     if source is None and peaks and peaks[len(peaks) // 2] < LOW_PEAK_DBFS:
         print(f"Most takes peaked below {LOW_PEAK_DBFS:.0f} dBFS (middle take {peaks[len(peaks) // 2]:.0f} dBFS).")
         offer_sound_settings(console)
-        print("Calibration stopped before the sweep; nothing was changed. Run it again after raising the volume.")
+        print("Calibration stopped before learning; nothing was changed. Run it again after raising the volume.")
         return 1
-    padded = [pad(take, room if room is not None else ()) for take in recorded]
-    started = time.perf_counter()
-    count = len(THRESHOLDS) * len(TRAILING_BLANKS) * len(SCORES) * len(variant_sets(phrase))
-    print(f"Testing {count} settings on your recordings...", flush=True)
-
-    def progress(done, total):
-        if done == total or done % 4 == 0:
-            print(f"  {done}/{total}", flush=True)
-    results = sweep(padded, noise, phrase=phrase, model_dir=path, workers=workers, progress=progress)
-    before, best = default_result(results), choose(results)
-    seconds = len(noise) / SAMPLE_RATE
-    print(f"Done in {time.perf_counter() - started:.0f} s.")
-    if before is not None:
-        print(f"Before (built-in defaults): {before.detected}/{before.takes} wakes; "
-              f"{before.false_wakes}{'+' if before.false_wakes >= FALSE_LIMIT else ''} false wakes in {seconds:.0f} s of background.")
-    saved = None
-    if best is None:
-        closest = max(results, key=lambda r: (r.false_wakes == 0, r.detected, -r.threshold))
-        print(f"No setting reached {needed(len(recorded))}/{len(recorded)} wakes with no false wake "
-              f"(closest: {closest.detected}/{closest.takes} wakes, {closest.false_wakes} false; {closest.label}).")
-        print("Nothing was changed. Check the microphone level, sit closer or reduce the noise, and run it again.")
-    else:
-        print(f"After: {best.detected}/{best.takes} wakes; 0 false wakes in {seconds:.0f} s of background "
-              f"({best.label}).")
-        new = wake_settings.WakeSettings(
-            phrase=phrase, variants=list(best.variants), threshold=best.threshold, score=best.score,
-            trailing_blanks=best.trailing_blanks, device_name=device_name,
-            calibrated=datetime.now().isoformat(timespec="seconds"),
-            result={"before": _summary(before, seconds), "after": _summary(best, seconds),
-                    **({"level": {k: v for k, v in level.items() if k != "warnings"}} if level else {})})
-        saved = wake_settings.save(new)
-        print(f"Saved for you in {saved}. Hands-free mode uses it from now on; run 'noria calibrate-wake' again any "
-              "time, or 'noria calibrate-wake --check' for a live check.")
     if source is None:
+        # Kept before anything can fail, so the recordings are not lost.
         if keep is None:
-            keep = console.ask("Keep the recordings on this PC (to re-run the sweep later)? [y/N] ").casefold() in {"y", "yes"}
+            keep = console.ask("Keep the recordings on this PC (to learn from them again later)? [y/N] ").casefold() in {"y", "yes"}
         if keep:
             folder = save_recordings(wake_settings.noria_dir() / "wake-recordings" / datetime.now().strftime("%Y%m%d-%H%M%S"),
-                                     room if room is not None else (), recorded, noise)
+                                     lead, recorded, spoken, noise)
             print(f"Recordings kept in {folder} (16 kHz WAV). Delete the folder when you no longer need it.")
         else:
-            print("The recordings were not saved; they are gone now.")
-    return 0 if best is not None else 1
+            print("The recordings will not be saved.")
+    learning, held_back = recorded[:LEARN_TAKES], recorded[LEARN_TAKES:]
+    print(f"Learning from {len(learning)} takes; {len(held_back)} are held back. This takes about 3 minutes...", flush=True)
+    new = wake_settings.WakeSettings(phrase=phrase, device_name=device_name)
+    learned = learn(learning, vad, path, phrase, threshold=new.threshold, score=new.score, trailing_blanks=new.trailing_blanks)
+    new.learned, new.voice_cutoff = learned.spellings, learned.cutoff
+    print(f"Learned {len(learned.spellings)} spellings ({len(learned.dropped)} dropped: they also fit everyday phrases, or "
+          f"could not be checked) and {len(learned.templates)} voice templates; voice cut-off {learned.cutoff:.2f}.")
+    result = score(lambda on_check: make_detector(new, learned.templates, vad, recognizer, model_dir=path, on_check=on_check),
+                   held_back, spoken, noise, lead)
+    print("Score on sound it did not learn from:")
+    print_score(result)
+    if not result.good:
+        print("This is below the bar (3 of 4 held-back takes, no false wake).")
+        if console.ask("Save it anyway? [y/N] ").casefold() not in {"y", "yes"}:
+            print("Nothing was changed.")
+            return 1
+    new.calibrated = datetime.now().isoformat(timespec="seconds")
+    new.result = {"score": asdict(result), **({"level": {k: v for k, v in level.items() if k != "warnings"}} if level else {})}
+    verify.save_templates(wake_settings.templates_path(), learned.templates)
+    saved = wake_settings.save(new)
+    print(f"Saved for you in {saved}. Hands-free mode uses it from now on; 'noria calibrate-wake --check' prints this "
+          "score again, and --live is a live check.")
+    return 0 if result.good else 1
 
 
 def live_check(*, device: int | None = None, attempts: int = 10, background: float = 120.0, model_dir=None,
@@ -553,9 +501,14 @@ def live_check(*, device: int | None = None, attempts: int = 10, background: flo
     """The calibrated detector on the live microphone: ``attempts`` wakes, then ``background`` seconds of normal
     background with none."""
     from .keyword import SherpaWakeDetector
+    from .verify import load_templates
     current = wake_settings.load()
-    detector = SherpaWakeDetector(model_dir, threshold=current.threshold, score=current.score, phrase=current.phrase,
-                                  variants=current.variants, trailing_blanks=current.trailing_blanks)
+    templates = load_templates(wake_settings.templates_path()) if current.voice_cutoff else []
+    if templates:
+        detector = make_detector(current, templates, *load_parts(), model_dir=model_dir)
+    else:
+        detector = SherpaWakeDetector(model_dir, threshold=current.threshold, score=current.score, phrase=current.phrase,
+                                      variants=current.variants, trailing_blanks=current.trailing_blanks)
     console = _Console()
     show(current)
     if device is None and current.device_name:

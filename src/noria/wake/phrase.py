@@ -1,4 +1,4 @@
-"""Any wake phrase, written as the keyword spotter's tokens, and the phrase variants calibration tries.
+"""Any wake phrase, written as the keyword spotter's tokens.
 
 The pinned keyword-spotting model ships its SentencePiece (unigram) model, bpe.model. It is read here with a few
 lines of protobuf parsing, and a phrase is split into the most probable pieces exactly as SentencePiece would
@@ -13,9 +13,6 @@ import struct
 from .models import WakeError
 
 _WORD = re.compile(r"[A-Za-z']+")
-_GREETINGS = {"hey": ("hi",), "hi": ("hey",), "hay": ("hey", "hi"), "ok": ("okay",), "okay": ("ok",)}
-# Spellings that sound the same, for a name the model knows poorly ("noria" -> "norya", "quinn" -> "kwinn").
-_RESPELL = ((r"(?<=[^aeiou])ia$", "ya"), (r"qu", "kw"), (r"ph", "f"), (r"x", "ks"), (r"c(?=[aou])", "k"), (r"ck", "k"))
 
 
 def _varint(data: bytes, at: int) -> tuple[int, int]:
@@ -117,27 +114,6 @@ def keyword_lines(phrases, model_dir: Path, name: str) -> list[str]:
         if line not in lines:
             lines.append(line)
     return lines
-
-
-def variants(phrase: str) -> list[str]:
-    """Other ways the same phrase is said or heard: the greeting swapped ("hi noria"), the name respelt the way it
-    sounds ("hey norya"), and both. Calibration keeps only those that help on the user's own recordings."""
-    spoken = [word.casefold() for word in words(phrase)]
-    if not spoken:
-        return []
-    greetings = [spoken]
-    if len(spoken) > 1 and spoken[0] in _GREETINGS:
-        greetings += [[other, *spoken[1:]] for other in _GREETINGS[spoken[0]]]
-    respelt = spoken[-1]
-    for pattern, replacement in _RESPELL:
-        respelt = re.sub(pattern, replacement, respelt)
-    out = []
-    for words_ in greetings:
-        for name in dict.fromkeys((words_[-1], respelt)):
-            candidate = " ".join([*words_[:-1], name])
-            if candidate != " ".join(spoken) and candidate not in out:
-                out.append(candidate)
-    return out
 
 
 def leading_pattern(phrases) -> re.Pattern:

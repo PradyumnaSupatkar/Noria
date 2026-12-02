@@ -36,7 +36,7 @@ JOINER = "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx"
 
 def make_spotter(path: Path, keywords_file: str | Path, *, threshold: float, score: float, trailing_blanks: int = 1,
                  threads: int = 1):
-    """A sherpa-onnx keyword spotter on the CPU (also used by calibration's sweep)."""
+    """A sherpa-onnx keyword spotter on the CPU (also used by calibration)."""
     configure_runtime()
     import sherpa_onnx
     return sherpa_onnx.KeywordSpotter(
@@ -50,10 +50,11 @@ def make_spotter(path: Path, keywords_file: str | Path, *, threshold: float, sco
 
 class SherpaWakeDetector:
     """``phrase`` is what the user says to wake Noria (any words the model can spell); ``variants`` are other
-    phrasings accepted as the same wake (calibration chooses them), all reported as ``phrase``."""
+    phrasings accepted as the same wake, and ``learned`` are spellings of it in the model's own pieces (calibration
+    learns them), all reported as ``phrase``."""
 
     def __init__(self, model_dir: str | Path | None = None, *, threshold: float = .25, score: float = 1.0,
-                 phrase: str = WAKE_PHRASE, variants=(), trailing_blanks: int = 1):
+                 phrase: str = WAKE_PHRASE, variants=(), learned=(), trailing_blanks: int = 1):
         if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or not isfinite(threshold) or not 0 < threshold <= 1:
             raise WakeError("Wake threshold must be finite and greater than 0 and at most 1.")
         if isinstance(score, bool) or not isinstance(score, (int, float)) or not isfinite(score) or not 0 <= score <= 10:
@@ -67,7 +68,7 @@ class SherpaWakeDetector:
         generated = None
         try:
             vocabulary = {line.rsplit(maxsplit=1)[0] for line in (path / "tokens.txt").read_text(encoding="utf-8").splitlines() if line.strip()}
-            if self.label == WAKE_LABEL and not extra:
+            if self.label == WAKE_LABEL and not extra and not learned:
                 # The default phrase: the pinned definition, checked against the model's tokens.
                 if not set(WAKE_TOKENS) <= vocabulary:
                     raise WakeError("The local model cannot encode the exact Hey Noria phrase.")
@@ -76,6 +77,7 @@ class SherpaWakeDetector:
                 keywords_file = KEYWORDS_PATH
             else:
                 lines = wake_phrase.keyword_lines([self.phrase, *extra], path, self.label)
+                lines += [f"{spelling} @{self.label}" for spelling in learned]
                 if any(not set(line.rsplit(" @", 1)[0].split()) <= vocabulary for line in lines):
                     raise WakeError(f"The local model cannot encode the wake phrase {self.phrase!r}.")
                 handle, generated = tempfile.mkstemp(prefix="noria-wake-", suffix=".keywords")

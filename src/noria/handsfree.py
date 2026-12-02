@@ -251,7 +251,8 @@ def run_handsfree(
     interpret: bool = True,
     confident: bool = True,
 ) -> int:
-    """Load detectors once, use one mic, and never send idle audio to Whisper/Qwen.
+    """Load detectors once, use one mic, and never send idle audio to Qwen. After `noria calibrate-wake`, a short window
+    that sounds like the user's wake phrase (about 2 s) is checked by the local speech recogniser; nothing else idle is.
 
     While a reply is being spoken, the microphone feeds only the wake
     detector. A wake stops playback and starts a capture without pre-roll, so
@@ -281,11 +282,16 @@ def run_handsfree(
             from noria.wake import settings as wake_settings
             wake = wake_settings.load()
         phrase = " ".join((wake_phrase or wake.phrase).split()) or WAKE_PHRASE
-        variants = wake.variants if phrase.casefold() == wake.phrase.casefold() else []
+        own = phrase.casefold() == wake.phrase.casefold()
+        variants = wake.variants if own else []
+        templates = []
+        if own and wake.voice_cutoff:
+            from noria.wake import settings as wake_settings, verify
+            templates = verify.load_templates(wake_settings.templates_path())
         detector = SherpaWakeDetector(
             wake_model_dir, threshold=wake.threshold if wake_threshold is None else wake_threshold,
             score=wake.score if wake_score is None else wake_score, phrase=phrase, variants=variants,
-            trailing_blanks=wake.trailing_blanks)
+            trailing_blanks=wake.trailing_blanks, **({"learned": wake.learned} if templates and wake.learned else {}))
         phrase = getattr(detector, "phrase", phrase)
         phrases = [phrase, *variants]
         from noria.voice.text import set_wake_phrases
@@ -308,6 +314,15 @@ def run_handsfree(
         if diagnostics:
             print(f"Speech model loading: {perf_counter() - started:.3f}s ({chat.recognizer_name(recognizer)}; "
                   "once per session; CPU INT8)")
+        if templates:
+            frontend.detector = verify.TwoStageWake(
+                detector, StreamingVad(), recognizer, templates, wake.voice_cutoff,
+                (lambda check: print(f"Wake check ({check.trigger}): {'wake' if check.woke else 'no'}; voice distance "
+                                     f"{check.distance:.2f} of {wake.voice_cutoff:.2f}; {check.seconds:.2f}s", flush=True))
+                if diagnostics else None)
+        elif wake.voice_cutoff and own:
+            print("The saved voice templates are missing or unreadable; the keyword alone wakes Noria. "
+                  "Run 'noria calibrate-wake' again.")
         speaker = chat._open_speaker(speak=speak, tts_engine=tts_engine, voice=voice,
                                      voice_model_dir=voice_model_dir, speech_rate=speech_rate,
                                      tts_threads=tts_threads)

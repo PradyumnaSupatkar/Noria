@@ -128,7 +128,7 @@ def setup_wake_model(model_dir: Path | None = None, *, download: bool = False) -
 
 
 def calibrate_wake(args) -> int:
-    """``noria calibrate-wake``: record, sweep and save; or --show, --reset, --check, --from."""
+    """``noria calibrate-wake``: record, learn and save; or --show, --reset, --check, --live, --from."""
     from noria.wake import calibrate, settings
     from noria.wake.models import WakeError
     try:
@@ -136,16 +136,17 @@ def calibrate_wake(args) -> int:
             calibrate.show(settings.load())
             return 0
         if args.reset:
-            path = settings.settings_path()
-            if path.exists():
-                path.unlink()
+            for path in (settings.settings_path(), settings.templates_path()):
+                path.unlink(missing_ok=True)
             print("Wake calibration forgotten; hands-free mode uses the built-in defaults.")
             return 0
         if args.check:
+            return calibrate.check(settings.load())
+        if args.live:
             return calibrate.live_check(device=args.device, attempts=args.attempts, background=args.check_seconds,
                                         model_dir=args.wake_model_dir)
         return calibrate.calibrate(device=args.device, phrase=args.phrase, takes=args.takes,
-                                   background=args.background_seconds, model_dir=args.wake_model_dir,
+                                   talk=args.talk_seconds, room=args.room_seconds, model_dir=args.wake_model_dir,
                                    source=args.source, keep=True if args.keep else None)
     except (WakeError, AudioError) as exc:
         print(f"Wake calibration error: {exc}", file=sys.stderr)
@@ -333,16 +334,18 @@ def _parser() -> argparse.ArgumentParser:
     setup.add_argument("--model-dir", type=Path, metavar="PATH", help="directory to verify or install into; default: the model's own directory")
     setup.add_argument("--download", action="store_true", help="explicitly permit the one-time pinned model download if files are missing")
     calibrate = commands.add_parser(
-        "calibrate-wake", help="tune the wake phrase to your voice and microphone (about 3 minutes; all local)")
+        "calibrate-wake", help="teach Noria how you say the wake phrase (about 8 minutes; all local)")
     calibrate.add_argument("--device", type=_device_index, metavar="ID", help="input ID; default: ask (Enter = Windows default)")
     calibrate.add_argument("--phrase", metavar="TEXT", help='the wake phrase to calibrate (and use from now on); default: the current one, "Hey Noria"')
-    calibrate.add_argument("--takes", type=int, choices=range(5, 13), default=8, metavar="N", help="recordings of the phrase, 5 to 12; default: 8")
-    calibrate.add_argument("--background-seconds", type=_finite_range(15, 120), default=30.0, metavar="S", help="background recording; default: 30")
+    calibrate.add_argument("--takes", type=int, choices=range(8, 17), default=10, metavar="N", help="recordings of the phrase, 8 to 16 (6 are learned from, the rest held back for the score); default: 10")
+    calibrate.add_argument("--talk-seconds", type=_finite_range(15, 600), default=120.0, metavar="S", help="your normal talk, to check false wakes; default: 120")
+    calibrate.add_argument("--room-seconds", type=_finite_range(10, 120), default=30.0, metavar="S", help="room noise, to check false wakes; default: 30")
     calibrate.add_argument("--keep", action="store_true", help="keep the recordings (16 kHz WAV, this PC only) without asking")
-    calibrate.add_argument("--from", dest="source", type=Path, metavar="DIR", help="sweep recordings kept earlier instead of recording")
-    calibrate.add_argument("--check", action="store_true", help="live check of the saved settings: 10 wake attempts, then 2 minutes of background")
-    calibrate.add_argument("--attempts", type=int, choices=range(1, 31), default=10, metavar="N", help="wake attempts for --check; default: 10")
-    calibrate.add_argument("--check-seconds", type=_finite_range(10, 1800), default=120.0, metavar="S", help="background for --check; default: 120")
+    calibrate.add_argument("--from", dest="source", type=Path, metavar="DIR", help="learn from recordings kept earlier instead of recording")
+    calibrate.add_argument("--check", action="store_true", help="print the saved score: held-back takes, false wakes in your talk, false wakes in room noise")
+    calibrate.add_argument("--live", action="store_true", help="live check of the saved settings: 10 wake attempts, then 2 minutes of background")
+    calibrate.add_argument("--attempts", type=int, choices=range(1, 31), default=10, metavar="N", help="wake attempts for --live; default: 10")
+    calibrate.add_argument("--check-seconds", type=_finite_range(10, 1800), default=120.0, metavar="S", help="background for --live; default: 120")
     calibrate.add_argument("--show", action="store_true", help="show the saved wake settings and results")
     calibrate.add_argument("--reset", action="store_true", help="forget the calibration (back to the built-in defaults)")
     calibrate.add_argument("--wake-model-dir", type=Path, metavar="PATH", help="complete local sherpa keyword-spotting directory")

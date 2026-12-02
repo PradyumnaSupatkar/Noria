@@ -272,6 +272,19 @@ class HandsfreeSessionTests(NoExternalEffects):
         self.assertEqual(self.vad.calls, 0)
         self.assertTrue(self.microphone.closed)
 
+    def test_a_calibrated_user_gets_the_two_stage_detector_and_others_the_keyword_alone(self):
+        from noria.wake import settings as wake_settings, verify
+        saved = wake_settings.WakeSettings(learned=["▁HE Y ▁NO D IA"], voice_cutoff=1.9, calibrated="2026-12-02T22:00:00")
+        for templates, phrase, two_stage in (([object()], None, True), ([], None, False), ([object()], "Hey Nova", False)):
+            with self.subTest(two_stage=two_stage, phrase=phrase), patch.object(wake_settings, "load", return_value=saved),                     patch.object(verify, "load_templates", return_value=templates),                     patch.object(verify, "TwoStageWake", return_value=self.detector) as detector:
+                status, _output, errors = self.invoke(frames=[], wake_calibration=True, wake_phrase=phrase)
+                self.assertEqual((status, errors), (0, ""))
+                self.assertEqual(detector.call_count, int(two_stage))
+                self.assertEqual("learned" in self.wake_factory.call_args.kwargs, two_stage)
+                if two_stage:
+                    self.assertEqual(detector.call_args.args[:2], (self.detector, self.vad))
+                    self.assertEqual(detector.call_args.args[3:5], (templates, 1.9))
+
     def test_one_stream_and_models_are_reused_and_conversation_retains_context(self):
         utterances = ["Hey Noria, what is Formula One?", "Hey Noria, my favorite drivers are Carlos Sainz and Max Verstappen.", "Hey Noria, tell me more about them."]
         status, output, errors = self.invoke(utterances, language="en", hotwords="Noria, Python", diagnostics=True)
