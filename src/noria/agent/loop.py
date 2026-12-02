@@ -19,13 +19,15 @@ from .context import ToolContext
 from .countdown import is_cancel
 from .guards import DEFAULT_GUARDS, Guards
 from .howto import how_to_answer, is_refusal
+from .interpret import Interpretation, already_plain, bare_reference, denied_tool, grounded, interpret, may_be_corrected, own_words, \
+    tool_vocabulary, without_denial
 from .recency import beyond_model_memory, claims_not_happened
 from .policy import CLARIFY, CONFIRM, DENY, Policy
 from .prompt import SYSTEM_PROMPT, user_message
 from .registry import SAFE, Registry, SchemaError, ToolOutcome, validate_arguments
-from .selection import (MAX_VISIBLE_TOOLS, OPENING_TOOLS, direct_command, matched_groups, replay_groups, replay_request,
+from .selection import (FILE_HINTS, MAX_VISIBLE_TOOLS, OPENING_TOOLS, TOOL_HINTS, asks_question, direct_command, matched_groups, replay_groups, replay_request,
                         select_tools, selected_groups, speculates, spoken_core, wants_explanation,
-                        wants_no_action)
+                        wants_memory, wants_no_action)
 
 MAX_OPERATIONS = 12
 MAX_DECISIONS = 14
@@ -106,6 +108,8 @@ _PROMISE = re.compile(
     # "Opening Notepad now." with no call is the same empty promise.
     r"^\W*(?:opening|launching|starting|closing|typing|muting|unmuting|locking|pausing|playing|turning|switching|"
     r"minimi[sz]ing|maximi[sz]ing)\b[^.?!]{0,40}(?:\bnow\b|\.{3}|…|\bfor\s+you\b)", re.I)
+_DICTATED = re.compile(r"^(?:write|type|dictate|enter|jot\s+down|note\s+down|put\s+down)\s+(?P<text>\S.{2,}?)"
+                       r"(?:\s+(?:in|into|on|to)\s+(?:the\s+|my\s+)?[\w .+-]{2,30})?$", re.I)
 TOO_LONG = "That's too long for me. Try a shorter request."
 _PAST_VERB = {"delete": "deleted", "uninstall": "uninstalled", "unsubscribe": "unsubscribed"}
 # A bare "Done." says nothing went wrong; after a turn where no action worked it is never the reply.
@@ -607,13 +611,23 @@ class _Turn:
     explain: bool = False       # An explanation-only question: action tools hidden, offers still allowed.
     detail: str = ""            # Display-only text for the host question this request ended in.
     tainted: bool = False       # A tool returned untrusted page text (YouTube titles) this request.
+    reading: Interpretation | None = None  # What the request was understood as; it only limits what may run.
+    words: str = ""             # The request in plain words (the faithful reading, else the user's own).
+    gated: bool = False         # The model's calls of this turn pass _confident_args (host-chosen calls do not need it).
+
+    def __post_init__(self) -> None:
+        self.words = self.words or self.request
 
 
 class AgentEngine:
     def __init__(self, client, *, model: str, settings: GenerationSettings, registry: Registry,
                  context: ToolContext, conversation: Conversation | None = None,
-                 clock=perf_counter, now=None, guards: Guards = DEFAULT_GUARDS) -> None:
+                 clock=perf_counter, now=None, guards: Guards = DEFAULT_GUARDS, interpreting: bool = False,
+                 confident: bool = False) -> None:
         self.client, self.model, self.settings = client, model, settings
+        self.interpreting = interpreting  # Understand the request first (agent.interpret).
+        self.confident = confident and interpreting  # Act only when confident (_confident_args).
+        self.last_reading: Interpretation | None = None
         self.guards = guards  # Host guards; all on outside evaluation runs.
         self.registry, self.context = registry, context
         self.conversation = conversation if conversation is not None else Conversation(system_prompt=SYSTEM_PROMPT)
@@ -760,7 +774,7 @@ class AgentEngine:
             return result("confirm", "confirm", turn, status="waiting")
         if verdict == "yes" and pending is not None:
             turn = _Turn(pending.request, pending.tool_names, pending.messages, pending.decisions,
-                         list(pending.operations), pending.start)
+                         list(pending.operations), pending.start, reading=pending.reading, gated=self.confident)
             tool = self.registry.get(pending.tool)
             decision = self.context.policy.decide(tool, pending.args, self.context)
             if decision.action == DENY:
@@ -775,6 +789,10 @@ class AgentEngine:
 
         text = text.strip()
         self.context.begin_request(text, self._asked_after)
+        dictated = _DICTATED.match(spoken_core(text))
+        if dictated is not None:
+            # What the user asks to have typed is theirs, also when the typing never happens: look_up never sends it.
+            self.context.typed.append(dictated.group("text"))
         repeat = next((action for action in reversed(self.gate.dropped)
                        if _same_request(action.request, text) and self.registry.get(action.tool) is not None), None)
         if repeat is not None and not wants_no_action(text):
@@ -790,13 +808,76 @@ class AgentEngine:
             # "write meeting at noon" -> "Which app?" -> "Notepad": the host opens (or brings
             # forward) that app and types the kept text, so the dictation cannot get lost.
             return self._type_into_answer(text, awaiting, app, emit, result)
+        reading, spoken = None, text
+        corrected = self.interpreting and may_be_corrected(text) and classify_reply(text) is None
+        if corrected:
+            # A change of mind while speaking is resolved before any host route ("X, no, Y" is a request for Y).
+            reading = interpret(self, text)
+            spoken = self._plain(reading, text) or text
+            self._resolve(reading, text)
+        unresolved = self.confident and corrected and spoken == text  # Both halves would still be in the words.
+        routed = None if unresolved else self._routes(spoken, emit, result, literal=spoken == text)
+        if routed is not None:
+            return routed
+        if self.interpreting and not corrected and classify_reply(text) is None and not wants_memory(text):
+            reading = Interpretation(text, "do", "high") if already_plain(text) else interpret(self, text)
+            self._resolve(reading, text)
+        self.last_reading = reading
+        if reading is not None:
+            acted = self._act_on(reading, text, emit, result, state)
+            if acted is not None:
+                return acted
+        settled = reading is not None and reading.sure == "high"
+        plain = self._plain(reading, text)
+        selection_text = plain or text
+        if self._asked_after and "files" in self._last_groups and getattr(self.context, "file_choices", None):
+            # "the one in documents" answers "Which one should I open: ...?": select as for the question.
+            selection_text = f"{self._asked_after[-1]} {text}"
+        names = select_tools(selection_text, self.registry, negation_guard=self.guards.negation_guard,
+                             question_guard=self.guards.question_guard, previous=self._last_groups,
+                             video_active=self._video_active())
+        if settled and reading.kind == "no":
+            names = ()  # They said not to.
+        bare = classify_reply(text)
+        if bare is not None and not self._asked_after:
+            # A bare yes/no with nothing pending and no question from Noria before it: the host
+            # answers, and the model never sees it (so it can never act on it).
+            reply = "There's nothing waiting for a yes." if bare == "yes" else "Okay, there's nothing to cancel."
+            emit(reply)
+            self._remember(text, reply)
+            return result("answer", "nothing-pending", None)
+        if bare is not None:
+            # A yes/no to Noria's own conversational question ("Would you like a joke?"): the
+            # model answers it, but it can never act on it ("no": no tools, "yes": read-only).
+            names = () if bare == "no" else tuple(
+                n for n in names if self._read_only(n) and n not in OPENING_TOOLS)
+        groups = (replay_groups(selection_text, selected_groups(selection_text, self._last_groups),
+                                video_active=self._video_active()) if names else ())
+        self._last_groups = groups
+        not_done = tuple(dict.fromkeys(action.summary for action in self.gate.take_dropped() if action.summary))
+        remembered = self._remembered(text)
+        messages = [{"role": "system", "content": SYSTEM_PROMPT}, *self.conversation.history,
+                    {"role": "user", "content": user_message(text, self.now(), undoable=self._undoable(),
+                                                             not_done=not_done, remembered=remembered,
+                                                             plain=plain if reading and reading.kind == "do" else "")}]
+        # A question only when the restatement is one too (not "make it darker" read as a question).
+        asks = settled and reading.kind == "ask" and asks_question(reading.final) and not direct_command(text)
+        explain = self.guards.question_guard and (wants_explanation(text) or asks) and not (
+            self.guards.negation_guard and wants_no_action(text))
+        turn = _Turn(text, names, messages, start=len(messages), groups=groups, explain=explain, reading=reading,
+                     words=plain if settled else "", gated=self.confident)
+        return self._loop(turn, text, emit, result, state)
+
+    def _routes(self, text: str, emit, result, *, literal: bool = True) -> AgentTurnResult | None:
+        """The requests the host handles itself, without the model; None for any other. ``literal``: these are the user's
+        own words (not the resolved request), so dictated text may be taken from them."""
         if "type_text" in self.registry.names and not wants_no_action(text):
             from noria.tools.input import reference_write
             place = reference_write(text, self.context)
             if place is not None:
                 # "Write that into Notepad": the host decides what "that" is, never the model.
                 return self._write_reference(text, place, emit, result)
-        if "type_text" in self.registry.names:
+        if literal and "type_text" in self.registry.names:
             from noria.tools.input import unplaced_dictation
             dictation = unplaced_dictation(self.context)
             if dictation is not None:
@@ -911,38 +992,127 @@ class AgentEngine:
                 # or opened the Bluetooth page instead of searching).
                 tool_name, args = window_command
                 return self._host_call(text, tool_name, {**args, "request": "asked"}, ("ui",), emit, result)
-        selection_text = text
-        if self._asked_after and "files" in self._last_groups and getattr(self.context, "file_choices", None):
-            # "the one in documents" answers "Which one should I open: ...?": select as for the question.
-            selection_text = f"{self._asked_after[-1]} {text}"
-        names = select_tools(selection_text, self.registry, negation_guard=self.guards.negation_guard,
-                             question_guard=self.guards.question_guard, previous=self._last_groups,
-                             video_active=self._video_active())
-        bare = classify_reply(text)
-        if bare is not None and not self._asked_after:
-            # A bare yes/no with nothing pending and no question from Noria before it: the host
-            # answers, and the model never sees it (so it can never act on it).
-            reply = "There's nothing waiting for a yes." if bare == "yes" else "Okay, there's nothing to cancel."
-            emit(reply)
-            self._remember(text, reply)
-            return result("answer", "nothing-pending", None)
-        if bare is not None:
-            # A yes/no to Noria's own conversational question ("Would you like a joke?"): the
-            # model answers it, but it can never act on it ("no": no tools, "yes": read-only).
-            names = () if bare == "no" else tuple(
-                n for n in names if self._read_only(n) and n not in OPENING_TOOLS)
-        groups = (replay_groups(text, selected_groups(text, self._last_groups), video_active=self._video_active())
-                  if names else ())
-        self._last_groups = groups
-        not_done = tuple(dict.fromkeys(action.summary for action in self.gate.take_dropped() if action.summary))
-        remembered = self._remembered(text)
-        messages = [{"role": "system", "content": SYSTEM_PROMPT}, *self.conversation.history,
-                    {"role": "user", "content": user_message(text, self.now(), undoable=self._undoable(),
-                                                             not_done=not_done, remembered=remembered)}]
-        explain = self.guards.question_guard and wants_explanation(text) and not (
-            self.guards.negation_guard and wants_no_action(text))
-        return self._loop(_Turn(text, names, messages, start=len(messages), groups=groups, explain=explain),
-                          text, emit, result, state)
+        return None
+
+    # -- acting on a reading of the request ---------------------------------------
+
+    def _effectful(self, name: str) -> bool:
+        return not self._read_only(name) or name in OPENING_TOOLS
+
+    def _act_on(self, reading: Interpretation, text: str, emit, result, state) -> AgentTurnResult | None:
+        """What the reading settles without the model: a question when it is unsure between meanings, or one of the host's
+        own routes for the restated request. None: the model goes on, limited by the reading."""
+        if reading.kind in {"ask", "talk"} and wants_explanation(reading.final) and not wants_no_action(text):
+            # A question in plain words: the host's own answers (what it can do, what is on the page). Its action routes
+            # are closed to a question.
+            return self._routes(reading.final, emit, result, literal=False)
+        if wants_no_action(text) or wants_explanation(text) or reading.kind != "do":
+            return None
+        if self.confident and self._unresolved(reading, text):
+            question = f"What do you mean by \"{bare_reference(reading.final)}\"?"
+            emit(question)
+            self._remember(text, question)
+            return result("clarify", "clarify", None, status="waiting")
+        if reading.sure != "high" and len(reading.which) >= 2:
+            question = f"Did you mean {', '.join(reading.which[:-1])} or {reading.which[-1]}?"
+            emit(question)
+            self._remember(text, question)
+            return result("clarify", "clarify", None, status="waiting")
+        sure = {"high"} if self.confident else {"high", "medium"}
+        plain = self._plain(reading, text) if reading.sure in sure else ""
+        return self._routes(plain, emit, result, literal=False) if plain and plain != text else None
+
+    def _plain(self, reading: Interpretation | None, text: str) -> str:
+        """The restated request, when it is a request, not a guess, and names nothing but the user's own words, now or
+        just before (its verb may be another word for theirs); else ""."""
+        if reading is None or reading.kind not in {"do", "ask"} or wants_no_action(text):
+            return ""
+        return reading.final if grounded(reading.final.partition(" ")[2], *own_words(self, text)) else ""
+
+    def _resolve(self, reading: Interpretation | None, text: str) -> None:
+        """The tools read their values from the resolved request, when every word of it is the user's own: it can drop words
+        (the half they took back), never add one, so it can satisfy no check that their own words do not."""
+        if (reading is not None and reading.kind == "do" and not wants_no_action(text) and not wants_explanation(text)
+                and (reading.sure == "high" or may_be_corrected(text) and reading.sure == "medium") and grounded(reading.final, text)):
+            self.context.request = reading.final
+
+    def _unresolved(self, reading: Interpretation, text: str) -> bool:
+        """The request still names its thing only as "it" or "that", and nothing here says what that is."""
+        if not bare_reference(reading.final) or {"undo", "memory"} & set(matched_groups(reading.final)):
+            return False
+        known = (self.conversation.history or self._undoable() or self._asked_after or self._video_active()
+                 or getattr(self.context, "file_last", None) or getattr(self.context, "file_choices", None))
+        if known:
+            return False
+        try:
+            front = self.context.desktop.foreground()
+            return front is None or self.context.desktop.is_terminal(front)
+        except Exception:  # noqa: BLE001
+            return True
+
+    def _drop(self, turn: _Turn, tool, args: dict, reason: str):
+        turn.messages.append(self._tool_message(tool.name, ToolOutcome("failed", "Not done: " + reason)))
+        turn.operations.append(Operation(tool.name, args, "denied", reason))
+        return None
+
+    def _confident_args(self, turn: _Turn, tool, args: dict):
+        """Act only when confident: the arguments to go on with ("request": "unsure" makes the host ask yes or no), a
+        question to ask instead, or None when the call is dropped. It only ever asks or drops; the policy still decides
+        every call that goes on."""
+        reading, text = turn.reading, turn.request
+        changes = "request" in args
+        if wants_no_action(text) or reading is not None and reading.kind == "no":
+            return self._drop(turn, tool, args, "You said not to.")
+        if wants_explanation(text) or turn.explain:
+            return {**args, "request": "unsure"} if changes else self._drop(turn, tool, args, "That was a question.")
+        if tool.group == "memory" and wants_memory(text):
+            return args  # A lasting wish is said to be remembered; the memory checks judge its words.
+        if reading is None:
+            sure = "high" if self._commanded(turn, tool) else "medium"
+        else:
+            sure = reading.sure if reading.kind == "do" or direct_command(text) else "medium"
+        if not self._asked_step(turn, tool, args):
+            # Not part of what was asked: something that changes the PC is asked about, anything else is dropped.
+            return {**args, "request": "unsure"} if changes else self._drop(
+                turn, tool, args, "That isn't part of what you asked for.")
+        if sure == "high":
+            return args
+        if sure == "medium":
+            return {**args, "request": "unsure"} if changes else args
+        phrase = tool.describe(args) if tool.describe is not None else tool.name.replace("_", " ")
+        return f"Did you mean {phrase}, or something else?"
+
+    def _asked_step(self, turn: _Turn, tool, args: dict) -> bool:
+        """The call is one of the steps of the request as understood: its kind of action is named there, not another tool's
+        of the same kind, and no more actions run than the request asks for. Compared with the registry, never with phrases."""
+        words = turn.words or turn.request
+        groups = set(matched_groups(words)) | (set(turn.groups) if not matched_groups(words) else set())
+        done = [op for op in turn.operations if op.status in {"ok", "unverified"} and self._effectful(op.tool)
+                and op.tool not in {"launch_app", "window_action", "navigate"}]
+        support = tool.name in {"launch_app", "window_action"}
+        if not support and len(done) >= max(1, steps_asked(words)):
+            return False
+        target = str(args.get("app") or args.get("window") or "")
+        if tool.name == "launch_app":
+            return bool(_OPEN_VERB.search(words)) or bool(target and grounded(target, words))
+        if tool.name == "window_action" and target and grounded(target, words):
+            return True
+        if tool.group in groups:
+            hints = {**FILE_HINTS, **TOOL_HINTS}
+            others = [name for name in self.registry.in_group(tool.group) if name != tool.name and name in hints]
+            return not (tool.name in hints and not hints[tool.name].search(words)
+                        and any(hints[name].search(words) for name in others))
+        return bool(turn.reading is not None and turn.reading.verb in tool_vocabulary(tool))
+
+    def _other_tool(self, reading: Interpretation | None, tool) -> bool:
+        """The sure reading names by its verb another tool of this tool's group ("move ..." while the call opens the file).
+        Compared with the registry's own tool names, so it can only refuse a call."""
+        if reading is None or reading.kind != "do" or reading.sure != "high" or not self._effectful(tool.name) \
+                or steps_asked(reading.final) > 1:
+            return False
+        siblings = [name for name in self.registry.in_group(tool.group) if name != tool.name]
+        named = [name for name in siblings if name.split("_")[0] == reading.verb]
+        return bool(named) and tool.name.split("_")[0] != reading.verb
 
     # -- the loop -------------------------------------------------------------
 
@@ -1010,14 +1180,16 @@ class AgentEngine:
                         emit(reply, segment=True)
                         self._remember(utterance, reply, turn)
                         return result("answer", "complete", turn)
-            if not calls and not acted and self.guards.cant_retry and _HOST_ASK.search(content):
+            if not calls and not acted and self.guards.cant_retry and (
+                    _HOST_ASK.search(content) or nudged and self._asked_back(turn, content)):
                 # "Put the PC to sleep? Say yes or no." about an action a shown tool does: the host
                 # makes it the real question for that exact call (live: the model kept asking itself).
-                mapped = self._host_ask_call(turn, content)
+                mapped = self._host_ask_call(turn, content if _HOST_ASK.search(content) else f"{turn.words}?")
                 if mapped is not None:
                     calls, content, command_like = [mapped], "", True
             if not calls:
-                asks = offer is None and not nudged and not acted and self._is_offer(turn, content)
+                asks = offer is None and not nudged and not acted and (
+                    self._is_offer(turn, content) or self._asked_back(turn, content))
                 promised = offer is None and not nudged and not acted and not asks and self._promise_offer(turn, content)
                 if (asks or promised) and not turn.explain and self._commanded_request(turn):
                     # "would you be able to open Chrome?" answered "Would you like me to?": the user
@@ -1042,6 +1214,8 @@ class AgentEngine:
                         # Only a real pending action may say "Say yes or no."; the model's question
                         # survives only as the lead-in to the host's own question, without it.
                         offer_text = without_host_ask(offer_text)
+                    if self.interpreting and turn.explain and denied_tool(offer_text, self.registry, self.context):
+                        offer_text = without_denial(offer_text, self.registry, self.context)
                     offer, nudged = (offer_text, live and offer_text == said, promised), True
                     turn.offer_mode, command_like = True, True
                     # The offer round may name any action the request could involve, even after an
@@ -1162,6 +1336,13 @@ class AgentEngine:
                                           "answer from its result.]"}]
                         continue
                     fitting = self._fitting_tools(turn) if not acted and not nudged else []
+                    denied = (denied_tool(reply, self.registry, self.context) if self.interpreting and not acted else None)
+                    if denied is not None and not fitting and not nudged and not turn.explain \
+                            and self._commanded_request(turn):
+                        if denied not in turn.tool_names:
+                            turn.tool_names = (denied, *turn.tool_names)[:MAX_VISIBLE_TOOLS]
+                            definitions = self.registry.definitions(turn.tool_names)
+                        fitting = [denied]
                     if fitting and self.guards.cant_retry and _DENIAL.search(reply.replace("’", "'")):
                         # "that is not a function available to me" while a shown tool does exactly
                         # this kind of action: one nudge to use it (the policy still decides).
@@ -1200,6 +1381,8 @@ class AgentEngine:
                         reply = statement_part(without_host_ask(reply)) or (
                             join_phrases([op.done for op in turn.operations]) if acted else
                             "Sorry, I couldn't do that." if self._commanded_request(turn) else "Okay.")
+                    if denied is not None:
+                        reply = without_denial(reply, self.registry, self.context)
                     failed_ui = self._failed_ui(turn)
                     if failed_ui is not None:
                         # A window action failed and nothing after it worked: the host says what really
@@ -1289,7 +1472,7 @@ class AgentEngine:
         # Opening an app only to type into it ("write hi in notepad") is not a step of its own.
         opens = bool(_OPEN_VERB.search(turn.request))
         covered = sum(op.steps for op in ops if op.status == "ok" and (opens or op.tool != "launch_app"))
-        if not done or covered < steps_asked(turn.request):
+        if not done or covered < steps_asked(turn.words):
             return None
         return self._with_countdown(host_summary(done))
 
@@ -1347,7 +1530,8 @@ class AgentEngine:
 
     def _commanded_request(self, turn: _Turn) -> bool:
         """The request is a direct command (polite forms included), not negated."""
-        return direct_command(turn.request) and not (self.guards.negation_guard and wants_no_action(turn.request))
+        return direct_command(turn.words) and not (self.guards.negation_guard and (
+            wants_no_action(turn.request) or wants_no_action(turn.words)))
 
     # Groups whose tools a capability denial is never nudged towards: a search or a look-up is
     # not what "I can't change the default browser" was refusing.
@@ -1358,7 +1542,7 @@ class AgentEngine:
         ones, else (``any_shown`` False) the registry's, which are then shown for the nudge."""
         if turn.explain or not self._commanded_request(turn):
             return []
-        groups = set(matched_groups(turn.request)) - self._NO_DENIAL_NUDGE
+        groups = set(matched_groups(turn.words)) - self._NO_DENIAL_NUDGE
         shown = [name for name in turn.tool_names
                  if not self._read_only(name) and self.registry.get(name).group in groups]
         if shown or any_shown:
@@ -1397,8 +1581,8 @@ class AgentEngine:
     def _commanded(self, turn: _Turn, tool) -> bool:
         """The request is a direct command for this tool's group ("lock the screen", or "start it
         over" for youtube while a YouTube tab is connected)."""
-        groups = replay_groups(turn.request, matched_groups(turn.request), video_active=self._video_active())
-        return (direct_command(turn.request) and tool.group in groups
+        groups = replay_groups(turn.words, matched_groups(turn.words), video_active=self._video_active())
+        return (direct_command(turn.words) and tool.group in groups
                 and not (self.guards.negation_guard and wants_no_action(turn.request)))
 
     def _ui_unfinished(self, turn: _Turn) -> list[str]:
@@ -1433,7 +1617,7 @@ class AgentEngine:
     def _screen_question(self, turn: _Turn) -> bool:
         """A question about what is on the screen or in a window, which only a read can answer."""
         return (self.guards.screen_guard and "read_window" in self.registry.names
-                and bool(_SCREEN_QUESTION.search(turn.request.replace("’", "'")))
+                and bool(_SCREEN_QUESTION.search(turn.request.replace("’", "'")) or _SCREEN_QUESTION.search(turn.words))
                 and "page" not in matched_groups(turn.request)  # A web page is read with read_page.
                 and not (self.guards.negation_guard and wants_no_action(turn.request)))
 
@@ -1782,6 +1966,11 @@ class AgentEngine:
         self._remember(text, reply, turn)
         return result("action" if opened else "answer", "host-reply", turn)
 
+    def _asked_back(self, turn: _Turn, content: str) -> bool:
+        """A plain command, understood for sure, answered with a question instead of a call."""
+        return (turn.reading is not None and turn.reading.kind == "do" and turn.reading.sure == "high"
+                and self._commanded_request(turn) and "?" in content)
+
     def _is_offer(self, turn: _Turn, content: str) -> bool:
         """The model asked the user whether to do something while action tools were shown."""
         text = " ".join(strip_emoji(content).split())
@@ -1834,6 +2023,11 @@ class AgentEngine:
             turn.messages.append(self._tool_message(tool.name, ToolOutcome("failed", f"Invalid arguments: {exc}")))
             turn.operations.append(Operation(tool.name, {}, "invalid", str(exc)))
             return None
+        if self._other_tool(turn.reading, tool):
+            turn.messages.append(self._tool_message(tool.name, ToolOutcome(
+                "failed", f"Not done: the user asked to {turn.reading.final}.")))
+            turn.operations.append(Operation(tool.name, args, "denied", "That isn't what you asked for."))
+            return None
         if tool.name == "type_text" and isinstance(args.get("text"), str):
             from noria.tools.input import reference_only
             from noria.tools.input import quoted_in
@@ -1865,7 +2059,16 @@ class AgentEngine:
             elif turn.tainted and not self._asked_for(turn, tool, args):
                 # Page text arrived this request and the user's own words did not ask for this
                 # action: it may have come from the page, so the host asks first.
+                if turn.gated:
+                    return self._drop(turn, tool, args, "That came from the page, not from you.")
                 args = {**args, "request": "unsure"}
+        if turn.gated and self._effectful(tool.name):
+            args = self._confident_args(turn, tool, args)
+            if args is None:
+                return None
+            if isinstance(args, str):
+                turn.messages.pop()  # The question replaces this call.
+                return "clarify", args
         decision = self.context.policy.decide(tool, args, self.context)
         if decision.action == DENY:
             turn.messages.append(self._tool_message(tool.name, ToolOutcome("failed", "Not done: " + decision.reason)))
@@ -1882,7 +2085,7 @@ class AgentEngine:
             self.gate.offer(PendingAction(tool.name, args, decision.question, self.clock(), turn.request,
                                           turn.messages, turn.tool_names, turn.decisions, list(turn.operations),
                                           start=turn.start, summary=summary, verb=decision.verb,
-                                          second=decision.second))
+                                          second=decision.second, reading=turn.reading))
             return "confirm", decision.question
         outcome = self._run(tool, args)
         message_name = tool.name
@@ -1965,6 +2168,8 @@ class AgentEngine:
             self.context.undo.push(outcome.undo)
         if tool.group != "knowledge":
             self._observe(outcome.data)
+            if self._read_only(tool.name) or tool.group in {"browser", "page", "ui", "files", "memory"}:
+                self.context.saw(outcome.data)
         return outcome
 
     def _observe(self, data) -> None:
@@ -2114,7 +2319,7 @@ class AgentEngine:
 def build_engine(client, *, model: str, settings: GenerationSettings, max_turns: int = 8,
                  max_chars: int = 12000, desktop=None, policy: Policy | None = None,
                  lookup: bool = True, browser=None, memory: bool = True, memory_store=None,
-                 files=None) -> AgentEngine:
+                 files=None, interpreting: bool = True, confident: bool = False) -> AgentEngine:
     """The real session engine: Windows adapter, app index, all tools (look_up unless disabled),
     the browser bridge (real sessions only; tests pass a desktop and get none) and the local memory
     (``memory=False``: --no-memory, no memory tools and nothing read or saved)."""
@@ -2150,7 +2355,7 @@ def build_engine(client, *, model: str, settings: GenerationSettings, max_turns:
             print(f"Memory is off this session: {exc} (noria memory clear starts over)", file=sys.stderr)
     conversation = Conversation(max_turns=max_turns, max_chars=max_chars, system_prompt=SYSTEM_PROMPT)
     return AgentEngine(client, model=model, settings=settings, registry=build_registry(lookup=lookup, memory=memory),
-                       context=context, conversation=conversation)
+                       context=context, conversation=conversation, interpreting=interpreting, confident=confident)
 
 
 __all__ = ["AgentEngine", "AgentTask", "AgentTurnResult", "MAX_DECISIONS", "MAX_OPERATIONS",

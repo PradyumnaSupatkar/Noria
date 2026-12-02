@@ -71,6 +71,11 @@ def model_text(text: str) -> str:
 
 
 def user_message(text: str, now: datetime, *, undoable: str | None = None, not_done: tuple[str, ...] = (),
-                 remembered: tuple[str, ...] = ()) -> str:
-    return (f"{model_text(text)}\n\n"
+                 remembered: tuple[str, ...] = (), plain: str = "") -> str:
+    """``plain``: the request restated in plain words; the user's own words follow it."""
+    if plain and plain.casefold() != text.casefold():
+        said = f"{plain[:1].upper()}{plain[1:]}.\n(The user's words: {text})"
+    else:
+        said = model_text(text)
+    return (f"{said}\n\n"
             f"{request_context(now, undoable=undoable, not_done=not_done, remembered=remembered)}")

@@ -1,6 +1,7 @@
 """Session and per-request state shared by tools."""
 
 from dataclasses import dataclass, field
+import re
 
 from .countdown import Countdown
 from .policy import Policy
@@ -28,7 +29,12 @@ class ToolContext:
     # that tools reported, and text the user asked to type. Never sent anywhere.
     observed: set[str] = field(default_factory=set)
     typed: list[str] = field(default_factory=list)
+    # Values the user called a secret this session (never saved), and words tools returned from this PC (a look-up may
+    # not hold one the user did not say).
+    secrets: frozenset = frozenset()
+    pc_words: set[str] = field(default_factory=set)
     request: str = ""           # The current user request (stays on this PC).
+    said: str = ""              # The same request exactly as said (``request`` may be the corrected one).
     # Earlier requests this one answers (Noria asked a question in between), for grounding.
     earlier: tuple[str, ...] = ()
     # Optional setting: the browser for web actions when the user names none (None: Windows default).
@@ -63,8 +69,22 @@ class ToolContext:
         self.ui_memo.clear()
         self.file_memo.clear()
         self.ui_last = None
-        self.request = request
+        self.request = self.said = request
+        from noria.memory.safety import secret_values
+        self.secrets |= secret_values(request)
         self.earlier = tuple(earlier)
+
+    def saw(self, value) -> None:
+        """Words a tool returned from this PC, a page or a file name (bounded)."""
+        if isinstance(value, str):
+            if len(self.pc_words) < 20000:
+                self.pc_words.update(w for w in re.findall(r"[a-z0-9]+", value.casefold()) if len(w) >= 4)
+        elif isinstance(value, dict):
+            for item in value.values():
+                self.saw(item)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                self.saw(item)
 
     def observe(self, *values) -> None:
         for value in values:

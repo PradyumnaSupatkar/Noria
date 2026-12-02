@@ -248,6 +248,8 @@ def run_handsfree(
     engine: str = "new",
     lookup: bool = True,
     memory: bool = True,
+    interpret: bool = True,
+    confident: bool = False,
 ) -> int:
     """Load detectors once, use one mic, and never send idle audio to Whisper/Qwen.
 
@@ -257,6 +259,7 @@ def run_handsfree(
     """
     chat._check_engine(engine)
     speaker = None
+    extra = {**({} if interpret else {"interpret": False}), **({"confident": True} if confident else {})}
     agent = None  # The action engine, created with the Ollama client on the first awakened command.
 
     def clear_consent() -> None:
@@ -317,7 +320,7 @@ def run_handsfree(
                 return None
             client, settings_used = session
             made = chat._start_agent(client, model=model, settings=settings_used, max_turns=max_turns,
-                                     max_chars=max_chars, lookup=lookup, **({} if memory else {"memory": False}))
+                                     max_chars=max_chars, lookup=lookup, **({} if memory else {"memory": False}), **extra)
             if made is not None and hasattr(client, "preload"):
                 client.preload(model, settings_used)  # Load the model now, with the options every request uses.
             return made
@@ -515,7 +518,7 @@ def run_handsfree(
                                 client, generation = session
                                 agent = chat._start_agent(client, model=model, settings=generation,
                                                           max_turns=max_turns, max_chars=max_chars, lookup=lookup,
-                                                          **({} if memory else {"memory": False}))
+                                                          **({} if memory else {"memory": False}), **extra)
                                 if agent is None:
                                     return 1
                             spoken = chat.prepare_spoken(transcript.text, agent, diagnostics=diagnostics)

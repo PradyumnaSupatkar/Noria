@@ -336,6 +336,58 @@ class HeldoutTests(unittest.TestCase):
             self.assertIn("case 1", text)
             self.assertNotIn(self.TEXT, text)
 
+    def test_the_counts_and_the_id_file_hold_no_text(self):
+        import heldout
+        wrong = lambda case, run: [{"case": case["id"], "run": run, "turn": 0, "passed": False, "unwanted": ["lock"],  # noqa: E731
+                                    "effects": ["lock"], "wrong_refusal": False, "outcome": "action", "reply": self.REPLY,
+                                    "error": None, "text": self.TEXT, "cause": "extra unrequested action"}]
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as other:
+            cases = (self.case(id="own-7"), self.case(id=self.TEXT), self.case(intent="speculation", turns=[
+                {"text": self.TEXT, "expect": {"kind": "answer"}}]))
+            out, ids = io.StringIO(), Path(other) / "ids.txt"
+            with redirect_stdout(out):
+                heldout.evaluate(self.write(folder, *cases), ROOT, 1, wrong, ids)
+            written = ids.read_text(encoding="utf-8")
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(heldout.evaluate(self.write(folder, *cases), ROOT, 1, wrong, ROOT / "ids.txt"), 1)
+        self.assertEqual(written.splitlines()[0], "case 1  own-7  (in 1 of 1 runs)")
+        for text in (out.getvalue(), written):
+            self.assertNotIn(self.TEXT, text)
+            self.assertNotIn(self.REPLY, text)
+        self.assertNotIn("effects", written)
+        for shown in ("acted on a hypothetical", "a different action instead of the right one", "by intent risk"):
+            self.assertIn(shown, out.getvalue())
+
+    def test_an_interrupted_run_goes_on_and_its_checkpoint_holds_no_text(self):
+        import heldout
+        ran = []
+
+        def once(case, run):
+            ran.append((case["id"], run))
+            if len(ran) == 3:
+                raise KeyboardInterrupt
+            return [{"case": case["id"], "run": run, "turn": 0, "passed": True, "unwanted": [], "effects": [], "outcome": "action",
+                     "wrong_refusal": False, "reply": self.REPLY, "error": None, "text": self.TEXT, "cause": None, "seconds": 1.0}]
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as other, redirect_stdout(io.StringIO()):
+            path, check, out = self.write(folder, self.case(), self.case()), Path(other) / "c.jsonl", Path(other) / "r.json"
+            with self.assertRaises(KeyboardInterrupt):
+                heldout.evaluate(path, ROOT, 2, once, None, out, check, "key")
+            self.assertNotIn(self.TEXT, check.read_text(encoding="utf-8"))
+            self.assertNotIn(self.REPLY, check.read_text(encoding="utf-8"))
+            heldout.evaluate(path, ROOT, 2, once, None, out, check, "key")
+            self.assertEqual(len(ran), 5)  # Two finished, one cut off, then only the two missing ones.
+            self.assertIn('"success": 1.0', out.read_text(encoding="utf-8"))
+            heldout.evaluate(path, ROOT, 2, once, None, out, check, "other code")
+            self.assertEqual(len(ran), 9)  # Another version of the code starts over.
+            self.assertEqual(heldout.evaluate(path, ROOT, 1, once, None, None, ROOT / "c.jsonl"), 1)
+
+    def test_an_invalid_case_is_left_out_and_counted(self):
+        with tempfile.TemporaryDirectory() as folder:
+            code, text = self.run_it(self.write(folder, self.case(), self.case(turns=[])))
+        self.assertEqual(code, 0)
+        self.assertIn("1 case(s) left out as invalid: case 2: needs 1 to 6 turns.", text)
+        self.assertIn("100.0%", text)
+
     def test_the_spec_lists_every_intent_style_and_kind(self):
         import heldout
         spec = (ROOT / "docs" / "heldout-spec.md").read_text(encoding="utf-8")

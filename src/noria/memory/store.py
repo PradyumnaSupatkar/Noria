@@ -202,6 +202,9 @@ class MemoryStore:
     def add_fact(self, text: str) -> tuple[Fact, Fact | None]:
         """Save a fact; returns (new, replaced or None). A duplicate or a fact about the same
         subject replaces the older one; past the cap the oldest fact goes."""
+        from .safety import coded, secret
+        if secret(text) or coded(text):  # The last door: whatever called this, a secret is never written.
+            raise MemoryError_("That looks like a secret, so it was not saved.")
         text = " ".join(text.split()).strip()[:MAX_FACT_CHARS].rstrip(" .") + "."
         key, folded = fact_key(text), text.casefold()
         replaced = next((f for f in self.data.facts if f.text.casefold() == folded or (key and f.key == key)), None)

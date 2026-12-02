@@ -10,6 +10,7 @@ import json
 import os
 import re
 import sys
+from time import monotonic
 from urllib.parse import quote, urlencode
 
 from noria import __version__
@@ -47,6 +48,74 @@ def user_agent() -> str:
     return f"NoriaVoiceAssistant/{__version__} ({detail}) Python/{sys.version_info.major}.{sys.version_info.minor}"
 
 
+# The request is about something on this PC or of the user's own: its words never go out, whatever they are.
+_OWN_THING = re.compile(
+    r"\b(?:my|our|this|that|these|those|the\s+(?:open|selected|current|front|last))\s+(?:\w+\s+){0,2}?(?:files?|folders?|documents?|docs?|"
+    r"notes?|windows?|pages?|tabs?|screens?|e-?mails?|messages?|chats?|drafts?|spreadsheets?|sheets?|slides?|presentations?|"
+    r"photos?|pictures?|screenshots?|downloads?|selection|clipboard|reports?|contracts?|invoices?|diary|journal|calendar|"
+    r"contacts?|memor(?:y|ies)|passwords?)\b|"
+    r"\b(?:what|which|something|anything|the\s+(?:text|words?|thing))\s+i\s+(?:just\s+)?(?:typed|wrote|saved|said|told|copied|opened)\b|"
+    r"\bi\s+(?:have|had)\s+open\b|\bon\s+(?:my|this)\s+(?:pc|computer|laptop|screen|desktop)\b", re.IGNORECASE)
+_PLAIN = frozenset("""the a an and or of in on at to for from by with about is are was were be who what when where which why how
+many much old tall long far does did do has have had it its that this there their they me my i you your tell made make wrote
+write won win winner latest current new best most first last year date time name names word words list info facts history
+untitled document documents home page new tab window file files folder notes note main index report""".split())
+
+
+def _content(text: str) -> list[str]:
+    return [w for w in re.findall(r"[a-z0-9]+", text.casefold()) if w not in _PLAIN and len(w) >= 2]
+
+
+def _shares(query: list[str], phrase: str) -> bool:
+    """The query holds a private phrase: two of its content words, or the only one it has (when that word is distinctive)."""
+    own = set(_content(phrase))
+    common = own & set(query)
+    return len(common) >= 2 or (len(own) == 1 and own <= set(query) and len(next(iter(own))) >= 6)
+
+
+def _private_phrases(context: ToolContext):
+    """What is on this PC now, whether or not a tool has shown it: open documents' names, the page in front, memories, and
+    the names of the user's files (a bounded look at their own folders)."""
+    try:
+        for window in context.desktop.windows():
+            segments = [s for s in _SEGMENTS.split(window.title or "") if s.strip()]
+            yield from (segments[:-1] or ())  # The last segment is the app's own name.
+    except Exception:  # noqa: BLE001 - no windows can be listed: the other checks still apply
+        pass
+    page = getattr(context, "page", None)
+    if isinstance(page, dict):
+        yield str(page.get("title") or "")
+        yield from (str(e.get("name") or "") for e in page.get("elements", ()) if isinstance(e, dict))
+    store = getattr(context, "memory", None)
+    if store is not None:
+        try:
+            yield from (getattr(entry, "text", "") for entry in store.entries())
+        except Exception:  # noqa: BLE001
+            pass
+    yield from _file_names(context)
+
+
+def _file_names(context: ToolContext, limit: int = 4000, seconds: float = .4):
+    files = getattr(context, "files", None)
+    if files is None:
+        return
+    until, seen = monotonic() + seconds, 0
+    folders = [(place.path, 0) for place in files.scope.places]
+    while folders and seen < limit and monotonic() < until:
+        path, depth = folders.pop(0)
+        try:
+            with os.scandir(path) as items:
+                for item in items:
+                    seen += 1
+                    if seen >= limit:
+                        break
+                    yield os.path.splitext(item.name)[0]
+                    if depth < 2 and item.is_dir(follow_symlinks=False):
+                        folders.append((item.path, depth + 1))
+        except OSError:
+            continue
+
+
 def privacy_problem(query: str, context: ToolContext) -> str | None:
     """Why a query must not leave the PC, or None. Checked before any request."""
     text = " ".join(query.split())
@@ -67,6 +136,17 @@ def privacy_problem(query: str, context: ToolContext) -> str | None:
         typed = " ".join(typed.casefold().split())
         if len(typed) >= 3 and (typed in folded or (len(folded) >= 3 and folded in typed)):
             return "the query contains text the user asked to type"
+    said = " ".join((getattr(context, "said", "") or context.request or "", *context.earlier))
+    if _OWN_THING.search(said.replace("\u2019", "'")):
+        return "the request is about something on this PC"
+    words = _content(text)
+    if any(_shares(words, typed) for typed in context.typed):
+        return "the query contains text the user asked to type"
+    own = set(re.findall(r"[a-z0-9]+", said.casefold()))
+    if any(w in context.pc_words and w not in own for w in words if len(w) >= 4):
+        return "the query contains words that came from this PC"  # Also what a page or a window planted.
+    if any(_shares(words, phrase) for phrase in _private_phrases(context)):
+        return "the query contains the name of something on this PC"
     return None
 
 

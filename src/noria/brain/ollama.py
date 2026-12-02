@@ -661,6 +661,18 @@ class OllamaClient:
         answer = guard.feed(events[0].content) + guard.finish()
         return replace(events[0], content=answer)
 
+    def chat_json(self, messages: Sequence[dict], *, model: str, settings: GenerationSettings, schema: dict,
+                  max_tokens: int) -> str:
+        """One short buffered answer that must match a JSON schema (Ollama structured output), without tools. The options
+        are those of every other request, except the length limit, so the model is never reloaded."""
+        payload = self._payload(messages, model=model, settings=replace(settings, num_predict=max_tokens), tools=None,
+                                streaming=False)
+        payload["format"] = schema
+        events = list(self._request_events(payload, settings=settings))
+        if len(events) != 1 or not events[0].done:
+            raise OllamaProtocolError("The local Ollama service returned an incomplete structured response.")
+        return events[0].content
+
     def _options(self, settings: GenerationSettings) -> dict:
         """The model options every request sends (any difference would make Ollama reload the model)."""
         options = {"temperature": settings.temperature, "num_predict": settings.num_predict, "num_ctx": settings.num_ctx}

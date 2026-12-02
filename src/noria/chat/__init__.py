@@ -56,6 +56,8 @@ def run_text_chat(
     engine: str = "new",
     lookup: bool = True,
     memory: bool = True,
+    interpret: bool = True,
+    confident: bool = False,
 ) -> int:
     """Run multiple local text turns until a command, EOF, or prompt Ctrl+C."""
     _check_engine(engine)
@@ -64,7 +66,8 @@ def run_text_chat(
     try:
         agent = _start_session(model=model, timeout=timeout, max_turns=max_turns, max_chars=max_chars,
                                settings=settings, keep_alive=keep_alive, llm_threads=llm_threads,
-                               lookup=lookup, memory=memory)
+                               lookup=lookup, memory=memory, **({} if interpret else {"interpret": False}),
+                               **({"confident": True} if confident else {}))
         if agent is None:
             return 1
         speaker = _open_speaker(speak=speak, tts_engine=tts_engine, voice=voice,
@@ -122,6 +125,8 @@ def run_voice_chat(
     engine: str = "new",
     lookup: bool = True,
     memory: bool = True,
+    interpret: bool = True,
+    confident: bool = False,
 ) -> int:
     """Load speech once, then capture and recognize each deliberate Enter turn."""
     _check_engine(engine)
@@ -129,7 +134,8 @@ def run_voice_chat(
     try:
         agent = _start_session(model=model, timeout=timeout, max_turns=max_turns, max_chars=max_chars,
                                settings=settings, keep_alive=keep_alive, llm_threads=llm_threads,
-                               lookup=lookup, memory=memory)
+                               lookup=lookup, memory=memory, **({} if interpret else {"interpret": False}),
+                               **({"confident": True} if confident else {}))
         if agent is None:
             return 1
         started = perf_counter()

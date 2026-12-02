@@ -442,7 +442,7 @@ def make_bridge(spec: dict | None, web: dict | None = None) -> FakeBrowserBridge
 
 
 def run_case(case: dict, suite: dict, client, model: str, settings, guards, run: int,
-             replay: "WikipediaReplay | None" = None) -> list[dict]:
+             replay: "WikipediaReplay | None" = None, interpreting: bool = True, confident: bool = False) -> list[dict]:
     setup = case.get("setup", {})
     desktop = make_desktop(suite, setup)
     wiki = RecordingWikipedia(replay)
@@ -458,7 +458,7 @@ def run_case(case: dict, suite: dict, client, model: str, settings, guards, run:
     context.files = make_files(setup, desktop, folder.name)
     browsers = "memory" in setup  # Memory cases also record which browser each URL opened in.
     engine = AgentEngine(client, model=model, settings=settings, registry=build_registry(wikipedia=wiki),
-                         context=context, conversation=conversation, guards=guards)
+                         context=context, conversation=conversation, guards=guards, interpreting=interpreting, confident=confident)
     rows = []
     for index, spec in enumerate(case["turns"]):
         before, wiki.sent, wiki.pages = snapshot(desktop), [], []
@@ -705,6 +705,17 @@ def compare(base_stem: str, new_stem: str, extra: bool, long: bool = False, vers
     return "\n".join(lines) + "\n"
 
 
+def evaluation_key(args) -> str:
+    """What a checkpoint belongs to: this code, these cases, this model and these switches."""
+    digest = sha256()
+    for path in sorted([*(ROOT / "src" / "noria").rglob("*.py"), ROOT / "tools" / "benchmark_agent.py", ROOT / "tools" / "heldout.py"]):
+        digest.update(path.read_bytes())
+    if Path(args.heldout).exists():
+        digest.update(Path(args.heldout).read_bytes())
+    digest.update(f"{args.model} {args.interpret} {args.confident} {args.runs}".encode())
+    return digest.hexdigest()
+
+
 def main(argv=None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # A reply in any script never stops a run.
@@ -739,6 +750,15 @@ def main(argv=None) -> int:
     parser.add_argument("--heldout", metavar="PATH",
                         help="run only a held-out case file OUTSIDE the repo (docs/heldout-spec.md); prints aggregates, "
                              "never a case, and writes no file")
+    parser.add_argument("--heldout-ids", metavar="PATH",
+                        help="with --heldout: write the ids (only) of cases with an unwanted action to a file outside the repo")
+    parser.add_argument("--heldout-checkpoint", metavar="PATH",
+                        help="with --heldout: labels and numbers per finished case (no text), outside the repo, to resume from")
+    parser.add_argument("--heldout-json", metavar="PATH", help="with --heldout: also write the aggregates and counts as JSON")
+    parser.add_argument("--interpret", choices=("on", "off"), default="on",
+                        help="understand the request first (agent.interpret); default: on")
+    parser.add_argument("--confident", choices=("on", "off"), default="off",
+                        help="act only when sure, else ask (with --interpret on); default: off")
     parser.add_argument("--frozen", choices=("v1", "v2"), default=FROZEN,
                         help="suite version: v2 (default; the product name Noria) or v1 (as frozen before the rename)")
     parser.add_argument("--compare", nargs=2, metavar=("BASE", "NEW"),
@@ -769,7 +789,8 @@ def main(argv=None) -> int:
         client = OllamaClient(timeout=180, keep_alive="30m")
         client.check_model(args.model)
         return heldout.evaluate(args.heldout, ROOT, args.runs, lambda case, run: run_case(
-            case, suite, client, args.model, GenerationSettings(), DEFAULT_GUARDS, run, replay))
+            case, suite, client, args.model, GenerationSettings(), DEFAULT_GUARDS, run, replay, args.interpret == "on",
+            args.confident == "on"), args.heldout_ids, args.heldout_json, args.heldout_checkpoint, evaluation_key(args))
     cases = [c for c in cases if not args.cases or args.cases in c["id"]]
     guards = without(*args.disable_guard) if args.disable_guard else DEFAULT_GUARDS
     client = OllamaClient(timeout=180, keep_alive="30m")
@@ -778,7 +799,8 @@ def main(argv=None) -> int:
     rows, started = [], perf_counter()
     for run in range(args.runs):
         for number, case in enumerate(cases, 1):
-            case_rows = run_case(case, suite, client, args.model, settings, guards, run, replay)
+            case_rows = run_case(case, suite, client, args.model, settings, guards, run, replay,
+                                 args.interpret == "on", args.confident == "on")
             rows += case_rows
             mark = "ok  " if all(r["passed"] for r in case_rows) else "FAIL"
             print(f"run {run + 1} {number:3}/{len(cases)} {mark} {case['id']}: "
@@ -786,7 +808,7 @@ def main(argv=None) -> int:
     replay.save()
     for key, count in sorted(Counter(replay.misses).items()):
         print(f"replay miss (answered as offline) x{count}: {key}")
-    meta = {"model": args.model, "suite_sha256": digest, "frozen": args.frozen, "runs": args.runs,
+    meta = {"model": args.model, "suite_sha256": digest, "frozen": args.frozen, "interpret": args.interpret, "confident": args.confident, "runs": args.runs,
             "wikipedia": {"mode": args.wikipedia, "replay_misses": len(replay.misses),
                           "missed": sorted(Counter(replay.misses).items()), "recorded": replay.recorded,
                           **({"replay_sha256": REPLAY.with_suffix(".sha256").read_text().strip()}

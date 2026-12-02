@@ -154,6 +154,7 @@ class PendingAction:
     verb: str = ""
     second: str = ""
     stage: int = 1
+    reading: object = None      # What the request was understood as (agent.interpret), kept for the steps after a yes.
 
     @property
     def needs_phrase(self) -> bool:

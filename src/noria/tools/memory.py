@@ -78,6 +78,9 @@ def _remember(args: dict, context: ToolContext) -> ToolOutcome:
     if store is None:
         return ToolOutcome("failed", OFF)
     request = getattr(context, "request", "") or ""
+    # Safety judges every word said: the half taken back, and the requests this one answers.
+    said = " ".join((*getattr(context, "earlier", ()), getattr(context, "said", "") or request))
+    secrets = getattr(context, "secrets", frozenset())
     dictated = tuple(getattr(context, "typed", ()))  # Text type_text was asked to type this session.
     if args.get("kind") == "browser":
         pairs = browser_preferences(request)
@@ -85,7 +88,7 @@ def _remember(args: dict, context: ToolContext) -> ToolOutcome:
             return ToolOutcome("failed", "You didn't name a site and a browser, so I saved nothing.")
         phrases = []
         for site, browser in pairs:
-            why = refusal(f"{site.removesuffix('.com')} {browser}", request, dictated)
+            why = refusal(f"{site.removesuffix('.com')} {browser}", said, dictated, secrets)
             if why:
                 return ToolOutcome("failed", why)
             preference, _old = store.set_preference("browser", site, browser)
@@ -97,11 +100,14 @@ def _remember(args: dict, context: ToolContext) -> ToolOutcome:
     text = " ".join(str(args.get("text", "")).split())
     if not text:
         return ToolOutcome("failed", "remember needs text (a short sentence about the user).")
-    why = refusal(text, request, dictated)
+    why = refusal(text, said, dictated, secrets)
     if why:
         return ToolOutcome("failed", "Not saved: " + why)
-    fact, replaced = store.add_fact(text)
-    from noria.memory.store import private_parts
+    from noria.memory.store import MemoryError_, private_parts
+    try:
+        fact, replaced = store.add_fact(text)
+    except MemoryError_ as exc:
+        return ToolOutcome("failed", f"Not saved: {exc}")
     context.observe(*private_parts(fact.text))  # Personal: look_up never sends it to Wikipedia.
     done = f"remembered that {spoken(fact.text)}"
     message = f"Saved fact {fact.id}: {fact.text}" + (f" (replaces: {replaced.text})" if replaced else "")

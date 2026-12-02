@@ -77,10 +77,10 @@ class StoreTests(unittest.TestCase):
     def test_caps(self):
         store = temp_store()
         for index in range(MAX_FACTS + 5):
-            store.add_fact(f"Fact number {index} is about item{index}")
+            store.add_fact(f"Fact number {index} is about item {index}")
         self.assertEqual(len(store.data.facts), MAX_FACTS)
-        self.assertEqual(store.data.facts[0].text, "Fact number 5 is about item5.")
-        long = store.add_fact("x" * 500)[0]
+        self.assertEqual(store.data.facts[0].text, "Fact number 5 is about item 5.")
+        long = store.add_fact("word " * 100)[0]
         self.assertLessEqual(len(long.text), MAX_FACT_CHARS + 1)
 
     def test_browser_routing_by_site_with_a_default(self):
