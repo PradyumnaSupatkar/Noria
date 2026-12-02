@@ -51,12 +51,39 @@ class SharedRiskTests(unittest.TestCase):
                 self.assertEqual((window(word.title()), page(word.title())), (expected, expected))
 
     def test_the_stricter_side_won(self):
-        for word in ("subscribe", "sign in", "sign up", "register", "create account", "agree", "download", "confirm", "order",
+        for word in ("subscribe", "sign in", "sign up", "register", "create account", "agree", "download", "confirm",
                      "remove", "reset", "format", "reinstall", "resend", "sign out", "log out", "grant", "approve", "authorise"):
             self.assertEqual(control_risk(word), (2, ""), word)
         for word, verb in (("close account", "delete"), ("unsubscribe", "unsubscribe"), ("cancel subscription", "unsubscribe"),
                            ("end subscription", "unsubscribe"), ("erase", "delete"), ("wipe", "delete"), ("uninstall", "uninstall")):
             self.assertEqual(control_risk(word), (3, verb), word)
+
+    def test_order_is_risky_only_as_a_purchase(self):
+        for name in ("Place order", "Place your order", "Order now", "Complete order", "Submit order", "Confirm order",
+                     "Review order and pay", "Order and pay", "Place an online order", "Pre-order"):
+            self.assertEqual((window(name), page(name)), ("once", "once"), name)
+        for name in ("Sort order", "Order by", "Reorder", "In order", "Order by date", "Ascending order", "Order"):
+            self.assertEqual((window(name), page(name)), ("run", "run"), name)
+
+    def test_a_label_or_a_view_control_runs(self):
+        for name in ("Reset filters", "Remove filter", "Remove all filters", "Reset zoom", "Reset view", "Download progress",
+                     "Download history", "Install date", "Install location", "Purchase history", "Publish date", "Next post",
+                     "Sign-in options", "Login history", "Format cells", "Format painter", "File format", "Date format"):
+            self.assertEqual((window(name), page(name)), ("run", "run"), name)
+
+    def test_the_action_itself_still_asks(self):
+        for name in ("Reset", "Reset password", "Reset this PC", "Remove", "Remove device", "Remove column", "Download",
+                     "Download folder", "Install", "Install now", "Purchase", "Pay", "Publish", "Post", "Post reply", "Post status", "Sign in", "Log in",
+                     "Format", "Format disk", "Format drive D", "Reset filters and submit", "Download progress report and send",
+                     "Confirm sort order"):
+            self.assertEqual((window(name), page(name)), ("once", "once"), name)
+
+    def test_what_asks_twice_or_is_refused_is_never_taken_out(self):
+        for name, expected in (("Delete filter", "twice:delete"), ("Erase history", "twice:delete"), ("Wipe filters", "twice:delete"),
+                               ("Uninstall history", "twice:uninstall"), ("Close account", "twice:delete"),
+                               ("Delete download history", "twice:delete"), ("Unsubscribe", "twice:unsubscribe"),
+                               ("Remove account", "twice:delete"), ("Empty Recycle Bin", "refuse")):
+            self.assertEqual((window(name), page(name)), (expected, expected), name)
 
     def test_every_verb_can_be_confirmed(self):
         self.assertLessEqual(set(ASK_TWICE_WORDS.values()), set(TWO_STEP_VERBS))

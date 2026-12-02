@@ -50,7 +50,8 @@ ASK_ONCE_WORDS = (
     "send", "resend", "send now", "remove", "buy", "buy now", "pay", "pay now", "purchase", "checkout", "check out",
     "place order", "order now", "install", "reinstall", "install now", "format", "reset", "factory reset",
     "sign out", "signout", "sign off", "log out", "logout", "log off", "submit", "post", "publish", "allow",
-    "grant", "approve", "authorize", "authorise", "accept", "order", "subscribe", "sign in", "signin", "log in", "login",
+    "grant", "approve", "authorize", "authorise", "accept", "complete order", "submit order",
+    "confirm order", "review order and pay", "subscribe", "sign in", "signin", "log in", "login",
     "sign up", "signup", "register", "create account", "agree", "download", "confirm",
 )
 # These ask twice: a yes, then the explicit phrase "yes, delete it" / "yes, uninstall it".
@@ -64,6 +65,19 @@ ASK_TWICE_WORDS = {
     "cancel subscription": "unsubscribe", "cancel my subscription": "unsubscribe", "end subscription": "unsubscribe",
     "cancel membership": "unsubscribe", "unsubscribe": "unsubscribe",
 }
+# "Order" is risky only as a purchase ("Place your order"), never as a noun ("Sort order", "Order by").
+_PURCHASE = re.compile(r"\b(?:place|complete|submit|confirm|finish|finali[sz]e|pay(?:\s+for)?)\s+(?:\w+\s+){0,2}?order\b|"
+                       r"\border\s+(?:now|and\s+pay)\b|\bpre\s?order\b")
+# Phrases in which an ask-once word is a noun, or only changes how things are shown. They are taken out of a name before the
+# ask-once words are looked for, so any other risky word in it still asks. The ask-twice words are never taken out.
+_HARMLESS = re.compile(
+    r"\b(?:reset|remove)\s+(?:(?:all|the|this)\s+)?(?:filters?|filtering|sort|sorting|sort\s+order|zoom(?:\s+level)?)\b|"
+    r"\breset\s+(?:(?:the|this)\s+)?view\b|"
+    r"\bdownload\s+(?:progress|history|speed|status|location|count|queue)\b|"
+    r"\binstall\s+(?:date|location|progress|status|size|history)\b|"
+    r"\b(?:purchase|pay)\s+(?:history|date|status)\b|\b(?:publish|post)\s+(?:history|date)\b|\bpost\s+count\b|\b(?:next|previous)\s+post\b|"
+    r"\b(?:sign\s+in|signin|log\s+in|login)\s+(?:options|history|activity|status)\b|"
+    r"\bformat\s+(?:cells?|font|paragraph|painter)\b|\b(?:file|date|time|number|paper|page|image|video|audio|output)\s+format\b")
 _RISK_WORDS = re.compile(r"[^\w\s]+")
 
 
@@ -85,6 +99,9 @@ def control_risk(name: str) -> tuple[int, str]:
     for phrase, verb in sorted(ASK_TWICE_WORDS.items(), key=lambda kv: -len(kv[0])):
         if _has_phrase(words, phrase) or (" " in phrase and phrase.replace(" ", "") == joined):
             return DESTRUCTIVE, verb
+    if _PURCHASE.search(words):
+        return DISRUPTIVE, ""
+    words = " ".join(_HARMLESS.sub(" ", words).split())
     if any(_has_phrase(words, phrase) or (" " in phrase and phrase.replace(" ", "") == joined)
            for phrase in ASK_ONCE_WORDS):
         return DISRUPTIVE, ""
