@@ -2,6 +2,8 @@
 
 import re
 
+from .confirm import one_edit
+
 CORE_TOOLS = ("launch_app", "type_text", "undo_last")
 # Shown beside the core tools when no keyword group matches.
 FALLBACK_TOOLS = ("volume", "media", "window_action", "power", "look_up")
@@ -107,6 +109,63 @@ _SPEAK_ONLY = re.compile(
     r"(?:say(?!\s*,)|repeat\s+after\s+me|spell|pronounce|translate)\b", re.IGNORECASE)
 
 
+# Speculation about an effect, not a request. It counts only when the words also name something Noria could do
+# (``speculates``). It is treated like "how do I ...": reading tools only, and an offer becomes the host's yes/no.
+_LEAD = (r"^\W*(?:(?:(?:hey|hi|ok|okay)\s+)?noria\W+)?(?:(?:so|um+|uh+|hmm+|well|like|but|and|maybe|honestly|"
+         r"just\s+curious|i\s+mean)\b\W*)*")
+_GAIN = (r"(?:better|worse|less|more|fewer|longer|shorter|faster|slower|deeper|easier|harder|healthier|happier|calmer|"
+         r"cooler|cheaper|safer|smoother|stronger|weaker|sounder)")
+_LEVEL = (r"(?:lower|higher|less|more|louder|quieter|softer|brighter|dimmer|darker|lighter|reduced|increased|fewer)")
+# The second half names a benefit ("better sleep", "sleep better"), never another setting ("more brightness").
+_SETTING = r"(?:volume|sound|audio|music|song|track|brightness|screen|display|speed|playback|quality|resolution|video)"
+_BENEFIT = (rf"(?:(?:a\s+|the\s+|my\s+)?{_GAIN}\s+(?!{_SETTING}\b)\w+(?:\s+\w+){{0,3}}|"
+            rf"(?!{_SETTING}\b)\w+\s+{_GAIN})")
+_SUBJECT = r"(?:i|it|that|this|the|my|there|they|we|he|she)"
+_SPECULATION = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
+    # "lower volume, better sleep?", "less brightness better battery life"
+    rf"{_LEAD}(?:a\s+)?{_LEVEL}\s+(?!the\b|my\b|it\b|this\b|that\b)\w+(?:\s+\w+)?\s*[,;:–—-]*\s+{_BENEFIT}\W*$",
+    # "volume lower, sleep better?", "closing Chrome, faster PC?"
+    rf"^[^.?!,]+[,;–—]+\s*{_BENEFIT}\s*\?\W*$",
+    # "mute equals better focus?", "lower volume means better sleep"
+    rf"\b(?:equals?|means?|leads?\s+to)\s+{_BENEFIT}|=\s*{_BENEFIT}",
+    # "the lower the volume, the better I sleep"
+    rf"{_LEAD}the\s+{_LEVEL}\s+(?:the|my)\b[^.?!]*\bthe\s+{_GAIN}\b",
+    # "if the volume were lower, would I sleep better?", "I'd sleep better if ..." (not "would you ... if",
+    # "it would be great if you could ...", "I'd like you to ... if ...")
+    rf"\bif\b(?!\s+(?:you|possible)\b)[^.?!]*\b(?:would|might)\s+{_SUBJECT}\b",
+    rf"\b(?:would|might)\s+{_SUBJECT}\b(?!\s+be\s+(?:possible|ok|okay|alright)\b)[^.?!]*\bif\b(?!\s+(?:you|possible)\b)",
+    r"\b(?:i|we|it|that|they)(?:'d|\s+would)\s+(?!like\b|love\b|want\b|appreciate\b|prefer\b|rather\b|be\s+(?:nice|great|"
+    r"good|helpful|lovely|happy|glad)\b)[^.?!]*\bif\b(?!\s+(?:you|possible)\b)",
+    r"\bif\b[^.?!]*\bwhat\s+(?:happens|would\s+happen)\b",
+    # "I wonder if closing Chrome helps" (not "I wonder if you could ..."), "suppose I ...", "say I muted ..."
+    rf"{_LEAD}(?:i\s+wonder|i(?:'m|\s+am)\s+wondering|wondering)\s+(?:if|whether|what|how)\b(?!\s+you\b)",
+    rf"{_LEAD}(?:suppose|supposing|assume|assuming|let's\s+say|say)\s+(?:that\s+)?(?:i|we|the|my|it)\b",
+    # "would lowering the volume help?", "is a dimmer screen better for my eyes?"
+    rf"{_LEAD}(?:would|will|does|do|is|are|might)\s+(?:(?:a|the|my|having|it|that|this)\s+)?(?:{_LEVEL}|"
+    r"(?!any|some|every|no)\w+ing)\b[^.?!]*\b(?:help|mean|make|improve|save|affect|hurt|damage|better|worse|good|bad|slow|"
+    r"speed|cause|stop|reduce|fix|drain)\b",
+    r"\bwould\s+(?:that|this|it)\s+(?:help|fix|make|improve|save|stop|affect|hurt|work)\b",
+    # An opinion: "should I lower the volume?", "do you think closing Spotify would help?"
+    rf"{_LEAD}should\s+i\b|{_LEAD}do\s+you\s+think\b(?!\s+you\b)",
+))
+# Groups that name no action on this PC: facts, the time, memory.
+_NOT_ACTIONS = frozenset({"knowledge", "system", "memory"})
+
+
+# Words that carry the user's own text ("write more sleep means better focus in notepad"): that text is not judged.
+_CARRIES_TEXT = re.compile(r"\b(?:write|type|dictate|search|google|look\s+up|find|play|remember|remind)\b", re.IGNORECASE)
+
+
+def speculates(text: str) -> bool:
+    """A question about an effect ("lower volume, better sleep?", "would closing Chrome help?"), not a request."""
+    text = text.replace("’", "'")
+    first = re.split(r"[\s,]+", text.strip(), maxsplit=1)[0]
+    if not any(found and not _CARRIES_TEXT.search(text[:found.start()] or first)
+               for found in (pattern.search(text) for pattern in _SPECULATION)):
+        return False
+    return bool(set(matched_groups(text)) - _NOT_ACTIONS)
+
+
 def wants_no_action(text: str) -> bool:
     text = text.replace("’", "'")
     if _HYPOTHETICAL.search(text):
@@ -143,6 +202,24 @@ _DIRECT_VERB = re.compile(
     r"click|tap|press|tick|untick|uncheck|scroll|fill|choose|select|run(?!\s+(?:me|us|you)\s+through))\b", re.I)
 
 
+# How a request starts and ends without changing what it asks: "um could you ... please?" (never "like": "like this video").
+_CORE_LEAD = re.compile(r"^\W*(?:(?:um+|uh+|er+|erm|so|well|okay|ok|hey|hi|actually|please|kindly|noria)\b[\s,]*|"
+                        r"(?:could|can|would|will)\s+you\s+(?=\w))*", re.I)
+_CORE_TAIL = re.compile(r"[\s,]*\b(?:please|for\s+me|thanks|thank\s+you)\W*$", re.I)
+
+
+def spoken_core(text: str) -> str:
+    """The request without fillers and politeness around it: "um can you like this video please?" -> "like this video".
+    For the host's own routes, which match whole requests; the tools and the policy still see the user's words."""
+    core = _CORE_LEAD.sub("", " ".join(text.replace("’", "'").split()), count=1)
+    if _CARRIES_TEXT.match(core):
+        return core  # "write thank you": the end is the user's own text.
+    while (shorter := _CORE_TAIL.sub("", core)) != core:
+        core = shorter
+    core = core.rstrip("?!. ") if core else ""
+    return core or text
+
+
 def direct_command(request: str) -> bool:
     text = request.strip().casefold().replace("’", "'")
     return bool(_DIRECT_VERB.match(text[_POLITE_LEAD.match(text).end():]))
@@ -152,9 +229,10 @@ _CLAUSE_BREAK = re.compile(r"\s*(?:[,;?]|\band\b|\bthen\b)\s*", re.IGNORECASE)
 
 
 def wants_explanation(text: str) -> bool:
-    """A how/what/why question, unless a later clause is a command ("what's playing? and pause it")."""
+    """A how/what/why question or speculation, unless a later clause is a command ("what's playing? and pause
+    it")."""
     text = text.replace("’", "'")
-    if not _EXPLAIN.search(text):
+    if not _EXPLAIN.search(text) and not speculates(text):
         return False
     return not any(direct_command(part) for part in _CLAUSE_BREAK.split(text)[1:] if part.strip())
 
@@ -176,13 +254,37 @@ _NOT_FILES = re.compile(r"\b(?:click|tap|press|choose)\s+(?:on\s+)?(?:the\s+)?(?
 _UI_PRESS = re.compile(r"\b(?:click|tap|press)\b", re.IGNORECASE)
 
 
+# Setting words often mistyped or misheard by a letter ("brigher", "brighness", "volme"). Without this they match no
+# group, and the fallback tools then offer the volume for a screen request. Only words with no close everyday
+# neighbour are here ("dimmer"/"dinner" and the power words are not).
+_SPELLED = ("volume", "brightness", "brighter", "brighten", "quieter", "unmute", "battery", "minimise", "minimize",
+            "maximise", "maximize", "previous", "playback", "bluetooth")
+
+
+def correct_spelling(text: str) -> str:
+    """The text with a mistyped setting word spelled out, for choosing tools only (never for what is typed)."""
+    def fix(match):
+        word = match.group().casefold()
+        if word in _SPELLED:
+            return match.group()
+        return next((known for known in _SPELLED if word[0] == known[0] and one_edit(word, known)), match.group())
+    return re.sub(r"\b[A-Za-z]{5,}\b", fix, text)
+
+
+# "turn the screen down", "make the display lighter": the brightness, though no brightness word is said.
+_SCREEN_LEVEL = re.compile(
+    r"\b(?:turn|make|bring|put|set|get)\b[^.?!]*\b(?:screen|display|monitor)\b[^.?!]*\b(?:up|down|lighter|lower|higher)\b|"
+    r"\bturn\s+(?:up|down)\s+(?:the\s+|my\s+)?(?:screen|display|monitor)\b", re.IGNORECASE)
+
+
 def matched_groups(text: str) -> tuple[str, ...]:
-    text = text.replace("’", "'")
+    text = correct_spelling(text.replace("’", "'"))
     files_text = _NOT_FILES.sub(" ", text)
     return tuple(group for group in GROUP_ORDER
                  if (_PATTERNS[group].search(files_text if group in {"files", "uninstall"} else text)
                      and not (group in {"files", "uninstall"} and _UI_PRESS.search(text)))
                  or (group == "web" and _DOMAIN.search(text))
+                 or (group == "display" and _SCREEN_LEVEL.search(text))
                  or (group == "files" and _FILE_TEXT.search(files_text) and not _UI_PRESS.search(text)))
 
 
@@ -190,6 +292,10 @@ def selected_groups(text: str, previous: tuple[str, ...] = ()) -> tuple[str, ...
     """The request's keyword groups; a follow-up with none ("check again", "yes", "do it
     again") inherits the previous request's groups."""
     return matched_groups(text) or tuple(previous)
+
+
+# Reading tools that still do something visible: never offered for a question or after a bare yes.
+OPENING_TOOLS = frozenset({"open_file", "open_folder"})
 
 
 def _read_only(registry, name: str) -> bool:
@@ -310,7 +416,8 @@ def select_tools(text: str, registry, *, negation_guard: bool = True, question_g
     if question_guard and wants_explanation(text):
         # Read-only tools, and tools with a read-only action (youtube's now_playing): the loop
         # makes any other call of theirs "unsure", so the host asks first.
-        names = [name for name in names if _read_only(registry, name) or _has_reading(registry, name)]
+        names = [name for name in names if name not in OPENING_TOOLS
+                 and (_read_only(registry, name) or _has_reading(registry, name))]
     names = list(dict.fromkeys(names))
     if "page" in groups:
         # A web page: its own read, click, fill and scroll (with the web policy), not the window ones; and page

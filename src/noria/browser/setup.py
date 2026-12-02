@@ -164,7 +164,7 @@ def load_steps(browser: str) -> str:
         f"  4. Check that the extension ID is {protocol.EXTENSION_ID}.",
         "     Already loaded (it was called Aqua Browser Bridge)? Click its Reload button instead of steps 2-3;",
         "     the ID stays the same and it then connects to the new host.",
-        "  5. Restart Noria (noria chat --engine new or noria handsfree --engine new) and open a YouTube tab.",
+        "  5. Restart Noria (noria chat or noria handsfree) and open a YouTube tab.",
         f"To remove: noria setup-browser --browser {browser} --uninstall, then remove the extension in {page}.",
     ))
 
@@ -185,7 +185,7 @@ def _pipe_reachable() -> tuple[bool, str]:
         from . import winpipe
         pipe = winpipe.connect(protocol.pipe_name(winpipe.current_user_sid()))
     except OSError as exc:
-        return False, f"not reachable ({exc}); start Noria with --engine new (noria chat or noria handsfree)"
+        return False, f"not reachable ({exc}); start Noria (noria chat or noria handsfree)"
     pipe.close()
     return True, "Noria is running and its pipe accepts this user"
 

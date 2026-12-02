@@ -25,10 +25,10 @@ class UndoStack:
 
     def undo_last(self) -> ToolOutcome:
         if not self._records:
-            return ToolOutcome("empty", "There is nothing to undo.")
+            return ToolOutcome("empty", "There's nothing to undo.")
         record = self._records.pop()
         try:
             done = record.run()
         except Exception:
-            return ToolOutcome("failed", f"Could not undo the last action ({record.description}).")
+            return ToolOutcome("failed", f"I couldn't undo the last action ({record.description}).")
         return ToolOutcome("ok", f"Undid: {record.description}.", done=done or f"undid {record.description}")

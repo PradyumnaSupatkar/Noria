@@ -32,7 +32,7 @@ class FallbackSelectionTests(unittest.TestCase):
 
     def test_prompt_mentions_misheard_words(self):
         self.assertIn("mishear", SYSTEM_PROMPT)
-        self.assertIn('"paws" for "pause"', SYSTEM_PROMPT)
+        self.assertIn('"knew" for "new"', SYSTEM_PROMPT)
 
 
 class FallbackFlowTests(unittest.TestCase):

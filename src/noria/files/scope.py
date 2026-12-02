@@ -15,6 +15,7 @@ import re
 import stat
 
 PLACE_LABELS = ("Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos")
+PLACE_ORDER = {label: index for index, label in enumerate(PLACE_LABELS)}
 # Windows known-folder IDs (they follow OneDrive and other redirections).
 KNOWN_FOLDERS = {
     "Desktop": "B4BFCC3A-DB2C-424C-B029-7FE99A87C641", "Documents": "FDD39AD0-238F-46AF-ADB4-6C85480369C7",
@@ -171,8 +172,10 @@ class FileScope:
                     raise ScopeError("That is a Windows, program or app-settings folder; I don't touch files there.")
         place = self.place_of(resolved)
         if place is None:
-            raise ScopeError("That is outside the places I can use: your Desktop, Documents, Downloads, Pictures, "
-                             "Music, Videos and D:.")
+            labels = [p.label for p in sorted(self.places, key=lambda p: PLACE_ORDER.get(p.label, 99))]
+            raise ScopeError("That is outside the places I can use: your " + ", ".join(labels[:-1])
+                             + (" and " if labels[:-1] else "") + labels[-1] + "." if labels else
+                             "That is outside the places I can use.")
         current = place.path.rstrip("\\")
         below = resolved[len(current):].strip("\\").split("\\")
         if any(part.casefold() == "appdata" for part in below):

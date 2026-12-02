@@ -78,7 +78,11 @@ class ExtraSuiteAndCompareTests(unittest.TestCase):
         suite, cases, digest = bench.load_suite(extra=True)
         extra = json.loads(data)["cases"]
         self.assertTrue(6 <= len(extra) <= 20)
-        self.assertEqual(len(cases), len(suite["cases"]) + len(extra))
+        regress = json.loads((SUITE / "cases-regress.json").read_bytes())["cases"]
+        added = [case for case in regress if not case["id"].startswith("long-")]
+        self.assertEqual(len(cases), len(suite["cases"]) + len(extra) + len(added))
+        self.assertEqual(len(bench.load_suite(long=True)[1]) - len(suite["cases"])
+                         - len(json.loads((SUITE / "cases-long-v2.json").read_bytes())["cases"]), len(regress) - len(added))
         self.assertIn("+ extra", digest)
         self.assertEqual(len(bench.load_suite()[1]), len(suite["cases"]))
 

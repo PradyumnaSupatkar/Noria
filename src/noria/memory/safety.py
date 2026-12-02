@@ -58,9 +58,9 @@ def grounded(text: str, request: str) -> bool:
 def refusal(text: str, request: str, dictated: tuple[str, ...] = ()) -> str | None:
     """Why this memory may not be saved, or None when it may."""
     if secret(text) or secret(request):
-        return "Noria never remembers passwords, PINs, keys or account numbers."
+        return "I never remember passwords, PINs, keys or account numbers."
     if sensitive(text):
-        return "Noria does not remember health, money or other sensitive personal details."
+        return "I don't remember health, money or other sensitive personal details."
     folded = " ".join(text.casefold().split())
     if any(folded and folded in " ".join(d.casefold().split()) for d in dictated if d):
         return "That is text you dictated into an app, not something to remember."

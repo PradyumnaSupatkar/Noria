@@ -80,7 +80,6 @@ class TextChatEngineTests(Offline):
         self.use_engine(engine)
         status, output, errors = self.invoke(["Open Notepad and write Hello I am Noria", "/quit"], engine="new")
         self.assertEqual((status, errors), (0, ""))
-        self.assertIn("Using the new action engine", output)
         self.assertIn("Noria: Opened Notepad and typed your text.", output)
         self.assertEqual(list(desktop.text.values()), ["Hello I am Noria"])
         self.client.stream_chat.assert_not_called()

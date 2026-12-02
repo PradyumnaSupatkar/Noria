@@ -190,8 +190,7 @@ def _plan(tool: str, args: dict, context: ToolContext, roles) -> _Plan:
         return _Plan(decision=deny(NOT_CONNECTED))
     target = _clean(args.get("target") or args.get("field") or "")
     if tool == "click_page" and not named_by_user(target, context.request or ""):
-        return _Plan(decision=deny("Noria clicks only what the user's own words name; ask the user which link or "
-                                   "button."))
+        return _Plan(decision=deny("I only click what your own words name. Which link or button?"))
     result = _call(context, "read_page", {"wait": target})
     if result.get("error"):
         return _Plan(decision=deny(_ERRORS.get(result["error"], "The page could not be read.")))
@@ -282,7 +281,7 @@ def _click(args: dict, context: ToolContext) -> ToolOutcome:
 click_page = Tool(
     name="click_page", group="page", tier=SAFE,
     description=("Click a link or button on the web page in the front tab, by the name the user said (e.g. "
-                 "'45' for question 45, 'Sign in'). Only what the user named."),
+                 "'7' for chapter 7, 'Register'). Only what the user named."),
     parameters={"type": "object", "properties": {
         "target": {"type": "string", "minLength": 1, "maxLength": 120, "description": "the link or button as said"}},
         "required": ["target"]},
@@ -323,7 +322,7 @@ def _fill(args: dict, context: ToolContext) -> ToolOutcome:
 
 fill_page = Tool(
     name="fill_page", group="page", tier=SAFE, private_args=("text",),
-    description=("Type text into a field of the web page in the front tab (a search box, a name field). Never "
+    description=("Type text into a field of the web page in the front tab (a box or field). Never "
                  "passwords, card, code or bank fields; it does not press Enter or submit."),
     parameters={"type": "object", "properties": {
         "field": {"type": "string", "minLength": 1, "maxLength": 100, "description": "the field's label as said"},
@@ -376,7 +375,7 @@ def _target_url(args: dict) -> str | None:
 def _navigate_check(args: dict, context: ToolContext):
     url = _target_url(args)
     if url is None:
-        return deny("Give a web address (http or https) or a site Noria knows (github, leetcode, wikipedia, ...).")
+        return deny("Give a web address (http or https) or a site I know (github, leetcode, wikipedia, ...).")
     from .web import _check_browser
     return _check_browser({}, context)
 
@@ -388,8 +387,8 @@ def _navigate(args: dict, context: ToolContext) -> ToolOutcome:
         where, _note = _open_in(url, {}, context)
         if where is None:
             return ToolOutcome("failed", "The browser could not be opened.")
-        return ToolOutcome("ok", f"Opened {_host(url)} in {where} (the Noria extension is not connected, so the page "
-                           "can't be read or used).", done=f"opened {_host(url)}")
+        return ToolOutcome("ok", f"Opened {_host(url)} in {where}. The Noria extension isn't connected, so I can't read "
+                           "or use the page; 'noria setup-browser' sets it up.", done=f"opened {_host(url)}")
     result = _call(context, "navigate", {"url": url})
     if result.get("error"):
         return ToolOutcome("failed", _ERRORS.get(result["error"], "The page did not open."))

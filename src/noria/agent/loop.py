@@ -23,8 +23,9 @@ from .recency import beyond_model_memory, claims_not_happened
 from .policy import CLARIFY, CONFIRM, DENY, Policy
 from .prompt import SYSTEM_PROMPT, user_message
 from .registry import SAFE, Registry, SchemaError, ToolOutcome, validate_arguments
-from .selection import (MAX_VISIBLE_TOOLS, direct_command, matched_groups, replay_groups, replay_request,
-                        select_tools, selected_groups, wants_explanation, wants_no_action)
+from .selection import (MAX_VISIBLE_TOOLS, OPENING_TOOLS, direct_command, matched_groups, replay_groups, replay_request,
+                        select_tools, selected_groups, speculates, spoken_core, wants_explanation,
+                        wants_no_action)
 
 MAX_OPERATIONS = 12
 MAX_DECISIONS = 14
@@ -46,7 +47,9 @@ _ACTION_CLAIMS = (
     (re.compile(r"\b(?:typed|wrote|written|entered|pasted)\b|\b(?:text|poem|email|list|draft|note|message)\s+"
                 r"(?:is|has\s+been)\s+(?:now\s+)?(?:in|inside|added|inserted)\b", re.I), {"type_text"}),
     (re.compile(r"\b(?:muted|unmuted|lowered|raised|increased|decreased|turned\s+(?:the\s+)?(?:volume|sound|it)|"
-                r"set\s+the\s+volume|volume\s+(?:is|has\s+been)\s+(?:now|set|turned))\b", re.I), {"volume", "brightness", "youtube"}),
+                r"set\s+the\s+volume|volume\s+(?:is|has\s+been)\s+(?:now|set|turned))\b|"
+                r"\b(?:i|i've|i\s+have|have|has|been|already)\s+(?:(?:already|just|now|been)\s+)*(?:adjusted|reduced|darkened|"
+                r"quieted)\b", re.I), {"volume", "brightness", "youtube"}),
     (re.compile(r"\b(?:paused|resumed|skipped)\b", re.I), {"media", "youtube"}),
     (re.compile(r"\b(?:fullscreen|full\s+screen|captions|subtitles|playback\s+speed|quality)\b[^.?!]*"
                 r"\b(?:on|off|set|now|changed|turned)\b|\b(?:rewound|fast-forwarded|jumped\s+to|moved\s+the\s+video|"
@@ -89,13 +92,20 @@ _KNOWLEDGE_TOOLS = frozenset({"look_up"})
 _OBSERVED_KEYS = ("app", "window", "title", "process")
 _NUDGE = ("[Noria host: no tool was called for that, so it has not happened. If the user asked for an action, "
           "call the tool now. If you cannot, say plainly that you did not do it.]")
+# The same for a question about an effect ("lower volume, better sleep?"): nothing was asked for, so nothing is done.
+_QUESTION_NUDGE = ("[Noria host: the user only asked a question. Nothing was changed and nothing should be. Answer the "
+                   "question in one or two sentences, without saying that anything was, is being or will be changed.]")
+_UNCHANGED = "I haven't changed anything."
 # "I'll open Notepad for you" with no tool call: a promise is not an action.
 _PROMISE = re.compile(
     r"\b(?:i'?ll|i\s+will|let\s+me|i'?m\s+going\s+to|i\s+am\s+going\s+to|i\s+can(?!['’]t|not)(?:\s+also)?)\b[^.?!]{0,40}?"
     r"\b(?:open|launch|start|type|write|put|mute|unmute|turn|set|lock|close|quit|minimi[sz]e|maximi[sz]e|restore|"
     r"bring|switch|pause|play|resume|skip|search|undo|adjust|raise|lower|reduce|increase|dim|brighten|do\s+that|"
     r"remember|forget|save|note|"
-    r"do\s+it)\b", re.I)
+    r"do\s+it)\b|"
+    # "Opening Notepad now." with no call is the same empty promise.
+    r"^\W*(?:opening|launching|starting|closing|typing|muting|unmuting|locking|pausing|playing|turning|switching|"
+    r"minimi[sz]ing|maximi[sz]ing)\b[^.?!]{0,40}(?:\bnow\b|\.{3}|…|\bfor\s+you\b)", re.I)
 TOO_LONG = "That's too long for me. Try a shorter request."
 _PAST_VERB = {"delete": "deleted", "uninstall": "uninstalled", "unsubscribe": "unsubscribed"}
 # A bare "Done." says nothing went wrong; after a turn where no action worked it is never the reply.
@@ -415,8 +425,12 @@ def unsupported_claim(reply: str, succeeded: set[str]) -> bool:
     return False
 
 
+# The tools' own "request" argument repeated in words ("... restart the PC now? (request: asked)") is never spoken.
+_REQUEST_NOTE = re.compile(r"\s*[(\[]\s*request\s*[:=]?\s*[\"']?(?:asked|unsure)[\"']?\s*[)\]]", re.I)
+
+
 def strip_emoji(text: str) -> str:
-    return _EMOJI.sub("", text)
+    return _REQUEST_NOTE.sub("", _EMOJI.sub("", text))
 
 
 _UNABLE = re.compile(r"\b(?:can't|cannot|can\s+not|couldn't|could\s+not|unable|not\s+able|no\s+tool|don't\s+have|"
@@ -817,7 +831,7 @@ class AgentEngine:
         from noria.agent.capabilities import capability_answer, capability_question
         if capability_question(text) and not wants_no_action(text):
             # "what can you do in youtube?": from the registered tools, never the model's guess (live: "Okay.").
-            return self._host_answer(text, capability_answer(text, self.registry), emit, result)
+            return self._host_answer(text, capability_answer(text, self.registry, self.context), emit, result)
         routed = self._media_route(text, emit, result)
         if routed is not None:
             return routed
@@ -838,8 +852,9 @@ class AgentEngine:
             from noria.tools.files import EMPTY_BIN
             return self._host_answer(text, EMPTY_BIN, emit, result)  # Never: it deletes files for good.
         if "delete_file" in self.registry.names and not wants_no_action(text) and not wants_explanation(text):
-            from noria.tools.files import selection_route
-            selected = selection_route(text)
+            from noria.tools.files import arrow_route, selection_route
+            core = spoken_core(text)
+            selected = selection_route(core) or arrow_route(core)
             if selected is not None:
                 # "delete these files": File Explorer's selection; the policy still asks (twice to delete).
                 tool_name, args = selected
@@ -852,7 +867,7 @@ class AgentEngine:
                 return self._host_call(text, tool_name, args, ("files",), emit, result)
         if "edit_line" in self.registry.names and not wants_no_action(text) and not wants_explanation(text):
             from noria.tools.editline import edit_route
-            edit = edit_route(text)
+            edit = edit_route(spoken_core(text))
             if edit is not None:
                 # "open VS Code, open D:\\Projects\\x, open main.c, add a semicolon at the end of line 62": VS Code
                 # does the edit and saves; the result is checked by reading the file from disk.
@@ -914,7 +929,8 @@ class AgentEngine:
         if bare is not None:
             # A yes/no to Noria's own conversational question ("Would you like a joke?"): the
             # model answers it, but it can never act on it ("no": no tools, "yes": read-only).
-            names = () if bare == "no" else tuple(n for n in names if self._read_only(n))
+            names = () if bare == "no" else tuple(
+                n for n in names if self._read_only(n) and n not in OPENING_TOOLS)
         groups = (replay_groups(text, selected_groups(text, self._last_groups), video_active=self._video_active())
                   if names else ())
         self._last_groups = groups
@@ -979,7 +995,7 @@ class AgentEngine:
                         name = hidden["function"]["name"]
                         turn.tool_names = (name, *turn.tool_names)[:MAX_VISIBLE_TOOLS]
                         definitions = self.registry.definitions(turn.tool_names)
-                        if not self._read_only(name):
+                        if not self._read_only(name) or name in OPENING_TOOLS:
                             # An action the request did not select: the host asks first, as for an offer.
                             turn.offer_mode, command_like = True, True
                         calls, content = [hidden], ""
@@ -1161,24 +1177,29 @@ class AgentEngine:
                             # "I'll open Notepad for you" and no call: one nudge to actually do it.
                             nudged = True
                             turn.messages += [{"role": "assistant", "content": content},
-                                              {"role": "user", "content": _PROMISE_NUDGE}]
+                                              {"role": "user", "content": _QUESTION_NUDGE if speculates(turn.request)
+                                               else _PROMISE_NUDGE}]
                             continue
-                        reply = "Sorry, I didn't manage to do that."  # Never promise what did not happen.
+                        # Never promise what did not happen.
+                        reply = _UNCHANGED if speculates(turn.request) else "Sorry, I couldn't do that."
                     if (self.guards.claim_retry and turn.tool_names and not looked_up
                             and unsupported_claim(reply, succeeded)):
                         if not nudged:
                             # The model said it did something no tool did. Ask once more.
                             nudged = True
-                            turn.messages += [{"role": "assistant", "content": content}, {"role": "user", "content": _NUDGE}]
+                            note = _QUESTION_NUDGE if speculates(turn.request) else _NUDGE
+                            turn.messages += [{"role": "assistant", "content": content}, {"role": "user", "content": note}]
                             continue
                         done = join_phrases([op.done for op in turn.operations])
                         reply = (done + " " if done else "") + "Sorry, I couldn't do " + ("the rest." if done else "that.")
+                        if not done and speculates(turn.request):
+                            reply = _UNCHANGED  # A question was asked, so there is nothing it "couldn't do".
                     if _HOST_ASK.search(reply):
                         # The host's "Say yes or no." with nothing pending (a yes would do nothing):
                         # the model's yes/no question goes too, and the reply says what really happened.
                         reply = statement_part(without_host_ask(reply)) or (
                             join_phrases([op.done for op in turn.operations]) if acted else
-                            "Sorry, I didn't manage to do that." if self._commanded_request(turn) else "Okay.")
+                            "Sorry, I couldn't do that." if self._commanded_request(turn) else "Okay.")
                     failed_ui = self._failed_ui(turn)
                     if failed_ui is not None:
                         # A window action failed and nothing after it worked: the host says what really
@@ -1187,7 +1208,7 @@ class AgentEngine:
                     elif _NO_TOOL_CLAIM.search(reply.replace("\u2019", "'")) and nudged \
                             and self._fitting_tools(turn, any_shown=True):
                         # Still "the tools do not support that" after the nudge, though a tool does it.
-                        reply = "Sorry, I didn't manage to do that."
+                        reply = "Sorry, I couldn't do that."
                     worked = [op.done for op in turn.operations if op.status in {"ok", "unverified"} and op.done]
                     if (worked and not any(op.status in {"failed", "denied"} for op in turn.operations)
                             and _UNABLE.search(reply) and steps_asked(turn.request) <= len(worked)):
@@ -1206,7 +1227,7 @@ class AgentEngine:
                             op.status in {"ok", "unverified", "empty"} for op in turn.operations):
                         # Every step failed or was refused: say what went wrong, never "Done.".
                         reply = next((op.message for op in turn.operations if op.status == "failed" and op.message),
-                                     "Sorry, I didn't manage to do that.")
+                                     "Sorry, I couldn't do that.")
                     if not reply:
                         reply = join_phrases([op.done for op in turn.operations]) or (
                             "Done." if acted else "Sorry, I didn't get a reply. Please try again.")
@@ -1531,7 +1552,7 @@ class AgentEngine:
         "what do you remember about me?" (the store, listed with ids)."""
         flags = _FLAG.match(text)
         if flags:
-            return self._host_answer(text, "That's a startup option. Restart with: python -m noria chat --engine new "
+            return self._host_answer(text, "That's a startup option. Restart with: noria chat "
                                      + " ".join(flags.group("flags").split()), emit, result)
         has_memory = "recall" in self.registry.names
         cli = _MEMORY_CLI.match(text)

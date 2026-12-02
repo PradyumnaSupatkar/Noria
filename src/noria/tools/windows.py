@@ -58,7 +58,7 @@ def _action(args: dict, context: ToolContext) -> ToolOutcome:
     previous_front = desktop.foreground()
     if action == "focus":
         if not desktop.focus(window.handle):
-            return ToolOutcome("failed", f"Windows did not let Noria bring {name} to the front.")
+            return ToolOutcome("failed", f"Windows didn't let me bring {name} to the front.")
     else:
         desktop.show(window.handle, action)
     handle = window.handle
@@ -85,7 +85,7 @@ window_action = Tool(
     description="Focus (bring to front), minimise, maximise or restore an open window.",
     parameters={"type": "object", "properties": {
         "action": {"type": "string", "enum": [*ACTIONS, *_SPELLING]},
-        "window": {"type": "string", "description": "App name or window title, e.g. Notepad", "minLength": 1,
+        "window": {"type": "string", "description": "App name or window title, e.g. Paint", "minLength": 1,
                    "maxLength": 100}},
         "required": ["action", "window"]},
     run=_action, describe=lambda args: _DESCRIBE[_SPELLING.get(args['action'], args['action'])].format(args['window']),

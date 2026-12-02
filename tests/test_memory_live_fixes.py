@@ -166,9 +166,9 @@ class CliLineTests(unittest.TestCase):
     def test_startup_flags(self):
         engine, _desktop, model = engine_with()
         self.assertEqual(engine.respond("--no-memory").text,
-                         "That's a startup option. Restart with: python -m noria chat --engine new --no-memory")
+                         "That's a startup option. Restart with: noria chat --no-memory")
         self.assertEqual(engine.respond("--no-lookup").text,
-                         "That's a startup option. Restart with: python -m noria chat --engine new --no-lookup")
+                         "That's a startup option. Restart with: noria chat --no-lookup")
         self.assertEqual(model.requests, [])
 
     def test_memory_command_lines(self):

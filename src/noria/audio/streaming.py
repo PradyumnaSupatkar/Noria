@@ -138,7 +138,7 @@ class MicrophoneStream:
         self.device_info = resolve_input_device(self._device)
         rate = self._requested_rate or round(self.device_info.default_sample_rate)
         if not 0 < rate <= 384000:
-            raise AudioError("The microphone has no usable native rate. Specify --sample-rate.")
+            raise AudioError("The microphone reports no usable sample rate. Add one, for example '--sample-rate 48000'.")
         self.native_sample_rate = rate
         self._block_frames = max(1, round(rate * .02))
         self._backend = get_backend()
@@ -157,7 +157,9 @@ class MicrophoneStream:
             raise
         except Exception as exc:
             self.close()
-            raise AudioError(f"Could not open the microphone at {rate} Hz. Check the input device and Windows microphone permissions.") from exc
+            raise AudioError(f"Could not open the microphone ({self.device_info.name}) at {rate} Hz. In Windows Settings, "
+                             "Privacy & security > Microphone, allow desktop apps to use it; close other recording apps; "
+                             "or pick another one: run 'noria devices', then add '--device ID'.") from exc
         return self
 
     def _gap(self, kind: str, lost: float | None) -> None:

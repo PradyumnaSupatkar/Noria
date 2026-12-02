@@ -34,7 +34,7 @@ class PoliteRequestTests(unittest.TestCase):
     def test_a_repeated_promise_becomes_an_honest_reply(self):
         engine, desktop, _ = make_engine("Let me open Chrome for you.", "I'll open Chrome now.")
         result = engine.respond("would you be able to open Chrome?")
-        self.assertEqual((desktop.launched, result.text), ([], "Sorry, I didn't manage to do that."))
+        self.assertEqual((desktop.launched, result.text), ([], "Sorry, I couldn't do that."))
 
     def test_promises_after_a_real_action_are_fine(self):
         engine, desktop, _ = make_engine([call("launch_app", app="Notepad")], "Opened Notepad; I'll keep it open.")

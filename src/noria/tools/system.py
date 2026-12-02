@@ -1,9 +1,10 @@
 """Time, battery, volume, media, brightness and lock screen."""
 
 from datetime import datetime
+import re
 
 from noria.agent.context import ToolContext
-from noria.agent.policy import clarify
+from noria.agent.policy import ask, clarify, deny
 from noria.agent.registry import READ, SAFE, Tool, ToolOutcome, UndoRecord
 
 VOLUME_STEP = 10
@@ -20,7 +21,7 @@ def _describe_level(name: str, args: dict) -> str:
     if action == "set":
         return f"set the {name} to {args.get('level', '?')}%"
     return f"turn the {name} {action}"
-_MEDIA_DONE = {"play_pause": "pressed play/pause", "pause": "paused the playback", "play": "resumed the playback",
+_MEDIA_DONE = {"play_pause": "pressed play/pause", "pause": "paused", "play": "resumed",
                "next": "skipped to the next track", "previous": "went back to the previous track"}
 
 
@@ -44,7 +45,46 @@ def _battery(args: dict, context: ToolContext) -> ToolOutcome:
     return ToolOutcome("ok", message, data={"percent": battery.percent, "charging": battery.charging})
 
 
+_SCREEN_WORDS = re.compile(r"\b(?:screen|display|monitor|bright\w*|brigh\w*|dim(?:mer)?|dark(?:er)?)\b", re.I)
+_SOUND_WORDS = re.compile(r"\b(?:volume|sounds?|audio|music|song|track|loud\w*|quiet\w*|soft\w*|mute\w*|unmute\w*|hear|"
+                          r"noise|noisy|video|media|speakers?|headphones?)\b", re.I)
+
+
+def _wrong_setting(context: ToolContext, about, other) -> bool:
+    """The user's words name only the other setting: "make the screen brigher" never changes the volume."""
+    from noria.agent.selection import correct_spelling
+    if context is None:
+        return False
+    said = correct_spelling(" ".join((*context.earlier, context.request)))
+    return bool(other.search(said)) and not about.search(said)
+
+
+_MORE = r"more|again|bit|further|little|keep\s+going|undo|back|reverse|opposite"
+_VOLUME_WORDS = {
+    "up": re.compile(rf"\b(?:up|louder|raise|increase|higher|boost|crank|maximum|max|full|hear|quiet|soft|faint|low|{_MORE})\b", re.I),
+    "down": re.compile(rf"\b(?:down|lower|quieter|softer|reduce|decrease|less|loud|noisy|deafening|quiet|minimum|low|{_MORE})\b", re.I)}
+_BRIGHTNESS_WORDS = {
+    "up": re.compile(rf"\b(?:up|brighter|brighten|raise|increase|higher|lighter|maximum|max|full|dark|dim|see|{_MORE})\b", re.I),
+    "down": re.compile(rf"\b(?:down|lower|dim|dimmer|darker|darken|reduce|decrease|less|bright|glaring|blinding|minimum|low|{_MORE})\b", re.I)}
+
+
+def _unsaid_direction(args: dict, context: ToolContext, name: str, words: dict):
+    """Up or down on a guess ("turn the volume dawn", "its too lowd"): asked about first, never done."""
+    action = args.get("action")
+    if context is None or action not in words or not context.request:
+        return None
+    from noria.agent.selection import correct_spelling
+    if words[action].search(correct_spelling(" ".join((*context.earlier, context.request)))):
+        return None
+    return ask(f"{_describe_level(name, args).capitalize()}? Say yes or no.")
+
+
 def _volume_check(args: dict, context: ToolContext):
+    if _wrong_setting(context, _SOUND_WORDS, _SCREEN_WORDS):
+        return deny("The request is about the screen, not the sound.")
+    unsaid = _unsaid_direction(args, context, "volume", _VOLUME_WORDS)
+    if unsaid is not None:
+        return unsaid
     if args["action"] == "set" and "level" not in args:
         return clarify("What volume should I set, from 0 to 100?")
     return None
@@ -92,15 +132,20 @@ def _media(args: dict, context: ToolContext) -> ToolOutcome:
             return ToolOutcome("failed", "No media player is open to resume.", data={"playback": state})
         desktop.media_key("play_pause")
         if state is None:
-            return ToolOutcome("unverified", "Pressed play/pause; Windows did not say whether anything was playing.",
+            return ToolOutcome("unverified", "Pressed play/pause, but Windows didn't say whether anything is playing.",
                                done=_MEDIA_DONE["play_pause"])
-        return ToolOutcome("ok", "Paused the playback." if action == "pause" else "Resumed the playback.",
+        return ToolOutcome("ok", "Paused." if action == "pause" else "Resumed.",
                            done=_MEDIA_DONE[action])
     desktop.media_key(action)
-    return ToolOutcome("ok", "Sent the media key: " + action.replace("_", "/") + ".", done=_MEDIA_DONE[action])
+    return ToolOutcome("ok", _MEDIA_DONE[action][:1].upper() + _MEDIA_DONE[action][1:] + ".", done=_MEDIA_DONE[action])
 
 
 def _brightness_check(args: dict, context: ToolContext):
+    if _wrong_setting(context, _SCREEN_WORDS, _SOUND_WORDS):
+        return deny("The request is about the sound, not the screen.")
+    unsaid = _unsaid_direction(args, context, "brightness", _BRIGHTNESS_WORDS)
+    if unsaid is not None:
+        return unsaid
     if args["action"] == "set" and "level" not in args:
         return clarify("What brightness should I set, from 0 to 100?")
     return None

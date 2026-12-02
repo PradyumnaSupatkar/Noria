@@ -187,7 +187,8 @@ class LookUpToolTests(unittest.TestCase):
         broken = make_look_up(WikipediaClient(lambda params: (_ for _ in ()).throw(OSError("offline"))))
         outcome = broken.run({"query": "Lewis Hamilton"}, ctx)
         self.assertEqual(outcome.status, "failed")
-        self.assertIn("do not answer from memory", outcome.message)
+        self.assertIn("do not answer from memory", outcome.data["instruction"])
+        self.assertEqual(outcome.message, "I couldn't reach Wikipedia, so I can't check that.")  # It may be spoken.
 
     def test_review_replaces_a_guessed_result(self):
         data = {"title": "2026 Las Vegas Grand Prix", "extract": UPCOMING, "upcoming": True, "asks_result": True}

@@ -15,7 +15,7 @@ ENGINES = ("new",)  # The legacy engine was removed; "new" remains accepted as a
 
 def _check_engine(engine: str) -> None:
     if engine not in ENGINES:
-        raise ValueError("The legacy engine was removed; Noria always uses the action engine (--engine new).")
+        raise ValueError("The legacy engine was removed; Noria always uses the action engine.")
 
 
 def _start(
@@ -51,7 +51,6 @@ def _start_agent(client, *, model: str, settings: GenerationSettings, max_turns:
     except (OSError, ImportError, ValueError) as exc:
         print(f"Action engine setup error: {exc}", file=sys.stderr)
         return None
-    print("Using the new action engine (--engine new).")
     return agent
 
 
@@ -86,6 +85,8 @@ def _respond_agent(agent, user_text: str, *, diagnostics: bool, speaker=None, wa
     try:
         result = agent.respond(user_text, on_text=on_text, on_speech=on_speech)
         agent.last_engine_seconds = perf_counter() - started
+        if result.error and not result.text:
+            on_speech("Sorry, my language model didn't answer. The screen says what to do.")
     finally:
         if speaker is not None:
             if result is not None and result.completion is not None:

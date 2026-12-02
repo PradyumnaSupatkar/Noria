@@ -16,7 +16,7 @@ def _check(args: dict, context):
     request = getattr(context, "request", None)
     if request is None or UNDO_WORDS.search(request.replace("\u2019", "'")):
         return None
-    return deny("undo_last is only for when the user asks to undo something; it was not run.")
+    return deny("I only undo something when you ask me to undo it.")
 
 
 def _undo(args: dict, context: ToolContext) -> ToolOutcome:
@@ -26,6 +26,6 @@ def _undo(args: dict, context: ToolContext) -> ToolOutcome:
 undo_last = Tool(
     name="undo_last", group="undo", tier=SAFE,
     description=("Undo Noria's most recent action (volume, window change, an app it opened, or a file it created, "
-                 "renamed, moved, copied or deleted). Use for 'undo that'."),
+                 "renamed, moved, copied or deleted). Use when the user asks to undo or revert."),
     parameters={"type": "object", "properties": {}}, run=_undo, check=_check,
     describe=lambda args: "undo the last action")

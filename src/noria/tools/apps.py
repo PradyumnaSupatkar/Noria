@@ -178,7 +178,7 @@ def _app_label(windows: list[Window], app: str) -> str:
 def _check_close(args: dict, context: ToolContext):
     windows = app_windows(context, args["app"])
     if any(context.desktop.is_terminal(w) for w in windows):
-        return deny("Noria does not close terminals or the window it is running in.")
+        return deny("I don't close terminals or the window I'm running in.")
     return None
 
 
@@ -210,9 +210,9 @@ def _close(args: dict, context: ToolContext) -> ToolOutcome:
 def _check_force(args: dict, context: ToolContext):
     windows = app_windows(context, args["app"])
     if any(context.desktop.is_terminal(w) for w in windows):
-        return deny("Noria does not force-quit terminals or the window it is running in.")
+        return deny("I don't force-quit terminals or the window I'm running in.")
     if any(w.process in PROTECTED_PROCESSES for w in windows):
-        return deny("That is part of Windows, so Noria will not force-quit it.")
+        return deny("That's part of Windows, so I won't force-quit it.")
     return None
 
 
@@ -228,7 +228,7 @@ def _force(args: dict, context: ToolContext) -> ToolOutcome:
         except OSError:
             failed += 1
     if failed:
-        return ToolOutcome("failed", f"Windows did not let Noria force-quit {name}.", data={"app": name})
+        return ToolOutcome("failed", f"Windows didn't let me force-quit {name}.", data={"app": name})
     return ToolOutcome("ok", f"Force-quit {name}.", done=f"force-quit {name}", data={"app": name})
 
 
@@ -236,7 +236,7 @@ close_app = Tool(
     name="close_app", group="apps", tier=SAFE,
     description="Close an open app's windows normally (it may ask to save).",
     parameters={"type": "object", "properties": {
-        "app": {"type": "string", "description": "App name, e.g. Notepad", "minLength": 1, "maxLength": 100}},
+        "app": {"type": "string", "description": "App name, e.g. Paint", "minLength": 1, "maxLength": 100}},
         "required": ["app"]},
     run=_close, check=_check_close, describe=lambda args: f"close {args['app']}")
 
@@ -244,7 +244,7 @@ force_quit_app = Tool(
     name="force_quit_app", group="apps", tier=DISRUPTIVE,
     description="Force-quit a frozen app; unsaved work is lost. Only when the user asks to force it or kill it.",
     parameters={"type": "object", "properties": {
-        "app": {"type": "string", "description": "App name, e.g. Notepad", "minLength": 1, "maxLength": 100}},
+        "app": {"type": "string", "description": "App name, e.g. Paint", "minLength": 1, "maxLength": 100}},
         "required": ["app"]},
     run=_force, check=_check_force, describe=lambda args: f"force quit {args['app']}",
     confirm=lambda args: f"Force quit {args['app']}? Unsaved work will be lost. Say yes or no.")
@@ -252,7 +252,7 @@ force_quit_app = Tool(
 
 launch_app = Tool(
     name="launch_app", group="apps",
-    description="Open (start) an installed app by name, e.g. Notepad, Spotify, Calculator, VS Code. Not for typing.",
+    description="Open (start) an installed app by name, e.g. Paint, Word or Photos. Not for typing.",
     parameters={"type": "object", "properties": {
         "app": {"type": "string", "description": "App name as the user said it", "minLength": 1, "maxLength": 100}},
         "required": ["app"]},

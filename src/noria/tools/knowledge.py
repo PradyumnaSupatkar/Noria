@@ -52,7 +52,7 @@ def privacy_problem(query: str, context: ToolContext) -> str | None:
     text = " ".join(query.split())
     folded = text.casefold()
     if len(text.split()) > MAX_QUERY_WORDS:
-        return f"the query is longer than {MAX_QUERY_WORDS} words; use a short topic like 'Lewis Hamilton'"
+        return f"the query is longer than {MAX_QUERY_WORDS} words; use a short topic like 'Marie Curie'"
     if _EMAIL.search(text):
         return "the query contains an e-mail address"
     if _URL.search(text):
@@ -181,7 +181,8 @@ def make_look_up(client: WikipediaClient | None = None, *, now=None) -> Tool:
         try:
             page = client.lookup(query)
         except OSError:
-            return ToolOutcome("failed", "Wikipedia could not be reached. Say so; do not answer from memory.")
+            return ToolOutcome("failed", "I couldn't reach Wikipedia, so I can't check that.",
+                               data={"instruction": "Say so; do not answer from memory."})
         if page is None:
             return ToolOutcome("empty", "Wikipedia has no article for that. Say you could not find it; do not guess.")
         extract = shorten(page["extract"])
@@ -201,7 +202,7 @@ def make_look_up(client: WikipediaClient | None = None, *, now=None) -> Tool:
     return Tool(
         name="look_up", group="knowledge", tier=READ,
         description=("Look up a fact on Wikipedia (people, places, events, sports, records, numbers). "
-                     "Use a short topic query, e.g. 'Lewis Hamilton'. Answer from the result, not from memory."),
+                     "Use a short topic query, e.g. 'Marie Curie'. Answer from the result, not from memory."),
         parameters={"type": "object", "properties": {
             "query": {"type": "string", "description": "Short topic, 2-6 words", "minLength": 2, "maxLength": 120}},
             "required": ["query"]},

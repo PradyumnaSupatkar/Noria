@@ -60,8 +60,8 @@ def validate_model(model_dir: str | Path | None = None) -> Path:
         raise WakeError(
             f"The local Hey Noria wake model is missing or failed verification at {path}: "
             f"{', '.join(invalid)}. No download was attempted. "
-            "Run 'python -m noria setup-wake --download' only after approving "
-            "the approximately 5.5 MB model download; manual voice-chat remains available."
+            "To install it (a download of about 5.5 MB), run: noria setup-wake --download. "
+            "Until then, 'noria voice-chat' records when you press Enter."
         )
     return path
 

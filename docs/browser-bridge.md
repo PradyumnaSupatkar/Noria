@@ -27,8 +27,8 @@ Noria (youtube tool) ──pipe \\.\pipe\noria-browser-bridge-<hash>──► na
   processes (`brave.exe` or `chrome.exe`). It relays only well-formed messages: commands
   (`status`, `youtube`) from Noria and replies from the extension. It logs starts, connects, exits
   and crashes to `host-<browser>.log` in the same folder (last 200 lines). The log has no page data.
-- **Pipe** (`src/noria/browser/winpipe.py`, `bridge.py`). Noria's process (`chat`/`handsfree` with
-  `--engine new`) is the server. Pipe I/O is overlapped. A synchronous pipe handle serialises
+- **Pipe** (`src/noria/browser/winpipe.py`, `bridge.py`). Noria's process (`noria chat` or `noria
+  handsfree`) is the server. Pipe I/O is overlapped. A synchronous pipe handle serialises
   I/O, so a reader thread waiting in `ReadFile` blocked every `WriteFile` (a live deadlock).
 - **Registration** (`noria setup-browser --browser brave|chrome [--uninstall|--check]`).
   - On Windows, Chromium looks native hosts up only under

@@ -373,10 +373,10 @@ def _run(args: dict, context: ToolContext) -> ToolOutcome:
     name = label(window)
     if desktop.is_terminal(window):
         # Text left at a shell prompt runs on the next Enter, so never type there.
-        return ToolOutcome("failed", f"Noria does not type into terminals or the window it runs in ({name}).")
+        return ToolOutcome("failed", f"I don't type into terminals or the window I'm running in ({name}).")
     front = desktop.foreground()
     if (front is None or front.handle != window.handle) and not desktop.focus(window.handle):
-        return ToolOutcome("failed", f"Could not bring {name} to the front, so nothing was typed.")
+        return ToolOutcome("failed", f"I couldn't bring {name} to the front, so nothing was typed.")
     before = desktop.read_focused_text()  # The document may already hold text (e.g. restored tabs).
     if plain and before and not before[-1].isspace() and text[:1] and not text[0].isspace():
         # "meeting at noon" + "hello" must not become "meeting at noonhello": a new line first.
@@ -396,7 +396,7 @@ def _run(args: dict, context: ToolContext) -> ToolOutcome:
     done = f"{opened} and typed your text" if opened else f"typed your text into {name}"
     if readback is not None:
         return ToolOutcome("ok", f"{lead} the text into {name}.", done=done, data={"window": name}, undo=undo)
-    return ToolOutcome("unverified", f"{lead} the text into {name} (not verified).",
+    return ToolOutcome("unverified", f"{lead} the text into {name}, but I couldn't check it.",
                        done=f"{opened} and typed your text" if opened else "typed your text",
                        data={"window": name}, undo=undo)
 
@@ -421,12 +421,12 @@ def _open_for_typing(args: dict, context: ToolContext):
 
 type_text = Tool(
     name="type_text", group="input", tier=SAFE,
-    description=("Write (type) text into an app window that is already open, e.g. 'write hello in Notepad'. "
+    description=("Write (type) text into an app window that is already open, e.g. 'type good evening in WordPad'. "
                  "Focuses the window itself; never opens apps. Text you compose yourself (a poem, an email) "
                  "is read back to the user first. Line breaks are kept only in Notepad and VS Code."),
     parameters={"type": "object", "properties": {
         "text": {"type": "string", "description": "Exact text to type", "minLength": 1, "maxLength": MAX_TEXT},
-        "app": {"type": "string", "description": "Window to type into, e.g. Notepad; omit for the app just opened",
+        "app": {"type": "string", "description": "Window to type into, e.g. WordPad; omit for the app just opened",
                 "maxLength": 100}},
         "required": ["text"]},
     run=_run, check=_check, private_args=("text",), describe=lambda args: describe_typing(args),

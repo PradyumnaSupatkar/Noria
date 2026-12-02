@@ -488,7 +488,7 @@ class OllamaClient:
         except (TimeoutError, socket.timeout) as exc:
             raise OllamaTimeoutError("The local Ollama service timed out. Retry or increase --timeout.") from exc
         except (OSError, HTTPException) as exc:
-            raise OllamaConnectionError("Cannot reach Ollama at http://127.0.0.1:11434. Start the local Ollama application and retry.") from exc
+            raise OllamaConnectionError(f"Ollama is not running (nothing answers at http://127.0.0.1:{PORT}). Start the Ollama app from the Start menu, or run 'ollama serve' in another terminal, then try again. Not installed? Get it from https://ollama.com.") from exc
         finally:
             _close(connection, response)
 
@@ -575,7 +575,7 @@ class OllamaClient:
                     self._thinking_controls[alias] = control
                     self._thinking_options[alias] = options
                 return ModelInfo(installed, version, family, control, options, digest if isinstance(digest, str) else None)
-        raise OllamaModelError(f"Ollama model {name!r} is not installed locally. Select an installed model with --model. Noria never downloads Ollama models.")
+        raise OllamaModelError(f"The model {name} is not installed in Ollama. Install it with: ollama pull {name}  (or pick an installed one with --model; 'ollama list' shows them). Noria never downloads models itself.")
 
     def validate_thinking(self, model: str, thinking: str) -> bool | None:
         """Return the supported API flag, or raise before inference starts.

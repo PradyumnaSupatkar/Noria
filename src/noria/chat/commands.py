@@ -11,7 +11,7 @@ def _help(*, voice: bool) -> None:
     if voice:
         print(f"Press Enter to record {RECORD_SECONDS} seconds. Responses appear as text.")
     else:
-        print("Type a message to chat. Responses stream from the local model.")
+        print('Type a request or a question, for example "open Notepad". Ask "what can you do?" for the list.')
 
 
 def memory_slash(text: str) -> str | None:

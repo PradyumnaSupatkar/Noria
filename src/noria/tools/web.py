@@ -71,7 +71,7 @@ def normalize_url(value: str) -> str | None:
     return parts.geturl()
 
 
-BROWSER_PARAMETER = {"type": "string", "description": "Browser to use if the user named one, e.g. Chrome; "
+BROWSER_PARAMETER = {"type": "string", "description": "Browser to use if the user named one, e.g. Opera; "
                      "omit for the default browser", "maxLength": 60}
 # Spoken browser names, longest first so "google chrome" wins over "chrome".
 BROWSERS = ("google chrome", "microsoft edge", "mozilla firefox", "brave browser", "opera gx", "tor browser",
@@ -308,7 +308,7 @@ def _search(args: dict, context: ToolContext, steps: int = 1) -> ToolOutcome:
 
 open_url = Tool(
     name="open_url", group="web", tier=SAFE,
-    description="Open a website, e.g. youtube.com, in the default browser or the one the user named.",
+    description="Open a website, e.g. nasa.gov, in the default browser or the one the user named.",
     parameters={"type": "object", "properties": {
         "url": {"type": "string", "description": "Web address", "minLength": 3, "maxLength": 2000},
         "browser": BROWSER_PARAMETER},
@@ -318,12 +318,12 @@ open_url = Tool(
 web_search = Tool(
     name="web_search", group="web", tier=SAFE,
     description=("Search the web and show the results, in the default browser or the one the user named "
-                 "(e.g. 'search for X in Chrome'). Searching never means typing into a browser window. "
+                 "(e.g. 'look X up with Opera'). Searching never means typing into a browser window. "
                  "For spoken facts use look_up."),
     parameters={"type": "object", "properties": {
         "query": {"type": "string", "description": "What to search for", "minLength": 1, "maxLength": 300},
         "site": {"type": "string", "enum": list(SITE_SEARCH),
-                 "description": "Search on this site, e.g. youtube for 'search X on YouTube'; omit for the web"},
+                 "description": "Search on this site, e.g. amazon when they name Amazon; omit for the web"},
         "browser": BROWSER_PARAMETER},
         "required": ["query"]},
     run=_search, check=_check_browser,

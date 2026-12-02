@@ -261,7 +261,7 @@ class TypeTextTests(unittest.TestCase):
         desktop.add_window("Untitled - Notepad", "notepad.exe")
         outcome = type_text.run({"text": "hi", "app": "notepad"}, context(desktop))
         self.assertEqual(outcome.status, "unverified")
-        self.assertIn("not verified", outcome.message)
+        self.assertIn("couldn't check it", outcome.message)
 
     def test_launch_record_for_a_closed_window_is_ignored(self):
         ctx = context()

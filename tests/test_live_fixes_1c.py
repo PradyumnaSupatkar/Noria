@@ -107,7 +107,7 @@ class PlaybackTests(unittest.TestCase):
         self.assertTrue(result.text.startswith("On YouTube I can play, pause"), result.text)
         self.assertIn("like or dislike", result.text)
         general = engine.respond("what actions can you perform?")
-        self.assertIn("open and close apps", general.text)
+        self.assertIn("open apps", general.text)
 
 
 class LatestAndQueryTests(unittest.TestCase):

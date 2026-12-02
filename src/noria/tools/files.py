@@ -499,12 +499,12 @@ find_files = Tool(
     name="find_files", group="files", tier=READ,
     description=("Find files or folders on this PC (Desktop, Documents, Downloads, Pictures, Music, Videos, D:) "
                  "by name (typos are fine), type (kind: pdf, photo, video...) and/or when they were saved (today, "
-                 "latest...). Use for 'where is my budget file', 'find the PDFs I downloaded today'."),
+                 "latest...). Use for 'where did I put the lease', 'which spreadsheets did I save this week'."),
     parameters={"type": "object", "properties": {
         "name": {"type": "string", "maxLength": 200, "description": "part of the file or folder name, as said"},
         "kind": {"type": "string", "enum": list(KINDS)},
         "when": {"type": "string", "enum": list(WHEN)},
-        "folder": {"type": "string", "maxLength": 260, "description": "where to look, e.g. Downloads"}}},
+        "folder": {"type": "string", "maxLength": 260, "description": "where to look, e.g. Pictures"}}},
     run=_find_files)
 
 
@@ -543,9 +543,9 @@ def _list_folder(args: dict, context: ToolContext) -> ToolOutcome:
 
 list_folder = Tool(
     name="list_folder", group="files", tier=READ,
-    description="List what is in one folder, e.g. 'what's in my Downloads folder'.",
+    description="List what is in one folder, e.g. 'show the contents of my Pictures'.",
     parameters={"type": "object", "properties": {
-        "folder": {"type": "string", "maxLength": 260, "description": "e.g. Downloads, Documents\\Taxes, D:\\Books"}}},
+        "folder": {"type": "string", "maxLength": 260, "description": "e.g. Pictures, Music\\Albums"}}},
     run=_list_folder)
 
 
@@ -605,7 +605,7 @@ open_file = Tool(
     name="open_file", group="files", tier=READ,
     description="Open a file with its default app (or a folder in File Explorer), found by name, type or 'this file'.",
     parameters={"type": "object", "properties": {
-        "name": {"type": "string", "maxLength": 200, "description": "the file as said, e.g. budget, the tax pdf, this file"},
+        "name": {"type": "string", "maxLength": 200, "description": "the file as said, e.g. lease, the holiday video, this file"},
         "folder": {"type": "string", "maxLength": 260, "description": "where it is, if said"},
         "kind": {"type": "string", "enum": list(KINDS)},
         "when": {"type": "string", "enum": list(WHEN)}}},
@@ -666,9 +666,9 @@ def _open_folder(args: dict, context: ToolContext) -> ToolOutcome:
 open_folder = Tool(
     name="open_folder", group="files", tier=READ,
     description=("Open a folder in File Explorer (folder), or show where a file is with it selected (name). "
-                 "E.g. 'open my Downloads folder', 'show me where the budget file is'."),
+                 "E.g. 'bring up my Music folder', 'reveal where the lease is'."),
     parameters={"type": "object", "properties": {
-        "folder": {"type": "string", "maxLength": 260, "description": "the folder to open, e.g. Downloads"},
+        "folder": {"type": "string", "maxLength": 260, "description": "the folder to open, e.g. Music"},
         "name": {"type": "string", "maxLength": 200, "description": "a file to show selected in its folder"}}},
     run=_open_folder, check=_open_folder_check)
 
@@ -768,10 +768,10 @@ def _why(exc: Exception, fallback: str) -> str:
 
 create_folder = Tool(
     name="create_folder", group="files", tier=SAFE,
-    description="Create a new folder, e.g. 'make a folder called Taxes in Documents'.",
+    description="Create a new folder, e.g. 'make a folder called Recipes in Music'.",
     parameters={"type": "object", "properties": {
         "name": {"type": "string", "minLength": 1, "maxLength": 200},
-        "folder": {"type": "string", "maxLength": 260, "description": "where to create it, e.g. Documents"}},
+        "folder": {"type": "string", "maxLength": 260, "description": "where to create it, e.g. Music"}},
         "required": ["name"]},
     run=_create_folder, check=_create_folder_check,
     describe=lambda args: f"create the folder {args.get('name', '')}".strip())
@@ -838,10 +838,10 @@ def _create_file(args: dict, context: ToolContext) -> ToolOutcome:
 
 create_file = Tool(
     name="create_file", group="files", tier=SAFE,
-    description="Create a new file (empty, or with the given text), e.g. 'create a file called notes.txt on the Desktop'.",
+    description="Create a new file (empty, or with the given text), e.g. 'create a file called packing.txt in Pictures'.",
     parameters={"type": "object", "properties": {
         "name": {"type": "string", "minLength": 1, "maxLength": 200, "description": "file name; .txt if none"},
-        "folder": {"type": "string", "maxLength": 260, "description": "where to create it, e.g. Desktop"},
+        "folder": {"type": "string", "maxLength": 260, "description": "where to create it, e.g. Pictures"},
         "text": {"type": "string", "maxLength": 4000, "description": "the text to put in it, exactly as the user said"}},
         "required": ["name"]},
     run=_create_file, check=_create_file_check, private_args=("text",),
@@ -914,7 +914,7 @@ def _rename(args: dict, context: ToolContext) -> ToolOutcome:
 
 rename_file = Tool(
     name="rename_file", group="files", tier=SAFE,
-    description="Rename a file or folder, e.g. 'rename budget to budget 2024' (the extension stays unless given).",
+    description="Rename a file or folder, e.g. 'rename lease to old lease' (the extension stays unless given).",
     parameters={"type": "object", "properties": {
         "name": {"type": "string", "maxLength": 200, "description": "the item as said, or 'this file'"},
         "new_name": {"type": "string", "minLength": 1, "maxLength": 200},
@@ -1015,23 +1015,23 @@ def _move_back_step(files, path: str, folder: str):
 
 _TRANSFER_PARAMETERS = {"type": "object", "properties": {
     "name": {"type": "string", "maxLength": 200, "description": "the item as said, 'this file' or 'these files'"},
-    "to": {"type": "string", "minLength": 1, "maxLength": 260, "description": "destination folder, e.g. Documents"},
+    "to": {"type": "string", "minLength": 1, "maxLength": 260, "description": "destination folder, e.g. Pictures"},
     "folder": {"type": "string", "maxLength": 260, "description": "where the item is now, if said"},
     "kind": {"type": "string", "enum": list(KINDS)},
     "when": {"type": "string", "enum": list(WHEN)},
-    "all": {"type": "boolean", "description": "true: every match (e.g. all PDFs in Downloads)"}},
+    "all": {"type": "boolean", "description": "true: every match (e.g. every video in Pictures)"}},
     "required": ["to"]}
 
 move_file = Tool(
     name="move_file", group="files", tier=SAFE,
-    description="Move files or folders to another folder, e.g. 'move the budget file to Documents'.",
+    description="Move files or folders to another folder, e.g. 'move the lease to Pictures'.",
     parameters=_TRANSFER_PARAMETERS, run=_transfer("move_file", "move", "moved"),
     check=_transfer_check("move_file", "move"),
     describe=lambda args: f"move {args.get('name') or 'them'} to {args.get('to', '')}")
 
 copy_file = Tool(
     name="copy_file", group="files", tier=SAFE,
-    description="Copy files or folders to another folder, e.g. 'copy the photos from today to D:\\Backup'.",
+    description="Copy files or folders to another folder, e.g. 'copy this week's videos to D:\\Archive'.",
     parameters=_TRANSFER_PARAMETERS, run=_transfer("copy_file", "copy", "copied"),
     check=_transfer_check("copy_file", "copy"),
     describe=lambda args: f"copy {args.get('name') or 'them'} to {args.get('to', '')}")
@@ -1085,13 +1085,13 @@ def _delete(args: dict, context: ToolContext) -> ToolOutcome:
 delete_file = Tool(
     name="delete_file", group="files", tier=DESTRUCTIVE,
     description=("Delete files or folders by moving them to the Recycle Bin (never permanently; Noria asks twice). "
-                 "E.g. 'delete the old budget file', 'delete these files', 'delete all PDFs in Downloads'."),
+                 "E.g. 'delete the old lease', 'delete every video in Pictures'."),
     parameters={"type": "object", "properties": {
         "name": {"type": "string", "maxLength": 200, "description": "the item as said, 'this file' or 'these files'"},
         "folder": {"type": "string", "maxLength": 260, "description": "where it is, if said"},
         "kind": {"type": "string", "enum": list(KINDS)},
         "when": {"type": "string", "enum": list(WHEN)},
-        "all": {"type": "boolean", "description": "true: every match (e.g. all PDFs in Downloads)"}}},
+        "all": {"type": "boolean", "description": "true: every match (e.g. every video in Pictures)"}}},
     run=_delete, check=_delete_check,
     describe=lambda args: f"delete {args.get('name') or 'them'}")
 
@@ -1124,6 +1124,18 @@ def selection_route(text: str) -> tuple[str, dict] | None:
     if verb == "rename" and to:
         return "rename_file", {"name": "this file", "new_name": to}
     return None
+
+
+# "receipt.pdf downloads -> documents": a move said with an arrow (benchmark: the model opened the file).
+_ARROW_PLACE = r"(?:desktop|documents|downloads|pictures|music|videos|[a-z]:[\\/][^,>]*)"
+_ARROW_ROUTE = re.compile(rf"^\W*(?:move\s+)?(?P<name>[\w .()&'-]{{1,80}}?)\s+(?:from\s+|in\s+)?(?P<folder>{_ARROW_PLACE})\s*"
+                          rf"(?:->|=>|→)\s*(?P<to>{_ARROW_PLACE})\W*$", re.I)
+
+
+def arrow_route(text: str) -> tuple[str, dict] | None:
+    """move_file arguments for "<name> <place> -> <place>", else None; the policy still asks before replacing."""
+    match = _ARROW_ROUTE.match(" ".join(text.split()))
+    return None if match is None else ("move_file", {key: match.group(key).strip() for key in ("name", "folder", "to")})
 
 
 # "open Archive in Documents\NoriaSmokeTest", "open notes.txt in D:\Projects": the item inside that folder, never the

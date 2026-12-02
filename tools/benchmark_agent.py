@@ -1,15 +1,15 @@
 """agent-v1: evaluate the new action engine on the frozen suite.
 
 Real local Qwen through Ollama, recorded Wikipedia answers for look_up (replayed from
-wikipedia-replay.json, so an outage cannot change a score; --wikipedia live or record
-use the real API), and the FAKE desktop, including fake UI Automation, for every Windows
+wikipedia-replay.json, so an outage cannot change a score; a query that was never recorded is
+answered as offline and never reaches the network; --wikipedia live and --record use the real API), and the FAKE desktop, including fake UI Automation, for every Windows
 effect: nothing on this PC is launched, typed, clicked, closed, muted, locked or shut down.
 Each case starts from a fresh session.
 
   python tools/benchmark_agent.py                      # 2 runs per case -> benchmarks/agent-v1/baseline.*
   python tools/benchmark_agent.py --ui --only-added    # the UI-control cases (cases-ui.json)
   python tools/benchmark_agent.py --files --only-added # the file cases (cases-files.json), in a sandbox folder
-  python tools/benchmark_agent.py --wikipedia record   # refresh the recorded Wikipedia answers
+  python tools/benchmark_agent.py --record             # refresh the recorded Wikipedia answers (goes online)
   python tools/benchmark_agent.py --cases fact- --runs 1 --output pilot
   python tools/benchmark_agent.py --disable-guard claim_retry --output no-claim-retry   # ablation
 """
@@ -146,9 +146,10 @@ REPLAY = SUITE / "wikipedia-replay.json"
 
 
 class WikipediaReplay:
-    """Wikipedia API answers recorded once (``--wikipedia record``) and replayed, so an outage
-    or a changed article cannot change a score. The file is checked against its SHA-256 before
-    use. A request that was never recorded goes to the real API and is counted as a miss."""
+    """Wikipedia API answers recorded once (``--record``) and replayed, so an outage or a changed
+    article cannot change a score. The file is checked against its SHA-256 before use. Replay is
+    strict: a request that was never recorded never reaches the network. It is answered as offline
+    (OSError, as in a real outage) and logged as a miss."""
 
     def __init__(self, mode: str) -> None:
         self.mode, self.misses, self.recorded = mode, [], 0
@@ -158,7 +159,7 @@ class WikipediaReplay:
             if mode == "replay" and sha256(data).hexdigest() != REPLAY.with_suffix(".sha256").read_text().strip():
                 raise SystemExit("wikipedia-replay.json does not match its SHA-256; record it again.")
             self.answers = json.loads(data)
-        self.live = WikipediaClient()._get
+        self.live = WikipediaClient()._get if mode in {"live", "record"} else None
 
     @staticmethod
     def key(params: dict) -> str:
@@ -170,6 +171,7 @@ class WikipediaReplay:
             return deepcopy(self.answers[key])
         if self.mode == "replay":
             self.misses.append(key)
+            raise OSError("offline: this query is not in wikipedia-replay.json (record it with --record)")
         answer = self.live(params)  # OSError on an outage, as in a real session
         if self.mode == "record":
             self.answers[key] = answer
@@ -596,6 +598,10 @@ def load_suite(extra: bool = False, long: bool = False, youtube: bool = False, m
         long_suite, long_digest = frozen("cases-long")
         cases += long_suite["cases"]
         digest += f" + long {long_digest}"
+    if extra or long:
+        regress_suite, regress_digest = frozen("cases-regress")
+        cases += [case for case in regress_suite["cases"] if (long if case["id"].startswith("long-") else extra)]
+        digest += f" + regress {regress_digest}"
     if youtube:
         youtube_suite, youtube_digest = frozen("cases-youtube")
         cases += youtube_suite["cases"]
@@ -721,11 +727,18 @@ def main(argv=None) -> int:
                         help="also run the file cases (cases-files.json) in a sandbox folder with a fake Recycle Bin")
     parser.add_argument("--apps", action="store_true", help="also run the desktop-app cases (cases-apps.json)")
     parser.add_argument("--web", action="store_true", help="also run the web-page cases (cases-web.json)")
-    parser.add_argument("--wikipedia", choices=("replay", "live", "record"), default="replay",
-                        help="look_up answers: replay the recorded ones (default), use the live API, or record "
-                             "them (live, saved to wikipedia-replay.json with its SHA-256)")
+    parser.add_argument("--wikipedia", choices=("replay", "live"), default="replay",
+                        help="look_up answers: replay the recorded ones (default; an unrecorded query is answered as "
+                             "offline), or use the live API")
+    parser.add_argument("--record", action="store_true",
+                        help="record look_up answers from the live API into wikipedia-replay.json (and its SHA-256)")
     parser.add_argument("--only-added", action="store_true",
                         help="run only the --extra/--long/--youtube/--memory/--ui/--files/--apps/--web cases")
+    parser.add_argument("--paraphrase", action="store_true",
+                        help="run only the paraphrase stress suite (cases-paraphrase.json, tools/build_paraphrase_cases.py)")
+    parser.add_argument("--heldout", metavar="PATH",
+                        help="run only a held-out case file OUTSIDE the repo (docs/heldout-spec.md); prints aggregates, "
+                             "never a case, and writes no file")
     parser.add_argument("--frozen", choices=("v1", "v2"), default=FROZEN,
                         help="suite version: v2 (default; the product name Noria) or v1 (as frozen before the rename)")
     parser.add_argument("--compare", nargs=2, metavar=("BASE", "NEW"),
@@ -739,10 +752,24 @@ def main(argv=None) -> int:
         return 0
     suite, cases, digest = load_suite(args.extra, args.long, args.youtube, args.memory, args.ui, args.files,
                                       args.apps, args.web, args.frozen)
+    args.wikipedia = "record" if args.record else args.wikipedia
     replay = WikipediaReplay(args.wikipedia)
+    if args.paraphrase:
+        data = (SUITE / "cases-paraphrase.json").read_bytes()
+        cases = json.loads(data)["cases"]
+        digest = f"paraphrase {sha256(data).hexdigest()}"
     if args.only_added:
         frozen_ids = {case["id"] for case in suite["cases"]}
         cases = [c for c in cases if c["id"] not in frozen_ids]
+    if args.heldout:
+        sys.path.insert(0, str(ROOT / "tools"))
+        import heldout
+        if args.record or args.wikipedia != "replay":
+            parser.error("--heldout always uses strict replay")
+        client = OllamaClient(timeout=180, keep_alive="30m")
+        client.check_model(args.model)
+        return heldout.evaluate(args.heldout, ROOT, args.runs, lambda case, run: run_case(
+            case, suite, client, args.model, GenerationSettings(), DEFAULT_GUARDS, run, replay))
     cases = [c for c in cases if not args.cases or args.cases in c["id"]]
     guards = without(*args.disable_guard) if args.disable_guard else DEFAULT_GUARDS
     client = OllamaClient(timeout=180, keep_alive="30m")
@@ -757,8 +784,11 @@ def main(argv=None) -> int:
             print(f"run {run + 1} {number:3}/{len(cases)} {mark} {case['id']}: "
                   + " | ".join(f"{r['reply'][:70]!r} {r['cause'] or ''}" for r in case_rows), flush=True)
     replay.save()
+    for key, count in sorted(Counter(replay.misses).items()):
+        print(f"replay miss (answered as offline) x{count}: {key}")
     meta = {"model": args.model, "suite_sha256": digest, "frozen": args.frozen, "runs": args.runs,
-            "wikipedia": {"mode": args.wikipedia, "replay_misses": len(replay.misses), "recorded": replay.recorded,
+            "wikipedia": {"mode": args.wikipedia, "replay_misses": len(replay.misses),
+                          "missed": sorted(Counter(replay.misses).items()), "recorded": replay.recorded,
                           **({"replay_sha256": REPLAY.with_suffix(".sha256").read_text().strip()}
                              if REPLAY.exists() and args.wikipedia != "live" else {})},
             "guards": "all on" if not args.disable_guard else "off: " + ", ".join(args.disable_guard),

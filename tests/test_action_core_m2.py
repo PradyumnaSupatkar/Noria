@@ -199,7 +199,7 @@ class BrightnessAndMediaTests(unittest.TestCase):
 
     def test_pause_only_pauses_when_something_plays(self):
         playing = FakeDesktop(playback="playing")
-        self.assertEqual(media.run({"action": "pause"}, context(playing)).done, "paused the playback")
+        self.assertEqual(media.run({"action": "pause"}, context(playing)).done, "paused")
         self.assertEqual(playing.media, ["play_pause"])
         for state in ("paused", "stopped", "none"):
             desktop = FakeDesktop(playback=state)
@@ -209,7 +209,7 @@ class BrightnessAndMediaTests(unittest.TestCase):
 
     def test_play_only_resumes_when_paused(self):
         paused = FakeDesktop(playback="paused")
-        self.assertEqual(media.run({"action": "play"}, context(paused)).done, "resumed the playback")
+        self.assertEqual(media.run({"action": "play"}, context(paused)).done, "resumed")
         self.assertEqual(paused.media, ["play_pause"])
         playing = FakeDesktop(playback="playing")
         self.assertIn("already playing", media.run({"action": "play"}, context(playing)).message)

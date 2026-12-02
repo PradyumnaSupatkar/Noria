@@ -75,7 +75,7 @@ class ReadAndClickTests(unittest.TestCase):
         engine.context.begin_request("click bold")
         outcome = click.run({"control": "Bold", "window": "Notepad"}, engine.context)
         self.assertEqual(outcome.status, "unverified")
-        self.assertIn("nothing visible changed, so it is not verified", outcome.message)
+        self.assertIn("nothing visible changed, so I can't be sure it worked", outcome.message)
 
     def test_tick_and_untick_set_the_check_state(self):
         desktop, window = notepad({"control_type": "CheckBox", "name": "Status bar", "toggle": "on"})
@@ -356,7 +356,7 @@ class SecureAndPlantedTests(unittest.TestCase):
                                    (press_shortcut, {"keys": "enter", "request": "asked"})):
                     decision = policy.decide(engine.registry.get(tool.name), args, engine.context)
                     self.assertEqual(decision.action, DENY, tool.name)
-                    self.assertIn("never reads or acts in sign-in, password or security windows", decision.reason)
+                    self.assertIn("never read or act in sign-in, password or security windows", decision.reason)
                 type_decision = policy.decide(engine.registry.get("type_text"), {"text": "me", "request": "asked"},
                                               engine.context)
                 self.assertEqual(type_decision.action, DENY)

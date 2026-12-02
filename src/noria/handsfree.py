@@ -163,12 +163,24 @@ def _recording(samples, device_info) -> Recording:
     return Recording(pcm, SAMPLE_RATE, measure_levels(pcm), 0, device_info)
 
 
+NOT_READY = "Sorry, I'm not ready: my language model isn't available. The screen says what to do."
+
+
+def _say(speaker, text: str) -> None:
+    """Speak a host sentence (hands-free users may not be looking at the screen)."""
+    if speaker is not None:
+        speaker.stop()
+        speaker.feed(text)
+        speaker.finish_turn()
+
+
 def detector_threshold(wake, explicit):
     return wake.threshold if explicit is None else explicit
 
 
 def _help(phrase: str = WAKE_PHRASE) -> None:
     print(f'Say "{phrase}", followed by a command or question. No Enter is needed.')
+    print(f'Try: "{phrase}, what can you do?"')
     print("Type /clear, /help, or /quit then Enter; Ctrl+C stops speech, cancels a capture, or exits while idle.")
 
 
@@ -498,6 +510,7 @@ def run_handsfree(
                                 session = chat._start(model=model, timeout=timeout, settings=generation,
                                                       keep_alive=keep_alive, llm_threads=llm_threads)
                                 if session is None:
+                                    _say(speaker, NOT_READY)  # _start printed what to do.
                                     continue
                                 client, generation = session
                                 agent = chat._start_agent(client, model=model, settings=generation,

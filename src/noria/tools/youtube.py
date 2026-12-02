@@ -272,8 +272,8 @@ def _fallback_search(query: str, context: ToolContext) -> ToolOutcome:
     outcome = _search({"query": query, "site": "youtube"}, context)
     if not outcome.succeeded:
         return outcome
-    return ToolOutcome(outcome.status, "The Noria browser extension is not connected, so the YouTube search was opened "
-                       "in the browser instead. " + outcome.message, done=outcome.done, data=outcome.data)
+    return ToolOutcome(outcome.status, "The Noria browser extension isn't connected ('noria setup-browser' sets it up), so "
+                       "I opened the YouTube search in the browser instead. " + outcome.message, done=outcome.done, data=outcome.data)
 
 
 def _fallback_latest(query: str, context: ToolContext) -> ToolOutcome:
@@ -428,11 +428,11 @@ youtube = Tool(
         "action": {"type": "string", "enum": list(ACTIONS)},
         "seconds": {"type": "integer", "minimum": -36000, "maximum": 36000,
                     "description": "seek: move by this many seconds (negative = back)"},
-        "to": {"type": "string", "maxLength": 10, "description": "seek: go to this time, e.g. 1:30"},
+        "to": {"type": "string", "maxLength": 10, "description": "seek: go to this time, e.g. 12:05"},
         "percent": {"type": "number", "minimum": 0, "maximum": 100, "description": "seek: go to this point (%)"},
         "on": {"type": "boolean", "description": "fullscreen/captions/mute: true = on (default), false = off"},
-        "rate": {"type": "number", "minimum": 0.25, "maximum": 2, "description": "speed, e.g. 1.5"},
-        "quality": {"type": "string", "maxLength": 10, "description": "quality, e.g. 1080p, 720p or auto"},
+        "rate": {"type": "number", "minimum": 0.25, "maximum": 2, "description": "speed, e.g. 1.25"},
+        "quality": {"type": "string", "maxLength": 10, "description": "quality, e.g. 480p, 1440p or auto"},
         "level": {"type": "integer", "minimum": 0, "maximum": 100, "description": "volume level"},
         "query": {"type": "string", "minLength": 1, "maxLength": 300, "description": "search: what to search for"},
         "n": {"type": "integer", "minimum": 1, "maximum": 20, "description": "play_result: 1 = first video"},
@@ -445,7 +445,7 @@ youtube = Tool(
 def _latest_check(args: dict, context):
     if latest_request(getattr(context, "request", "") or "") is None:
         # Only the user's own "play the latest X" (benchmark: "watch this video in 4k" became a latest search).
-        return deny("Only for 'play the latest/newest X'; that is not what the user asked.")
+        return deny("You didn't ask for the newest video.")
     return None
 
 
@@ -471,8 +471,8 @@ def _latest_run(args: dict, context: ToolContext) -> ToolOutcome:
 
 youtube_latest = Tool(
     name="youtube_latest", group="latest", tier=SAFE,
-    description=("Play the newest YouTube upload of a channel or show, by upload date: 'play the latest sidemen "
-                 "sunday', 'play the newest video from Veritasium'."),
+    description=("Play the newest YouTube upload of a channel or show, by upload date: 'put on the newest "
+                 "Kurzgesagt upload'."),
     parameters={"type": "object", "properties": {
         "query": {"type": "string", "minLength": 1, "maxLength": 300, "description": "the channel or show"}},
         "required": ["query"]},

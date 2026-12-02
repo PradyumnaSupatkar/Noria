@@ -33,7 +33,7 @@ MAX_SHOWN = 40          # Controls listed by read_window
 MAX_NEW = 8             # Newly shown controls named after a click
 MAX_SET_TEXT = 2000
 CLICK_ACTIONS = ("toggle", "invoke", "select", "expand", "collapse")
-SECURE_REASON = ("Noria never reads or acts in sign-in, password or security windows (User Account Control, "
+SECURE_REASON = ("I never read or act in sign-in, password or security windows (User Account Control, "
                  "Windows Security, credential prompts, password managers). Please do this one yourself.")
 SECURE_PROCESSES = frozenset({
     "consent.exe", "credentialuibroker.exe", "logonui.exe", "lockapp.exe", "sechealthui.exe",
@@ -316,11 +316,11 @@ def bring_forward(context: ToolContext, window: Window) -> Window | str:
     front = desktop.foreground()
     if front is None or front.handle != current.handle:
         if not desktop.focus(current.handle):
-            return f"Windows did not let Noria bring {label(current)} to the front, so nothing was done."
+            return f"Windows didn't let me bring {label(current)} to the front, so I did nothing."
         moved = True
     front = desktop.foreground()
     if front is None or front.handle != current.handle:
-        return f"Windows did not let Noria bring {label(current)} to the front, so nothing was done."
+        return f"Windows didn't let me bring {label(current)} to the front, so I did nothing."
     if moved:
         desktop.sleep(.4)  # Let it redraw so UI Automation shows its controls.
     return next((w for w in desktop.windows() if w.handle == current.handle), current)
@@ -570,9 +570,9 @@ def _changes(before: UiRead, after: UiRead | str | None, row: dict, state: dict,
     return notes
 
 
-_FAILED = {"stale": "it changed before Noria could use it", "stale_window": "the window closed or changed",
+_FAILED = {"stale": "it changed before I could use it", "stale_window": "the window closed or changed",
            "disabled": "it is greyed out (disabled)", "unsupported": "it does not support that",
-           "denied": "Noria never acts on password fields", "offscreen": "it is off screen",
+           "denied": "I never act on password fields", "offscreen": "it is off screen",
            "timeout": "the window did not answer in time", "unavailable": "UI Automation is unavailable"}
 
 
@@ -763,8 +763,8 @@ def _click(args: dict, context: ToolContext) -> ToolOutcome:
         return ToolOutcome("ok", f"{name} in {window} was already {args['state']}.", done=f"left {name} {args['state']}")
     data = {"window": target.window.title, "untrusted_page_data": True}
     if not notes:
-        return ToolOutcome("unverified", f"Clicked {name} in {window}, but nothing visible changed, so it is not "
-                                         "verified.", done=f"clicked {name} in {window}", data=data)
+        return ToolOutcome("unverified", f"Clicked {name} in {window}, but nothing visible changed, so I can't be "
+                                         "sure it worked.", done=f"clicked {name} in {window}", data=data)
     return ToolOutcome("ok", f"Clicked {name} in {window}. " + " ".join(notes), done=f"clicked {name} in {window}",
                        data=data)
 
@@ -774,7 +774,7 @@ click = Tool(
     description=("Click a button, menu, tab, link, check box or list item in an open window, by its name (and role, "
                  "or its id from read_window). Without a window, the app window in front."),
     parameters={"type": "object", "properties": {
-        "control": {"type": "string", "description": "The control's name as shown, e.g. Save, Format, Font",
+        "control": {"type": "string", "description": "The control's name as shown, e.g. Apply, Insert, Zoom",
                     "minLength": 1, "maxLength": 100},
         "window": {"type": "string", "description": "App name or window title (optional)", "maxLength": 100},
         "role": {"type": "string", "description": "button, menu, tab, link, check box, option (optional)",
@@ -809,12 +809,12 @@ def _field_check(args: dict, context: ToolContext):
     if any((ord(c) < 32 and c not in "\t\r\n") or ord(c) == 127 for c in text):
         return deny("The text contains control characters.")
     if _SECRET_FIELD.search(args["field"]):
-        return deny("Noria never types passwords, PINs or security codes. Please type it yourself.")
+        return deny("I never type passwords, PINs or security codes. Please type it yourself.")
     target = _field_target(args, context)
     if target.decision is not None:
         return target.decision
     if target.row is not None and _SECRET_FIELD.search(target.row["name"]):
-        return deny("Noria never types passwords, PINs or security codes. Please type it yourself.")
+        return deny("I never type passwords, PINs or security codes. Please type it yourself.")
     return None
 
 
@@ -843,10 +843,10 @@ def _set_field(args: dict, context: ToolContext) -> ToolOutcome:
     # Fallback: focus the field and type at a steady pace, then read it back.
     front = desktop.foreground()
     if (front is None or front.handle != target.window.handle) and not desktop.focus(target.window.handle):
-        return ToolOutcome("failed", f"Could not bring {window} to the front, so nothing was typed.")
+        return ToolOutcome("failed", f"I couldn't bring {window} to the front, so nothing was typed.")
     focused = desktop.act_control(target.window.handle, row["key"], "focus")
     if not isinstance(focused, dict) or focused.get("status") != "ok":
-        return ToolOutcome("failed", f"Could not put the cursor in {field}, so nothing was typed.")
+        return ToolOutcome("failed", f"I couldn't put the cursor in {field}, so nothing was typed.")
     try:
         desktop.press_keys(target.window.handle, ("ctrl", "a"))  # Replace what the field held.
     except (NotImplementedError, KeyError, OSError):
@@ -858,7 +858,7 @@ def _set_field(args: dict, context: ToolContext) -> ToolOutcome:
                            data={"partial_effect": True} if typed else {})
     readback = desktop.read_focused_text()
     if readback is None:
-        return ToolOutcome("unverified", f"Typed the text into {field} in {window} (not verified).", done=done)
+        return ToolOutcome("unverified", f"Typed the text into {field} in {window}, but I couldn't check it.", done=done)
     if not _same_text(readback, text):
         return ToolOutcome("failed", f"The text did not arrive correctly in {field}; please check it.",
                            data={"window": window, "partial_effect": True})
@@ -869,7 +869,7 @@ set_field = Tool(
     name="set_field", group="ui", tier=SAFE, private_args=("text",),
     description="Put text in a named field (text box, search box, combo box) of an open window, replacing what it held.",
     parameters={"type": "object", "properties": {
-        "field": {"type": "string", "description": "The field's label, e.g. Search, Subject, File name",
+        "field": {"type": "string", "description": "The field's label, e.g. Title, City",
                   "minLength": 1, "maxLength": 100},
         "text": {"type": "string", "description": "Exactly the text to put in", "minLength": 1,
                  "maxLength": MAX_SET_TEXT},
@@ -1030,18 +1030,18 @@ def _keys_check(args: dict, context: ToolContext):
     keys = parse_shortcut(args["keys"])
     combo = "+".join(keys) if keys else ""
     if keys and "win" in keys:
-        return deny("Noria never presses Windows-key shortcuts (such as Win+R).")
+        return deny("I never press Windows-key shortcuts (such as Win+R).")
     if keys and {"ctrl", "alt"} <= set(keys) and keys[-1] in {"delete", "end"}:
-        return deny("Noria never presses Ctrl+Alt+Del.")
+        return deny("I never press Ctrl+Alt+Del.")
     window = _shortcut_window(args, context)
     from .appcmd import APP_SHORTCUTS
     app_keys = APP_SHORTCUTS.get(window.process.casefold(), frozenset()) if window is not None else frozenset()
     if not keys or (combo not in SHORTCUTS and combo not in app_keys):
-        return deny(f"{args['keys']} is not a shortcut Noria presses. It presses common ones such as Ctrl+S, Ctrl+Z, "
+        return deny(f"{args['keys']} is not a shortcut I press. I press common ones such as Ctrl+S, Ctrl+Z, "
                     "Ctrl+F, Ctrl+T, Escape, Tab and the arrow keys, and a few documented ones per app (VS Code's "
                     "Ctrl+Shift+P).")
     if args.get("window") and any(context.desktop.is_terminal(w) for w in find_windows(context.desktop, args["window"])):
-        return deny("Noria does not press shortcuts in terminals or the window it is running in.")
+        return deny("I don't press shortcuts in terminals or the window I'm running in.")
     if window is None:
         if args.get("window") or requested_app(context):
             return None  # The app is opened first when the shortcut runs.
@@ -1049,7 +1049,7 @@ def _keys_check(args: dict, context: ToolContext):
     if secure_window(window):
         return deny(SECURE_REASON)
     if context.desktop.is_terminal(window):
-        return deny("Noria does not press shortcuts in terminals or the window it is running in.")
+        return deny("I don't press shortcuts in terminals or the window I'm running in.")
     if combo in _ASK_KEYS:
         return ask(f"Press {_ASK_KEYS[combo]} in {label(window)}? It may send or submit something. Say yes or no.")
     return None
@@ -1084,11 +1084,11 @@ def _press(args: dict, context: ToolContext) -> ToolOutcome:
     after = _read(context, window) if window.handle in windows_after else None
     done = f"pressed {pretty} in {name}"
     if isinstance(before, str):
-        return ToolOutcome("unverified", f"Pressed {pretty} in {name} (not verified).", done=done)
+        return ToolOutcome("unverified", f"Pressed {pretty} in {name}, but I couldn't check the result.", done=done)
     notes = _changes(before, after, {"name": "", "role": ""}, {}, windows_before, windows_after)
     if not notes:
-        return ToolOutcome("unverified", f"Pressed {pretty} in {name}, but nothing visible changed, so it is not "
-                                         "verified.", done=done)
+        return ToolOutcome("unverified", f"Pressed {pretty} in {name}, but nothing visible changed, so I can't be "
+                                         "sure it worked.", done=done)
     return ToolOutcome("ok", f"Pressed {pretty} in {name}. " + " ".join(notes), done=done,
                        data={"window": window.title, "untrusted_page_data": True})
 
@@ -1098,7 +1098,7 @@ press_shortcut = Tool(
     description=("Press a common keyboard shortcut in an open window, e.g. ctrl+s, ctrl+z, ctrl+f, ctrl+t, escape, "
                  "tab, page down. Without a window, the app window in front."),
     parameters={"type": "object", "properties": {
-        "keys": {"type": "string", "description": "The shortcut, e.g. ctrl+s", "minLength": 1, "maxLength": 40},
+        "keys": {"type": "string", "description": "The shortcut, e.g. ctrl+f", "minLength": 1, "maxLength": 40},
         "window": {"type": "string", "description": "App name or window title (optional)", "maxLength": 100},
         "request": {"type": "string", "enum": ["asked", "unsure"],
                     "description": ("asked: the user directly asked for this action now. unsure: it is only a hint, "

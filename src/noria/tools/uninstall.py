@@ -88,7 +88,7 @@ def _listed(context: ToolContext, window, app: str) -> str:
 
 uninstall_app = Tool(
     name="uninstall_app", group="uninstall", tier=SAFE,
-    description=("For 'uninstall X' / 'remove the program X': open Settings > Installed apps filtered to X so the "
+    description=("When the user wants a program removed: open Settings > Installed apps filtered to X so the "
                  "user can uninstall it there. It never uninstalls by itself."),
     parameters={"type": "object", "properties": {"app": {"type": "string", "minLength": 1, "maxLength": 100}},
                 "required": ["app"]},

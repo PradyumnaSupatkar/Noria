@@ -82,7 +82,7 @@ class BringForwardTests(unittest.TestCase):
         outcome = press_shortcut.run({"keys": "ctrl+s", "window": "Notepad"}, engine.context)
         self.assertEqual(outcome.status, "failed")
         self.assertIn("could not bring Notepad to the front".casefold(), outcome.message.casefold().replace(
-            "windows did not let noria bring", "could not bring"))
+            "windows didn't let me bring", "could not bring"))
         self.assertEqual(desktop.ui_effects, [])
         self.assertEqual(bring_forward(engine.context, desktop.window(handles["Untitled - Notepad"]))[:7], "Windows")
 

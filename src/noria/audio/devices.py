@@ -45,11 +45,13 @@ def resolve_input_device(index: int | None = None) -> DeviceInfo:
     for device in list_devices(include_output=True):
         if (index is None and device.is_default_input) or index == device.index:
             if device.input_channels < 1:
-                raise AudioError(f"Device {device.index} has no microphone input channels.")
+                raise AudioError(f"Device {device.index} ({device.name}) is not a microphone. Run 'noria devices' and "
+                                 "pick one with '--device ID'.")
             return device
     if index is None:
         raise AudioError(
-            "No default input device is available. Connect a microphone, run "
-            "'noria devices', and select one with '--device ID'."
+            "No microphone was found (Windows has no default input device). Connect one and start again, or run "
+            "'noria devices' and pick one with '--device ID'. Until then, 'noria chat' works by typing."
         )
-    raise AudioError(f"Input device {index} was not found. Run 'noria devices' for current IDs.")
+    raise AudioError(f"Input device {index} was not found. Run 'noria devices' for the current IDs, or leave out '--device' "
+                     "to use the default microphone.")

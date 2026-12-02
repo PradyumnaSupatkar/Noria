@@ -96,7 +96,7 @@ def _cap(text: str) -> str:
 def _check(args: dict, context: ToolContext):
     app = find_app(args.get("app", ""))
     if app is None:
-        return deny(f"Noria has no commands for {args.get('app')}; use click or press_shortcut for it.")
+        return deny(f"I have no commands for {args.get('app')}; use click or press_shortcut for it.")
     if find_command(app, args.get("command", "")) is None:
         return clarify(f"What should I do in {app.name}? I can: {', '.join(app.commands)}.")
     return None

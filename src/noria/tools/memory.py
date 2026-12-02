@@ -82,7 +82,7 @@ def _remember(args: dict, context: ToolContext) -> ToolOutcome:
     if args.get("kind") == "browser":
         pairs = browser_preferences(request)
         if not pairs:
-            return ToolOutcome("failed", "The user's words name no site-and-browser preference, so nothing was saved.")
+            return ToolOutcome("failed", "You didn't name a site and a browser, so I saved nothing.")
         phrases = []
         for site, browser in pairs:
             why = refusal(f"{site.removesuffix('.com')} {browser}", request, dictated)
@@ -195,20 +195,20 @@ def _recall_review(reply: str, outcome: ToolOutcome) -> str | None:
 remember = Tool(
     name="remember", group="memory", tier=lambda args, context: SAFE,
     description=("Save something lasting the user just said about themselves or how they want things done, e.g. "
-                 "'my projects are in D:\\Projects' (kind fact, text: a short sentence) or 'always open YouTube in "
-                 "Brave and Chrome for anything else' (kind browser). Call it whenever the user states a lasting "
-                 "preference or fact ('from now on', 'always', 'my X is Y'). Never for passwords or private details."),
+                 "'my bike is a blue Trek' (kind fact, text: a short sentence) or 'use Opera for Reddit and "
+                 "Firefox for the rest' (kind browser). Call it whenever the user states a lasting "
+                 "preference or fact (words like 'from now on' or 'always'). Never for passwords or private details."),
     parameters={"type": "object", "properties": {
         "kind": {"type": "string", "enum": ["fact", "browser"]},
         "text": {"type": "string", "maxLength": 300, "description": "fact: one short sentence, in the user's words"},
-        "site": {"type": "string", "maxLength": 60, "description": "browser: the site, e.g. youtube.com"},
-        "browser": {"type": "string", "maxLength": 40, "description": "browser: e.g. Brave"}},
+        "site": {"type": "string", "maxLength": 60, "description": "browser: the site, e.g. reddit.com"},
+        "browser": {"type": "string", "maxLength": 40, "description": "browser: e.g. Opera"}},
         "required": ["kind"]},
     run=_remember, describe=lambda args: "remember that")
 
 forget = Tool(
     name="forget", group="memory", tier=_forget_tier,
-    description=("Forget something Noria remembered: target 'last' (the most recent, for 'forget that'), an id, a few "
+    description=("Forget something Noria remembered: target 'last' (the most recent), an id, a few "
                  "words of it, or 'all' (Noria asks first)."),
     parameters={"type": "object", "properties": {
         "target": {"type": "string", "maxLength": 100, "description": "last, all, an id, or words of the memory"}},

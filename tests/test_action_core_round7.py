@@ -140,7 +140,7 @@ class DeadConfirmationTests(unittest.TestCase):
         engine, desktop, _model = make_engine(vague, vague)
         result = engine.respond("put the pc to sleep")
         self.assertNotIn("yes or no", result.text.casefold())
-        self.assertEqual(result.text, "Sorry, I didn't manage to do that.")
+        self.assertEqual(result.text, "Sorry, I couldn't do that.")
         self.assertIsNone(engine.pending)
         self.assertEqual(engine.respond("yes").text, "There's nothing waiting for a yes.")
         self.assertEqual(desktop.power, [])

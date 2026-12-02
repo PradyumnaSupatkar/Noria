@@ -64,7 +64,7 @@ def _collapse(word: str) -> str:
     return re.sub(r"(.)\1+", r"\1", word)
 
 
-def _one_edit(a: str, b: str) -> bool:
+def one_edit(a: str, b: str) -> bool:
     """Within one insertion, deletion, substitution or swap of neighbours."""
     if a == b:
         return True
@@ -86,9 +86,9 @@ def _fuzzy(word: str) -> str | None:
     word = _collapse(word)
     if word in ("ok", "okay", "okey"):
         return "yes"
-    if word.startswith("y") and len(word) >= 2 and any(_one_edit(word, yes) for yes in _YES_WORDS):
+    if word.startswith("y") and len(word) >= 2 and any(one_edit(word, yes) for yes in _YES_WORDS):
         return "yes"
-    if word.startswith("n") and any(_one_edit(word, no) for no in _NO_WORDS):
+    if word.startswith("n") and any(one_edit(word, no) for no in _NO_WORDS):
         return "no"
     return None
 

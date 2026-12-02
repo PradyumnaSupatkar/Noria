@@ -188,12 +188,12 @@ def _run(args: dict, context: ToolContext) -> ToolOutcome:
 
 edit_line = Tool(
     name="edit_line", group="files", tier=SAFE,
-    description=("Add a few characters (e.g. a semicolon) at the end of one line of a text file, in VS Code, then "
-                 "save and check it on disk. E.g. 'add a semicolon at the end of line 62 of main.c'."),
+    description=("Add a few characters (e.g. a bracket) at the end of one line of a text file, in VS Code, then "
+                 "save and check it on disk. E.g. 'put a comma at the end of line 8 of app.js'."),
     parameters={"type": "object", "properties": {
         "file": {"type": "string", "minLength": 1, "maxLength": 260},
         "line": {"type": "integer", "minimum": 1, "maximum": 1000000},
-        "add": {"type": "string", "minLength": 1, "maxLength": 20, "description": "the characters to add, e.g. ;"},
+        "add": {"type": "string", "minLength": 1, "maxLength": 20, "description": "the characters to add, e.g. )"},
         "folder": {"type": "string", "maxLength": 260, "description": "the project folder, if said"}},
         "required": ["file", "line", "add"]},
     run=_run, check=_check,
