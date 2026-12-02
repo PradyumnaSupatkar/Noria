@@ -43,14 +43,15 @@ class Decision:
         return bool(self.verb)
 
 
-# -- risky controls (UI Automation clicks) -----------------------------------------------------
+# -- risky controls (window controls and web-page links and buttons: one list for both) -----
 # A control whose name holds one of these words (whole words, any case or punctuation: "Send now",
 # "Buy now!", "SIGN-OUT") asks once before it is clicked.
 ASK_ONCE_WORDS = (
     "send", "resend", "send now", "remove", "buy", "buy now", "pay", "pay now", "purchase", "checkout", "check out",
     "place order", "order now", "install", "reinstall", "install now", "format", "reset", "factory reset",
     "sign out", "signout", "sign off", "log out", "logout", "log off", "submit", "post", "publish", "allow",
-    "grant", "approve", "authorize", "authorise", "accept",
+    "grant", "approve", "authorize", "authorise", "accept", "order", "subscribe", "sign in", "signin", "log in", "login",
+    "sign up", "signup", "register", "create account", "agree", "download", "confirm",
 )
 # These ask twice: a yes, then the explicit phrase "yes, delete it" / "yes, uninstall it".
 ASK_TWICE_WORDS = {
@@ -59,6 +60,9 @@ ASK_TWICE_WORDS = {
     "wipe": "delete", "empty recycle bin": "delete", "empty the recycle bin": "delete", "empty bin": "delete",
     "empty trash": "delete", "uninstall": "uninstall", "uninstall now": "uninstall", "remove program": "uninstall",
     "remove app": "uninstall",
+    "delete account": "delete", "remove account": "delete", "close account": "delete",
+    "cancel subscription": "unsubscribe", "cancel my subscription": "unsubscribe", "end subscription": "unsubscribe",
+    "cancel membership": "unsubscribe", "unsubscribe": "unsubscribe",
 }
 _RISK_WORDS = re.compile(r"[^\w\s]+")
 
@@ -74,7 +78,7 @@ def _has_phrase(words: str, phrase: str) -> bool:
 
 
 def control_risk(name: str) -> tuple[int, str]:
-    """(tier, verb) for clicking a control with this name: (3, "delete"|"uninstall") asks twice,
+    """(tier, verb) for clicking a control with this name: (3, "delete"|"uninstall"|"unsubscribe") asks twice,
     (2, "") asks once, (1, "") just runs. Decided here, never by the model."""
     words = control_words(name)
     joined = words.replace(" ", "")

@@ -692,7 +692,7 @@ def _twice_target(row: dict, window: Window) -> str:
     if "recycle bin" in words or words in {"empty bin", "empty trash"}:
         return "everything in the Recycle Bin"
     shown = " ".join(re.sub(r"[^\w\s.'-]+", " ", row["name"].replace("&", "")).split())
-    rest = re.sub(r"\b(?:delete|permanently|forever|all|uninstall|remove|erase|wipe|now|program|app)\b", " ", shown,
+    rest = re.sub(r"\b(?:delete|permanently|forever|all|uninstall|remove|erase|wipe|unsubscribe|now|program|app)\b", " ", shown,
                   flags=re.I)
     rest = " ".join(rest.split())
     return f"{rest} in {label(window)}" if rest else f"the selected item in {label(window)}"
