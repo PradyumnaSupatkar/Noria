@@ -72,3 +72,17 @@ Desktop.ini
 # still never commit bytecode.
 **/__pycache__/
 *.py[cod]
+
+# Model packages or interrupted downloads copied outside the cache
+*.gguf
+*.onnx.data
+*.whl
+*.part
+
+# Local exports of per-user calibration and bridge state
+/wake-live/
+/browser-bridge/
+
+# Private audit artifacts accidentally copied to the checkout root
+/gitleaks.json
+/mailmap.txt

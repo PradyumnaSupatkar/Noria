@@ -1,0 +1,11 @@
+Noria
+
+Noria's source code is licensed under the Apache License, Version 2.0.
+Source project: https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant
+
+Noria's default speech recognizer uses NVIDIA's Parakeet TDT 0.6B v3, distributed separately under Creative Commons Attribution 4.0 International. The sherpa-onnx export converts the model to ONNX and quantizes weights to int8.
+Original model: https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
+Export: https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/tree/ed5d745623472f97cfc2e6c2916ee248798fc5a8
+License: https://creativecommons.org/licenses/by/4.0/
+
+The source release contains Noria’s engine, extension and project assets. Users obtain models, wheels and audio libraries separately. See THIRD_PARTY_LICENSES.md for their publishers, terms and distribution boundaries.
