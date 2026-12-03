@@ -1,4 +1,6 @@
-# Noria
+<p align="center">
+  <img src="github.noria.png" alt="Noria" width="600">
+</p>
 
 **A private, hands-free AI assistant for Windows that runs entirely on your own PC, including mid-range laptops.**
 
