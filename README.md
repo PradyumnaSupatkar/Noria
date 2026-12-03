@@ -2,124 +2,716 @@
   <img src="github-bg.noria.png" alt="Noria" width="600">
 </p>
 
-# Noria
+<h1 align="center">Noria</h1>
 
-[![tests](https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant/actions/workflows/tests.yml/badge.svg)](https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant/actions/workflows/tests.yml)
+<p align="center">
+  <strong>Your computer. Your AI. Your control.</strong>
+</p>
 
-Noria is a Windows command-line assistant. Type a request, press Enter to speak, or say “Hey Noria”. Speech recognition runs on the PC and chat uses a local Ollama service. Noria can act on windows, files and browser pages. Some actions contact external services.
+<p align="center">
+  A local-first, open-source AI voice assistant for Windows.
+</p>
 
-The v0.9.0 release candidate is a source-only developer preview.
+<p align="center">
+  <a href="https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant/releases/latest">
+    <img src="https://img.shields.io/github/v/release/PradyumnaSupatkar/Noria-AI-Voice-Assistant?style=flat-square&color=blue" alt="Release">
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square" alt="License">
+  </a>
+  <a href="https://www.python.org/downloads/">
+    <img src="https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python">
+  </a>
+  <img src="https://img.shields.io/badge/Platform-Windows-0078D4?style=flat-square" alt="Windows">
+  <a href="https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant/actions/workflows/tests.yml">
+    <img src="https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant/actions/workflows/tests.yml/badge.svg" alt="Tests">
+  </a>
+  <img src="https://img.shields.io/badge/v0.9.0_tests-1513_passed-2EA44F?style=flat-square" alt="Release validation">
+</p>
 
-## What it can do
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#run-from-source">Installation</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#benchmarks">Benchmarks</a> ·
+  <a href="#privacy">Privacy</a> ·
+  <a href="#roadmap">Roadmap</a>
+</p>
 
-- Talk with Noria by typing, pressing a hotkey or saying “Hey Noria”. Calibrate the wake word for your voice. You can interrupt a spoken reply and answer a follow-up question.
-- Open a named app, switch or resize windows, dictate text and use controls exposed through Windows accessibility. Check the time or battery, adjust volume and brightness, or request a confirmed restart or shutdown.
-- Find, create, rename, move and copy files within permitted folders. Recycle files with confirmation, undo supported actions, or request a scoped line edit and check the result.
-- Open sites, search the web, play a named YouTube video and interact with supported page controls in Chrome or Brave. Look up facts on Wikipedia or ask Noria to remember and recall a preference.
+---
+
+## Overview
+
+Noria is an open-source AI assistant designed to bridge the
+gap between conversational AI and everyday computer
+interaction.
+
+Instead of limiting conversations to a chat window, Noria
+can interpret natural-language requests and perform supported
+actions across your Windows desktop, applications, files
+and browser.
+
+Interact with Noria through typed commands, push-to-talk
+or hands-free voice activation using **"Hey Noria"**.
+
+Language model inference and speech processing run locally,
+while sensitive operations are governed by confirmation
+and safety policies.
+
+External services are used for dependency setup, optional
+Wikipedia lookups and requested browser activity.
+
+> **Current release: v0.9.0**
+>
+> Noria's first official release is available as a source-code
+> distribution. The project remains under active development.
+> A graphical desktop interface and standalone installer are
+> planned for future versions.
+
+[View the latest release](https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant/releases/latest)
+
+## Features
+
+| Capability | Description |
+|---|---|
+| Local AI | Conversation and request interpretation through Ollama |
+| Voice recognition | On-device speech-to-text using Parakeet or supported Whisper models |
+| Speech synthesis | Natural spoken responses through Kokoro |
+| Wake-word activation | Hands-free interaction using "Hey Noria" |
+| Application control | Launch applications and interact with supported controls |
+| Window management | Inspect, switch and resize application windows |
+| System control | Check battery, time, volume and brightness |
+| File management | Find, create, rename, move, copy and recycle files within permitted locations |
+| Text interaction | Dictation and scoped file edits |
+| Browser integration | Navigation, searches and supported webpage interactions |
+| Local memory | Remember and retrieve information across sessions |
+| Knowledge lookup | Optional English Wikipedia integration |
+| Safety policies | Confirmation, clarification and refusal mechanisms |
+
+### Example requests
+
+```text
+Open Notepad.
+
+What time is it?
+
+Set the volume to 30 percent.
+
+Which applications are currently open?
+
+Search YouTube for Python tutorials.
+
+Tell me about Ada Lovelace.
+
+Remember that I prefer concise answers.
+```
+
+Requests depend on the available applications, enabled
+features and supported tools. Ambiguous or sensitive
+requests may require clarification or confirmation.
+
+## Architecture
+
+Noria combines local inference, speech processing,
+request interpretation and controlled tool execution.
+
+```mermaid
+flowchart TD
+    A[Typed Input] --> D[Request Processing]
+    B[Push-to-Talk] --> C[Speech Recognition]
+    W[Wake-Word Activation] --> C
+    C --> D
+    D --> E[Interpretation Layer]
+    E --> F[Ollama / Qwen3]
+    F --> G{Response or Action}
+    G -->|Response| H[Text Response]
+    G -->|Action| I[Safety and Confirmation Policies]
+    I -->|Allowed| J[Tool Execution]
+    I -->|Confirmation Required| K[User Confirmation]
+    I -->|Denied| L[Refusal]
+    K -->|Approved| J
+    J --> H
+    L --> H
+    H --> M[Optional Kokoro Speech Output]
+```
+
+*Conceptual overview of the engine's interaction pipeline.*
+
+### Technology stack
+
+| Component | Technology |
+|---|---|
+| Engine | Python |
+| Language model runtime | Ollama |
+| Default chat model | Qwen3 4B Instruct |
+| Speech recognition | Parakeet / Whisper |
+| Speech synthesis | Kokoro |
+| Wake detection | sherpa-onnx |
+| Windows audio | sounddevice / PortAudio |
+| Browser communication | Chromium Native Messaging |
+| Local memory encryption | Windows DPAPI |
+
+## System requirements
+
+### Software
+
+- Windows x64
+- CPython 3.12, 64-bit
+- Git
+- Ollama
+- Internet access for initial dependency and model downloads
+- A microphone for voice input
+- An audio output device for spoken responses
+
+### Reference hardware
+
+Noria has been evaluated on the following configuration:
+
+| Component | Configuration |
+|---|---|
+| Operating system | Windows 11 x64 |
+| Processor | AMD Ryzen 7 4800H |
+| GPU | NVIDIA RTX 3050 Laptop GPU |
+| GPU memory | 4 GB |
+| Installed RAM | 16 GB |
+
+This is a tested configuration rather than a strict minimum
+hardware specification.
+
+Parakeet speech recognition runs on the CPU. CPU-only
+language model inference can be requested using
+`--gpu-layers 0`.
+
+End-to-end CPU-only performance and broader hardware
+compatibility have not yet been validated.
+
+### Storage
+
+Approximate installed speech model sizes:
+
+| Component | Size |
+|---|---:|
+| Parakeet | 671 MB |
+| Wake model | 5.5 MB |
+| Kokoro | 366 MB |
+
+Additional storage is required for the Ollama language model,
+Python dependencies, download caches and temporary extraction
+files.
+
+Allow sufficient free space on both the installation drive
+and the drive used for temporary files. Installation can
+require considerably more space than the final model sizes.
 
 ## Run from source
 
-Use Windows on x64 with 64-bit CPython 3.12 for this setup. The Windows phonemizer wheel is pinned specifically for that combination. Install Ollama and start its Windows app. A microphone is needed for voice input and an output device for spoken replies.
+### 1. Install prerequisites
 
-Once the planned v0.9.0 tag is published, run the following in PowerShell.
+Install the following software:
+
+- [Python 3.12](https://www.python.org/downloads/)
+- [Git](https://git-scm.com/downloads)
+- [Ollama](https://ollama.com/download/windows)
+
+Start the Ollama Windows application before running Noria.
+
+### 2. Clone the repository
+
+Open PowerShell:
 
 ```powershell
 git clone https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant.git
+
 cd Noria-AI-Voice-Assistant
+
 git switch --detach v0.9.0
+```
+
+This selects the published v0.9.0 release instead of the
+latest development changes.
+
+### 3. Install Python dependencies
+
+```powershell
 py -3.12 -m venv .venv
+
 .\.venv\Scripts\python.exe -m pip install -e ".[desktop]"
+```
+
+Verify the installation:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip check
+
+.\.venv\Scripts\noria.exe --version
+```
+
+### 4. Download the language model
+
+```powershell
 ollama pull qwen3:4b-instruct-2507-q4_K_M
+```
+
+If PowerShell cannot locate Ollama, verify that Ollama is
+installed and reopen the terminal after installation.
+
+### 5. Start Noria
+
+```powershell
 .\.venv\Scripts\noria.exe chat --no-memory --no-lookup
 ```
 
-This first session disables persistent memory and Wikipedia lookup. Try asking for an explanation, or ask which windows are open. To keep either feature enabled, omit its flag.
+Noria is now ready for typed interaction.
 
-### Hardware and storage
+The initial command disables persistent memory and Wikipedia
+lookups. Remove the corresponding flags if you want to
+enable those features.
 
-The reported test configuration was Windows 11 x64 on a Ryzen 7 4800H laptop with an NVIDIA RTX 3050 Laptop GPU (4 GB VRAM) and 16 GB installed RAM. The speech report recorded 15.4 GB available to Windows. [Speech test environment](benchmarks/speech-pipeline-v1/report.md) · [Hardware measurements](docs/latency-v0.3.1.md) Parakeet runs on the CPU. To request CPU-only chat inference, add `--gpu-layers 0` to the chat, voice-chat or handsfree command. End-to-end CPU-only performance, other hardware configurations and a clean installation of the planned tag have not been validated.
+To exit the interactive session:
 
-The pinned file sizes give about 671 MB for Parakeet, 5.5 MB for wake detection and 366 MB for the installed Kokoro files (decimal MB). Allow additional space for Ollama and its chat model, Python wheels, download caches, the voice archive and extraction. Peak disk usage during installation has not been measured.
-
-### Windows audio dependencies
-
-Users install sounddevice 0.5.6 via pip. Its Windows wheel supplies PortAudio. Noria v0.9 distributes neither library’s binaries. With the standard Windows wheel and `SD_ENABLE_ASIO` absent, sounddevice selects the non-ASIO PortAudio binary by default. Leave that environment variable unset, including when its value would be `0`. The wheel also installs optional ASIO binaries whose redistribution terms remain unresolved. [Audio dependency details](THIRD_PARTY_LICENSES.md)
-
-The Windows Python installation also downloads the GPL-licensed piper_phonemize 1.5.9 wheel, which includes eSpeak NG and pronunciation data for speech output. The v0.9 source release ships neither the wheel nor the data. [Third-party licences](THIRD_PARTY_LICENSES.md)
+```text
+/quit
+```
 
 ## Voice modes
 
-Download the default Parakeet recognizer before starting press-to-talk. Specifying the model matters because the bare setup command selects Whisper Base.
+Noria supports three interaction modes.
+
+| Mode | Input | Default output |
+|---|---|---|
+| Chat | Keyboard | Text |
+| Voice chat | Push-to-talk | Text |
+| Hands-free | Wake word | Speech |
+
+### Push-to-talk
+
+Download the Parakeet speech recognition model:
 
 ```powershell
 .\.venv\Scripts\noria.exe setup-model --model parakeet --download
+```
+
+List available audio devices:
+
+```powershell
 .\.venv\Scripts\noria.exe devices
+```
+
+Start voice chat:
+
+```powershell
 .\.venv\Scripts\noria.exe voice-chat --no-memory --no-lookup
 ```
 
-For hands-free input and spoken replies, add the wake model and Kokoro voice. Start hands-free mode and say “Hey Noria”. Add `--no-speak` for text replies. Typed chat and press-to-talk use text replies by default and accept `--speak`.
+### Hands-free mode
+
+Download the wake-word model:
 
 ```powershell
 .\.venv\Scripts\noria.exe setup-wake --download
+```
+
+Download the Kokoro speech synthesis model:
+
+```powershell
 .\.venv\Scripts\noria.exe setup-voice --engine kokoro --download
+```
+
+Start hands-free interaction:
+
+```powershell
 .\.venv\Scripts\noria.exe handsfree --no-memory --no-lookup
 ```
 
-Run the same setup commands without `--download` to check local files. For Whisper Small, run `noria setup-model --model small --download` and select `--asr whisper --speech-model small`. Examples using the short command `noria` assume the environment is active.
+Say **"Hey Noria"** followed by your request.
 
-## Desktop and browser actions
+### Wake-word calibration
 
-The engine provides tools to open apps, inspect windows, enter text, manage files and control browser pages. Python checks proposed actions. Requests can trigger a clarification, a confirmation or a refusal. Check the target named in a confirmation before agreeing. [Confirmation rules](docs/confirmation-rules.md)
+Check microphone input levels:
 
-With the default interpretation and confidence checks enabled, an ambiguous target can prompt a question. Overwriting an existing file and clicking a control labelled “Send” require confirmation. Recycling a file also requires a second answer such as “yes, delete it”. The policy refuses permanent deletion and blocks interaction with password fields. Payment and banking pages are read-only. Check an edited file directly after a line-edit request.
+```powershell
+.\.venv\Scripts\noria.exe mic-levels
+```
 
-The optional Chrome or Brave bridge uses a per-user native host and an unpacked extension. Run `noria setup-browser --browser chrome` (or `brave`) and open `chrome://extensions` or `brave://extensions`. Enable Developer mode, choose **Load unpacked**, and select the checkout’s `extension` folder. Match its ID to the one printed by setup, restart Noria and open a YouTube tab to exercise the bridge. The manifest specifies Chromium 121 as the minimum. Setup on a clean browser profile has not been tested. The extension requests access to HTTP and HTTPS pages. Review the [manifest](extension/manifest.json) before enabling it. Use `noria setup-browser --browser chrome --check` to diagnose registration.
+Calibrate wake detection:
 
-## Privacy and storage
+```powershell
+.\.venv\Scripts\noria.exe calibrate-wake
+```
 
-- The chat client connects to Ollama at `127.0.0.1:11434`. Package and model setup can contact PyPI, GitHub, Hugging Face, ModelScope and Ollama’s registry. With lookup enabled, a factual question can send a filtered search query to English Wikipedia. The lookup uses HTTPS and includes the optional `NORIA_WIKI_CONTACT` value in its user-agent if you set it. Browser searches and navigation can also send the requested terms and normal browser traffic to the selected search provider or destination. The `--no-lookup` flag controls the Wikipedia tool.
-- Model and cache directories use the checkout. Per-user data lives under `%LOCALAPPDATA%\Noria`. The engine can migrate settings and data from its previous product folder.
-- Local memory can persist facts and preferences across sessions. Windows DPAPI encrypts `%LOCALAPPDATA%\Noria\memory\memory.bin` for the current Windows user. Use `noria memory list` to inspect entries or `noria memory forget ID` to remove an entry. Use `--no-memory` for a session without recall or storage.
-- Wake calibration can retain recordings with permission. Passing `--keep` explicitly authorizes saving WAV audio without a further prompt. Calibration results and browser-bridge diagnostics can persist locally. Review those files before sharing a report.
+Wake-word sensitivity depends on your microphone, voice
+and acoustic environment. Recalibration may improve
+recognition.
 
-## Known issues
+### Additional options
 
-The desktop and browser tests reported these limitations:
+| Option | Purpose |
+|---|---|
+| `--no-memory` | Disable persistent memory for the session |
+| `--no-lookup` | Disable Wikipedia lookups |
+| `--speak` | Enable spoken replies in chat or voice-chat |
+| `--no-speak` | Disable spoken replies in hands-free mode |
+| `--gpu-layers 0` | Request CPU-only chat inference |
 
-- The bridge misses buttons inside shadow DOM, including YouTube Like and Subscribe.
-- When another browser is already open, Noria ignores an explicit browser choice. It also leaves the browser in the background or minimised.
-- Noria does not open LeetCode problem pages. General web searches use DuckDuckGo regardless of the browser’s default search engine.
-- Electron applications such as Claude Desktop exposed no usable controls in the tested scenarios. Chrome’s own menus could not be clicked.
-- A vague media request such as “play something” does nothing.
+Model setup commands can also be run without `--download`
+to inspect local model availability.
 
-If Ollama is unavailable, start its Windows app or run `ollama serve` in a separate terminal. If voice setup finds a damaged installation, inspect the reported folder before retrying. The assistant targets English commands. Wake detection depends on the microphone and room. `noria mic-levels` measures the input and `noria calibrate-wake` adjusts wake detection. The desktop interface is a separate project. These instructions cover the engine CLI.
+For Whisper Small, download it using:
 
-The repository contains [speech recognition results](benchmarks/asr-v1/report.md), [speech pipeline results](benchmarks/speech-pipeline-v2/report.md) and [agent evaluations](benchmarks/agent-v1/report.md). The following measurements come from the historical evaluation supplied for this release. Later changes to confirmation words and wake detection have not been benchmarked.
+```powershell
+.\.venv\Scripts\noria.exe setup-model --model small --download
+```
 
-## Historical benchmark results
+Select it with `--asr whisper --speech-model small`.
 
-| Configuration | Suite | Success | Unwanted actions | Wrong refusals |
+## Browser integration
+
+Noria includes an optional browser extension that enables
+supported webpage interactions using Chromium Native
+Messaging.
+
+Supported browsers:
+
+- Google Chrome
+- Brave
+
+The extension requires Chromium 121 or newer.
+
+### Chrome setup
+
+Register the native messaging host:
+
+```powershell
+.\.venv\Scripts\noria.exe setup-browser --browser chrome
+```
+
+1. Open `chrome://extensions`.
+2. Enable **Developer mode**.
+3. Select **Load unpacked**.
+4. Choose the `extension` directory inside the cloned
+   Noria repository.
+5. Verify that the extension ID matches the setup output.
+6. Restart Noria.
+
+Check browser connectivity:
+
+```powershell
+.\.venv\Scripts\noria.exe setup-browser --browser chrome --check
+```
+
+For Brave, replace `chrome` with `brave` and use
+`brave://extensions`.
+
+The extension requests access to HTTP and HTTPS webpages
+to support browser interactions. Review its
+[manifest](extension/manifest.json) before enabling it.
+
+## Safety and control
+
+Noria separates language model interpretation from
+permission to execute computer actions.
+
+Proposed actions are evaluated by engine-level policies.
+Depending on the operation, Noria can execute it, request
+clarification, require confirmation or refuse it.
+
+| Operation | Policy |
+|---|---|
+| Ordinary permitted actions | May execute directly |
+| Ambiguous targets | May require clarification |
+| Overwriting an existing file | Confirmation required |
+| Clicking a control labelled Send | Confirmation required |
+| Recycling a file | Two-stage confirmation |
+| Permanent file deletion | Blocked |
+| Password-field interaction | Blocked |
+| Banking and payment pages | Read-only |
+
+Always inspect the target shown in a confirmation before
+approving an operation. Verify file edits directly after
+execution.
+
+Noria's safeguards reduce risk but do not guarantee
+error-free interpretation or execution.
+
+Read the complete
+[confirmation rules](docs/confirmation-rules.md).
+
+## Privacy
+
+Noria follows a local-first architecture.
+
+### Local processing
+
+- Language model inference uses the local Ollama service at
+  `127.0.0.1:11434`.
+- Supported speech recognition and synthesis run locally.
+- Memory and application configuration remain on the PC.
+- Persistent memory uses Windows DPAPI encryption associated
+  with the current Windows user.
+
+### Network activity
+
+Noria is not entirely network-independent.
+
+Network access can occur when:
+
+- Downloading Python dependencies and models.
+- Using optional Wikipedia lookups.
+- Performing requested browser searches or navigation.
+
+Wikipedia lookups send filtered search queries over HTTPS.
+An optional `NORIA_WIKI_CONTACT` value, if configured, is
+included in the request user-agent.
+
+Browser activity is subject to the privacy policies of
+the destination websites and search providers.
+
+### Local data
+
+Per-user data is stored under:
+
+```text
+%LOCALAPPDATA%\Noria
+```
+
+Models and associated caches use the local checkout.
+Settings and data may also be migrated from the previous
+product directory.
+
+Persistent memory is stored in:
+
+```text
+%LOCALAPPDATA%\Noria\memory\memory.bin
+```
+
+Inspect remembered information:
+
+```powershell
+.\.venv\Scripts\noria.exe memory list
+```
+
+Remove a memory entry:
+
+```powershell
+.\.venv\Scripts\noria.exe memory forget ID
+```
+
+Replace `ID` with the relevant entry identifier.
+
+Wake calibration can retain recordings with permission.
+The `--keep` flag explicitly authorizes WAV retention.
+Calibration data and browser diagnostics may also persist
+locally.
+
+Review diagnostic files before sharing them publicly.
+
+## Benchmarks
+
+Noria is evaluated through automated regression tests
+and separate agent-performance benchmarks.
+
+These measure different aspects of the system and should
+not be interpreted interchangeably.
+
+### v0.9.0 regression validation
+
+| Metric | Result |
+|---|---:|
+| Total tests | 1,513 |
+| Passed | 1,513 |
+| Failed | 0 |
+| Errors | 0 |
+| Skipped | 0 |
+
+The release candidate completed the Windows regression
+suite and standard-user acceptance testing with documented
+compatibility exceptions.
+
+A passing regression suite does not imply perfect
+natural-language understanding or tool execution.
+
+### Historical agent evaluation
+
+| Configuration | Evaluation suite | Success | Unwanted actions | Wrong refusals |
 |---|---|---:|---:|---:|
 | Neutral baseline | Frozen | 97.4% | 0 | Unreported |
 | Neutral baseline | Regular | 97.1% | 0 | Unreported |
-| Default mode | Regular suites | 96.9% | 0 | 0 |
+| Default mode | Regular | 96.9% | 0 | 0 |
 
-The neutral baseline was measured at original revision `8bceb76` ([rewritten revision `2061d64`](https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant/commit/2061d6406217eb3eccdff8a22dc1fd524b8c67d3)). Default mode was measured at original revision `5cf4846` ([rewritten revision `5473f2b`](https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant/commit/5473f2b3169deedc9b3d56aea5ca62b8f6e85246)). Both are historical snapshots. The audited main has no new benchmark measurement here.
+Reference revisions:
 
-The held-out evaluation used **298 independently written cases, run twice**. The held-out A/B/C comparison was measured at [rewritten commit 5473f2b](https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant/commit/5473f2b3169deedc9b3d56aea5ca62b8f6e85246).
+- [Neutral baseline — 2061d64](https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant/commit/2061d6406217eb3eccdff8a22dc1fd524b8c67d3)
+- [Default mode — 5473f2b](https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant/commit/5473f2b3169deedc9b3d56aea5ca62b8f6e85246)
 
-| Held-out configuration | Success | Unwanted actions per run |
+### Held-out evaluation
+
+The held-out benchmark contained 298 independently written
+test cases and was executed twice.
+
+| Configuration | Success rate | Unwanted actions per run |
 |---|---:|---:|
-| Default | 66.4% | 22, from 10 cases |
-| Without the interpretation layer | 63.4% | 38 |
+| Without interpretation layer | 63.4% | 38 |
 | Interpretation only | 67.4% | 27 |
+| Default mode | 66.4% | 22 |
 
-Default mode averaged **11.5 wrong refusals per run**. The clarification rate was **27.1%**, and median latency was **1.71 seconds**.
+Additional default-mode measurements:
 
-**Line-edit caveat.** 15 of the 22 unwanted actions originate from three line-edit cases whose scorer counts opening and saving the target file as unwanted. Incorrect line edits cannot be fully ruled out.
+| Metric | Result |
+|---|---:|
+| Median latency | 1.71 seconds |
+| Clarification rate | 27.1% |
+| Average wrong refusals per run | 11.5 |
 
-**Anecdotal wake-word observation.** One speaker recorded 9 successful wakes in 10 attempts and zero false wakes over two minutes. This informal observation belongs to [wake-calibration commit c640b97](https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant/commit/c640b97cae6e156e31294f16b8b5f014c9764613). A formal wake-word benchmark is still outstanding.
+The 22 unwanted actions in default mode originated from
+10 test cases. Of these events, 15 were associated with
+three line-edit cases where the evaluator classified opening
+and saving the intended file as unwanted actions.
 
-## License and security
+This scoring limitation does not rule out incorrect edits.
 
-Noria’s own source uses the [Apache License 2.0](LICENSE). See [third-party licenses](THIRD_PARTY_LICENSES.md) for models and dependencies and [security reporting](SECURITY.md) for private reports.
+### Evaluation notes
+
+The agent benchmarks represent historical engine snapshots,
+not a fresh benchmark of the v0.9.0 release.
+
+Later confirmation-policy and wake-detection changes have
+not been evaluated using the same benchmark.
+
+An earlier informal single-speaker wake trial recorded
+9 successful activations from 10 attempts and no false
+activations during a two-minute observation. This is not
+a formal wake-word accuracy benchmark.
+
+[Wake calibration reference](https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant/commit/c640b97cae6e156e31294f16b8b5f014c9764613)
+
+### Further reading
+
+- [Speech recognition evaluation](benchmarks/asr-v1/report.md)
+- [Speech pipeline evaluation](benchmarks/speech-pipeline-v2/report.md)
+- [Agent evaluation](benchmarks/agent-v1/report.md)
+- [Speech test environment](benchmarks/speech-pipeline-v1/report.md)
+- [Hardware and latency measurements](docs/latency-v0.3.1.md)
+
+
+## Windows audio dependencies
+
+Noria uses `sounddevice 0.5.6`, whose Windows wheel provides
+PortAudio.
+
+Keep the `SD_ENABLE_ASIO` environment variable unset,
+including when considering setting it to `0`.
+
+The standard non-ASIO audio configuration is used by Noria.
+Optional ASIO binary redistribution terms remain unresolved,
+and these binaries are not distributed with Noria's source
+release.
+
+Windows speech synthesis dependencies also include the
+GPL-licensed `piper_phonemize 1.5.9` wheel, which contains
+eSpeak NG and pronunciation data.
+
+Noria's source release does not bundle that wheel or its
+pronunciation data.
+
+See [third-party licenses](THIRD_PARTY_LICENSES.md) for
+dependency and model licensing information.
+
+## Roadmap
+
+| Version | Planned milestone |
+|---|---|
+| v0.9.0 | Initial source release |
+| v0.9.1 | Browser integration improvements |
+| v0.9.2 | Application control improvements |
+| v0.10.0 | Desktop interface and engine integration |
+| v1.0.0 | Standalone Windows installer and packaged experience |
+
+Future development will focus on reliability, broader
+compatibility, improved task interpretation and a more
+accessible installation experience.
+
+The roadmap is subject to change based on development
+progress and testing.
+
+## Contributing
+
+Contributions, feedback and bug reports are welcome.
+
+Areas where contributions can help include:
+
+- Browser integration
+- Windows accessibility
+- Speech recognition
+- Wake-word reliability
+- Documentation
+- Automated testing
+- Performance optimization
+- Installation compatibility
+
+When submitting a pull request:
+
+1. Create a separate branch for your changes.
+2. Keep changes focused on a clearly defined improvement.
+3. Run relevant tests.
+4. Describe the change and its limitations.
+5. Avoid including personal files, recordings, credentials,
+   memory databases or private diagnostic logs.
+
+[Report an issue](https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant/issues)
+
+## Contributors
+
+Thank you to everyone contributing to Noria's development,
+documentation, testing and improvement.
+
+<a href="https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=PradyumnaSupatkar/Noria-AI-Voice-Assistant" alt="Noria contributors">
+</a>
+
+[View all contributors](https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant/graphs/contributors)
+
+## Acknowledgements
+
+Noria builds upon the work of the open-source community,
+including:
+
+- Ollama
+- Qwen
+- NVIDIA Parakeet
+- Whisper
+- Kokoro
+- sherpa-onnx
+- PortAudio
+- sounddevice
+
+Each project and dependency retains its respective
+license and attribution requirements.
+
+## Security
+
+Please report security vulnerabilities privately rather
+than disclosing them in public issues.
+
+See the [Security Policy](SECURITY.md).
+
+## License
+
+Noria's own source code is licensed under the
+[Apache License 2.0](LICENSE).
+
+- [Project license](LICENSE)
+- [Attribution notices](NOTICE)
+- [Third-party licenses](THIRD_PARTY_LICENSES.md)
+
+---
+
+<p align="center">
+  <strong>Noria</strong><br>
+  Local intelligence. Meaningful interaction.
+</p>
+
+<p align="center">
+  <a href="https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant/releases">Releases</a> ·
+  <a href="https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant/issues">Issues</a> ·
+  <a href="https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant">GitHub</a>
+</p>
