@@ -8,7 +8,7 @@
 
 Noria is a Windows command-line assistant. Type a request, press Enter to speak, or say “Hey Noria”. Speech recognition runs on the PC and chat uses a local Ollama service. Noria can act on windows, files and browser pages. Some actions contact external services.
 
-The v0.9 developer preview is planned as a source-only release. The audited checkout still reports package version 0.8.0.
+The v0.9.0 release candidate is a source-only developer preview.
 
 ## What it can do
 
@@ -21,7 +21,7 @@ The v0.9 developer preview is planned as a source-only release. The audited chec
 
 Use Windows on x64 with 64-bit CPython 3.12 for this setup. The Windows phonemizer wheel is pinned specifically for that combination. Install Ollama and start its Windows app. A microphone is needed for voice input and an output device for spoken replies.
 
-Once the planned v0.9.0 tag is published, run the following in PowerShell. Until then, reviewers can substitute `07badff2826fadc1eee73bb38defed5b107ea21e` for the tag in the checkout command.
+Once the planned v0.9.0 tag is published, run the following in PowerShell.
 
 ```powershell
 git clone https://github.com/PradyumnaSupatkar/Noria-AI-Voice-Assistant.git
