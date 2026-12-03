@@ -2,8 +2,7 @@
 
 > This is the complete former project README as of v0.8.0 (commit `14ee833`), kept unchanged except that
 > its relative links were adjusted for this folder. It is the detailed reference for every command, option,
-> model setup step, measurement and historical test count. For an overview, see the [main README](../README.md);
-> for a version summary, see the [changelog](../CHANGELOG.md).
+> model setup step, measurement and historical test count. For an overview, see the [main README](../README.md).
 
 ---
 

@@ -119,7 +119,7 @@ for timings. Run any command with `--help` for all options. The
 ```
 
 The tests need no microphone, Ollama or models, and run on every push via GitHub Actions. Stage reports are in
-[`docs/`](docs/) and version history is in the [changelog](CHANGELOG.md).
+[`docs/`](docs/).
 
 ```text
 src/noria/
