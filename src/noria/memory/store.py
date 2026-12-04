@@ -5,14 +5,17 @@ current user (CryptProtectData), so another Windows account cannot read it. Test
 protector. Nothing here ever leaves the PC.
 """
 
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 import json
 import os
 from pathlib import Path
 import re
+import tempfile
 import time
 
 from ..paths import data_dir
+from ._locking import file_lock
 
 MAX_FACTS = 200
 MAX_FACT_CHARS = 200
@@ -150,13 +153,22 @@ def normalize_site(site: str) -> str:
 
 
 class MemoryStore:
-    """Load/save the memory file. Every change is written at once (atomic replace)."""
+    """Read fresh snapshots and serialize transactions against the shared file."""
+
+    supports_shared_file = True
 
     def __init__(self, path: Path | None = None, protector=None, *, clock=time.time) -> None:
-        self.path = path if path is not None else memory_dir() / FILE_NAME
+        self.path = (path if path is not None else memory_dir() / FILE_NAME).resolve()
         self._protector = protector
         self.clock = clock
-        self.data = self._load()
+        with self._latest():
+            pass
+
+    @property
+    def data(self) -> MemoryData:
+        """A fresh, independent snapshot of the persisted state."""
+        with self._latest() as data:
+            return data
 
     @property
     def protector(self):
@@ -165,6 +177,14 @@ class MemoryStore:
         return self._protector
 
     # -- file -------------------------------------------------------------------------------------
+
+    @contextmanager
+    def _latest(self):
+        try:
+            with file_lock(self.path):
+                yield self._load()
+        except OSError as exc:
+            raise MemoryError_("Could not access the local memory file.") from exc
 
     def _load(self) -> MemoryData:
         try:
@@ -175,26 +195,39 @@ class MemoryStore:
             raise MemoryError_(f"Could not read {self.path}: {exc}") from exc
         try:
             body = json.loads(self.protector.unprotect(raw).decode("utf-8"))
-            return MemoryData([Fact(**f) for f in body.get("facts", [])],
-                              [Preference(**p) for p in body.get("preferences", [])],
-                              int(body.get("next_id", 1)))
+            facts = [Fact(**f) for f in body.get("facts", [])]
+            preferences = [Preference(**p) for p in body.get("preferences", [])]
+            highest = max((int(item.id[1:]) for item in (*facts, *preferences)
+                           if re.fullmatch(r"[fp][0-9]+", item.id)), default=0)
+            return MemoryData(facts, preferences, max(int(body.get("next_id", 1)), highest + 1))
         except MemoryError_:
             raise
         except Exception as exc:  # noqa: BLE001 - a damaged file is reported, never half-used
             raise MemoryError_(f"The memory file {self.path} is damaged.") from exc
 
-    def save(self) -> None:
-        body = {"version": 1, "facts": [asdict(f) for f in self.data.facts],
-                "preferences": [asdict(p) for p in self.data.preferences], "next_id": self.data.next_id}
+    def _save(self, data: MemoryData) -> None:
+        body = {"version": 1, "facts": [asdict(f) for f in data.facts],
+                "preferences": [asdict(p) for p in data.preferences], "next_id": data.next_id}
         blob = self.protector.protect(json.dumps(body, ensure_ascii=False).encode("utf-8"))
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        temp = self.path.with_suffix(".tmp")
-        temp.write_bytes(blob)
-        os.replace(temp, self.path)
+        temp = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=self.path.parent, prefix=self.path.name + ".",
+                                             suffix=".tmp", delete=False) as handle:
+                temp = Path(handle.name)
+                handle.write(blob)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp, self.path)
+            temp = None
+        finally:
+            if temp is not None:
+                temp.unlink(missing_ok=True)
 
-    def _new_id(self, prefix: str) -> str:
-        value = f"{prefix}{self.data.next_id}"
-        self.data.next_id += 1
+    @staticmethod
+    def _new_id(data: MemoryData, prefix: str) -> str:
+        value = f"{prefix}{data.next_id}"
+        data.next_id += 1
         return value
 
     # -- changes ----------------------------------------------------------------------------------
@@ -207,28 +240,31 @@ class MemoryStore:
             raise MemoryError_("That looks like a secret, so it was not saved.")
         text = " ".join(text.split()).strip()[:MAX_FACT_CHARS].rstrip(" .") + "."
         key, folded = fact_key(text), text.casefold()
-        replaced = next((f for f in self.data.facts if f.text.casefold() == folded or (key and f.key == key)), None)
-        if replaced is not None:
-            self.data.facts.remove(replaced)
-        fact = Fact(self._new_id("f"), text, self.clock(), key)
-        self.data.facts.append(fact)
-        del self.data.facts[:-MAX_FACTS]
-        self.save()
-        return fact, replaced
+        with self._latest() as data:
+            replaced = next((f for f in data.facts if f.text.casefold() == folded or (key and f.key == key)), None)
+            if replaced is not None:
+                data.facts.remove(replaced)
+            fact = Fact(self._new_id(data, "f"), text, self.clock(), key)
+            data.facts.append(fact)
+            del data.facts[:-MAX_FACTS]
+            self._save(data)
+            return fact, replaced
 
     def set_preference(self, kind: str, site: str, value: str) -> tuple[Preference, Preference | None]:
         site = normalize_site(site)
-        replaced = next((p for p in self.data.preferences if p.kind == kind and p.site == site), None)
-        if replaced is not None:
-            self.data.preferences.remove(replaced)
-        preference = Preference(self._new_id("p"), kind, site, value.strip(), self.clock())
-        self.data.preferences.append(preference)
-        self.save()
-        return preference, replaced
+        with self._latest() as data:
+            replaced = next((p for p in data.preferences if p.kind == kind and p.site == site), None)
+            if replaced is not None:
+                data.preferences.remove(replaced)
+            preference = Preference(self._new_id(data, "p"), kind, site, value.strip(), self.clock())
+            data.preferences.append(preference)
+            self._save(data)
+            return preference, replaced
 
     def entries(self) -> list:
         """Facts and preferences, oldest first."""
-        return sorted([*self.data.facts, *self.data.preferences], key=lambda e: (e.created, e.id))
+        data = self.data
+        return sorted([*data.facts, *data.preferences], key=lambda e: (e.created, e.id))
 
     def latest(self):
         entries = self.entries()
@@ -236,19 +272,20 @@ class MemoryStore:
 
     def forget(self, entry_id: str):
         """Remove one entry by id; returns it or None."""
-        for bucket in (self.data.facts, self.data.preferences):
-            for entry in bucket:
-                if entry.id == entry_id:
-                    bucket.remove(entry)
-                    self.save()
-                    return entry
+        with self._latest() as data:
+            for bucket in (data.facts, data.preferences):
+                for entry in bucket:
+                    if entry.id == entry_id:
+                        bucket.remove(entry)
+                        self._save(data)
+                        return entry
         return None
 
     def clear(self) -> int:
-        count = len(self.data.facts) + len(self.data.preferences)
-        self.data = MemoryData(next_id=self.data.next_id)
-        self.save()
-        return count
+        with self._latest() as data:
+            count = len(data.facts) + len(data.preferences)
+            self._save(MemoryData(next_id=data.next_id))
+            return count
 
     # -- reading ----------------------------------------------------------------------------------
 

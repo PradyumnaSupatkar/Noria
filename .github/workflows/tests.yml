@@ -26,4 +26,9 @@ jobs:
       # Sockets and process launches are blocked inside the runner;
       # no models, microphone, Ollama or desktop input are used.
       - name: Run offline test suite
+        id: offline
         run: python -B tools/test_offline.py
+
+      - name: Run native subprocess test suite
+        if: ${{ !cancelled() && (steps.offline.outcome == 'success' || steps.offline.outcome == 'failure') }}
+        run: python -B tools/test_offline.py --native
