@@ -65,6 +65,13 @@ For hands-free input and spoken replies, add the wake model and Kokoro voice. St
 .\.venv\Scripts\noria.exe handsfree --no-memory --no-lookup
 ```
 
+On Windows, the Phase E capture lease allows one participating Noria process
+to use the microphone in the current user session. The lease lasts until that
+process exits, including during microphone recovery or pause. Close any older
+v0.9.0 CLI before using desktop voice or sharing persistent memory. The old CLI
+does not participate in either coordination mechanism. Close the desktop before
+running CLI wake recalibration or resetting wake templates.
+
 Run the same setup commands without `--download` to check local files. For Whisper Small, run `noria setup-model --model small --download` and select `--asr whisper --speech-model small`. Examples using the short command `noria` assume the environment is active.
 
 ## Desktop and browser actions

@@ -505,7 +505,20 @@ def memory_command(args, store=None) -> int:
         return 1
 
 
+_CAPTURE_COMMANDS = frozenset({"handsfree", "voice-chat", "calibrate-wake", "mic-levels",
+                               "mic-test", "transcribe", "compare"})
+_NOT_ACQUIRED = object()
+_capture_handle = _NOT_ACQUIRED
+
+
+def _uses_capture(args):
+    if args.command != "calibrate-wake":
+        return args.command in _CAPTURE_COMMANDS
+    return not (args.show or args.reset or args.check or (args.source and not args.live))
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    global _capture_handle
     _configure_output()
     parser = _parser()
     args = parser.parse_args(argv)
@@ -534,6 +547,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                          "(Parakeet uses no hotwords: they lowered its accuracy)")
     if args.command == "memory":
         return memory_command(args)
+    if _uses_capture(args) and _capture_handle is _NOT_ACQUIRED:
+        from noria.audio.lease import CaptureBusy, CaptureUnavailable, acquire
+        try:
+            _capture_handle = acquire()
+        except (CaptureBusy, CaptureUnavailable) as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
     try:
         if args.command == "mic-levels":
             if not args.check_wake and (args.wake_score != 1.0 or args.wake_threshold != .25):
